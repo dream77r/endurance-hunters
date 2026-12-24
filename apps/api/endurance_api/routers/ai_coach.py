@@ -24,7 +24,7 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from endurance_api.core.db import DB
@@ -695,6 +695,7 @@ def admin_overview(request: Request, db: DB, actor: Actor):
             last_date_by_user[row.owner_id] = date_iso
 
     user_items: list[dict[str, object]] = []
+    near_limit = limit_reached = 0
     real_users_count = 0
     active_today_ids: set[UUID] = set()
 
@@ -716,6 +717,11 @@ def admin_overview(request: Request, db: DB, actor: Actor):
             daily_limit = default_limit
             t_today, r_today = server_today_by_user.get(user.id, (0, 0))
             t_total, r_total = server_total_by_user.get(user.id, (0, 0))
+        if not is_demo and daily_limit and daily_limit > 0:
+            if t_today >= daily_limit:
+                limit_reached += 1
+            elif t_today * 5 >= daily_limit * 4:
+                near_limit += 1
         if r_today > 0 or t_today > 0:
             active_today_ids.add(user.id)
 
@@ -786,6 +792,11 @@ def admin_overview(request: Request, db: DB, actor: Actor):
             "server_requests_today": server_requests_today,
             "server_requests_total": server_requests_total,
             "default_daily_limit": default_limit,
+            "near_limit_today": near_limit,
+            "limit_reached_today": limit_reached,
+            "subscription_requests": db.scalar(
+                text("SELECT count(*) FROM cloud_waitlist WHERE role = 'athlete'")
+            ),
         },
         "models": model_items,
         "users": user_items,

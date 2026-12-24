@@ -746,6 +746,12 @@ button.wk-card:hover {filter:brightness(.97)}
 .today-session-body {padding:.65rem 0 .85rem;border-top:1px solid var(--eh-border)}
 .today-empty-plan {padding:.25rem 0 .2rem}
 .today-empty-plan-title {font-size:1rem;font-weight:600;color:var(--eh-ink);margin-bottom:.25rem}
+.today-garmin-plan,.today-activity-row {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.35rem .75rem}
+.today-garmin-plan {border-left:3px solid var(--eh-salmon);padding:.3rem .75rem;margin:.5rem 0}
+.today-volume {background:var(--eh-subtle);border-radius:12px;padding:.9rem 1rem;margin-top:.85rem}
+.today-volume-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.today-volume-grid strong {font-size:1.15rem;font-variant-numeric:tabular-nums}
+.today-activity-row {margin-top:.65rem;padding-top:.65rem;border-top:1px solid var(--eh-border);font-size:.87rem;overflow-wrap:anywhere}
 .today-yesterday-strip {margin-top:1rem;padding-top:.85rem;border-top:1px solid var(--eh-border)}
 
 .today-checkin-form {display:grid;gap:.85rem}

@@ -341,3 +341,30 @@ def test_demo_never_adopts_an_athlete_by_email(database: Engine, signup, monkeyp
             ).status_code
             == 200
         )
+
+
+def test_admin_subscription_and_usage_summary(client, database, signup, monkeypatch):
+    from uuid import UUID
+
+    from endurance_api.models.ai_coach import AiCoachTokenUsage
+
+    admin, headers = signup("manager")
+    other, regular = signup("runner")
+    monkeypatch.setattr(Settings, "is_admin", lambda self, actor: actor == UUID(admin))
+    url = "/api/v1/ai/coach/admin/overview"
+    assert client.get(url, headers=regular).status_code == 403
+    for _ in range(2):
+        result = client.post("/api/v1/waitlist", json={"email": "request@example.org"})
+        assert result.status_code == 201
+    with Session(database) as db:
+        for owner, tokens in [(admin, 40000), (other, 50000)]:
+            db.add(AiCoachTokenUsage(
+                owner_id=UUID(owner), usage_date=datetime.now(UTC).date(), total_tokens=tokens,
+            ))
+        db.commit()
+    response = client.get(url, headers=headers)
+    assert "request@example.org" not in response.text
+    summary = response.json()["summary"]
+    assert summary["subscription_requests"] == 1
+    assert summary["near_limit_today"] == 1
+    assert summary["limit_reached_today"] == 1

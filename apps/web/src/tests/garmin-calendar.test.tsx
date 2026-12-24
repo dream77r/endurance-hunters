@@ -224,3 +224,30 @@ it("sends the week directly to Garmin Connect when it is connected", async () =>
   const sent = requests.find(r => r.path.includes("/calendar/week/garmin?"));
   expect(sent?.method).toBe("POST");
 });
+
+it.each([null, 3600, 5400])("separates recorded activities from a Garmin plan of %s seconds", async planned => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.includes("/activities?")) return Response.json({ items: [
+      { id: "a", sport: "bike", start_at: todayIso() + "T08:00:00", distance_m: 26500, duration_sec: 4200 },
+      { id: "b", sport: "run", start_at: "2000-01-01T08:00:00", distance_m: 9999 },
+    ] });
+    if (url.includes("/state-window")) return Response.json({
+      date: todayIso(), metrics: {}, baselines: {}, checkin: null, verdict: { signals_used: 0 },
+      load: { day: { planned_seconds: planned, actual_seconds: 4200 } }, garmin_events: ["Tempo 4x5"],
+    });
+    return Response.json([]);
+  }));
+  render(<TodayWindowPage hasSession />);
+  const card = within(await screen.findByRole("region", { name: i18n.t("today.planTitle") }));
+  expect(await card.findByText("Tempo 4x5")).toBeVisible();
+  expect(card.getByText(i18n.t("sport.bike"))).toBeVisible();
+  expect(card.getByText(/08:00/)).toBeVisible();
+  expect(card.getByText(/26[.,]5/)).toBeVisible();
+  expect(card.queryByText(i18n.t("sport.run"))).toBeNull();
+  if (planned == null) {
+    expect(card.getByText(i18n.t("today.durationMissing"))).toBeVisible();
+  } else {
+    const delta = (planned === 3600 ? "10 " : "20 ") + i18n.t("unit.minute");
+    expect(card.getByText(i18n.t(planned === 3600 ? "today.abovePlan" : "today.belowPlan", { delta }))).toBeVisible();
+  }
+});

@@ -236,7 +236,7 @@ export function AdminPage({ hasSession }: { hasSession: boolean }) {
 
       {data ? (
         <>
-          <section className={`${SUBTLE_CARD} grid gap-3 sm:grid-cols-2 lg:grid-cols-5`}>
+          <section className={`${SUBTLE_CARD} grid gap-3 sm:grid-cols-2 lg:grid-cols-4`}>
             <div>
               <p className={LABEL}>{t("admin.statStatus")}</p>
               <p className="mt-1 text-sm font-semibold text-[var(--eh-ink)]">
@@ -273,6 +273,18 @@ export function AdminPage({ hasSession }: { hasSession: boolean }) {
                   : t("admin.unlimited")}
               </p>
             </div>
+            {overview && ([
+              ["nearLimit", overview.summary.near_limit_today],
+              ["limitReached", overview.summary.limit_reached_today],
+              ["subscriptions", overview.summary.subscription_requests],
+            ] as const).map(([key, count]) => (
+              <div key={key}>
+                <p className={LABEL}>{t(`admin.${key}`)}</p>
+                <p className="mt-1 font-mono text-sm font-semibold text-[var(--eh-ink)] tabular-nums">
+                  {count == null ? "—" : formatNumber(count)}
+                </p>
+              </div>
+            ))}
           </section>
 
           {overview ? (
