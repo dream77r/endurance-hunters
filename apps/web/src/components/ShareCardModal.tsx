@@ -6,9 +6,10 @@ import { normalizeSport } from "../analyticsCards";
 import { INPUT, LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../styles";
 import {
   DEFAULT_SHARE_FIELDS,
+  morningKeys,
+  performanceKeys,
   drawShareCard,
   type CardMetrics,
-  type ExtraMetric,
   type ShareCardFields,
   type ShareCardFormat,
   type ShareCardHero,
@@ -74,11 +75,12 @@ type Performance = {
   np_watts: number | null;
   intensity_factor: number | null;
   score: number | null;
+  training_load: number | null;
 };
 
 function useCardMetrics(activity: Activity | undefined): CardMetrics {
   const { t } = useTranslation();
-  const [data, setData] = useState<{ id: string; performance: Performance | null; readiness?: string }>();
+  const [data, setData] = useState<{ id: string; performance: Performance | null; morning?: StateWindow["metrics"] }>();
   const id = activity?.id;
   const start = activity?.start_at;
   const sport = normalizeSport(activity?.sport);
@@ -98,10 +100,7 @@ function useCardMetrics(activity: Activity | undefined): CardMetrics {
       day ? apiRequest<StateWindow>("/state-window?" + params, { signal }).catch(() => null) : null,
     ]).then(([performance, state]) => {
       if (signal.aborted) return;
-      const verdict = state?.verdict;
-      const readiness = state?.date === day && verdict && verdict.signals_used > 0
-        && ["ready", "caution", "recover"].includes(verdict.code) ? verdict.code : undefined;
-      setData({ id, performance, readiness });
+      setData({ id, performance, morning: day && state?.date === day ? state.metrics : undefined });
     });
     return () => controller.abort();
   }, [id, start]);
@@ -109,7 +108,7 @@ function useCardMetrics(activity: Activity | undefined): CardMetrics {
   return useMemo(() => {
     const result: CardMetrics = {};
     if (!data || data.id !== id) return result;
-    const add = (key: ExtraMetric, number: number | null | undefined, unit: string) => {
+    const add = (key: keyof CardMetrics, number: number | null | undefined, unit: string) => {
       if (number != null && Number.isFinite(number)) {
         result[key] = { label: t(`shareCard.${key}`), value: String(Math.round(number)), unit };
       }
@@ -119,8 +118,22 @@ function useCardMetrics(activity: Activity | undefined): CardMetrics {
     add("normalizedPower", perf?.np_watts, t("shareCard.watts"));
     add("ftpPercent", perf?.intensity_factor == null ? null : perf.intensity_factor * 100, "% FTP");
     add("stress", perf?.score, sport === "run" ? "rTSS" : sport === "swim" ? "sTSS" : "TSS");
-    if (data.readiness) {
-      result.readiness = { label: t("shareCard.readiness"), value: t(`verdict.${data.readiness}`), unit: "" };
+    add("trainingLoad", perf?.training_load, "");
+    const morning = data.morning;
+    if (morning) {
+      const minutes = morning.sleep_duration_minutes?.value;
+      if (minutes != null && Number.isFinite(minutes) && minutes > 0) {
+        const total = Math.round(minutes);
+        result.sleepTime = {
+          label: t("shareCard.sleepTime"),
+          value: Math.floor(total / 60) + " " + t("unit.hour") + " " + (total % 60) + " " + t("unit.minute"),
+          unit: "",
+        };
+      }
+      add("hrv", morning.hrv_rmssd_ms?.value ?? morning.hrv_sdnn_ms?.value, t("unit.ms"));
+      add("restingPulse", morning.resting_heart_rate_bpm?.value, t("unit.bpm"));
+      add("battery", morning.body_battery_at_wake?.value, "/100");
+      add("sleepScore", morning.sleep_score?.value, "/100");
     }
     return result;
   }, [data, id, sport, t]);
@@ -144,7 +157,8 @@ export function ShareCardModal({
     [activities, selectedId],
   );
   const metrics = useCardMetrics(selected);
-  const extraKeys = Object.keys(metrics) as (keyof CardMetrics)[];
+  const extraKeys = performanceKeys.filter(key => metrics[key]);
+  const availableMorning = morningKeys.filter(key => metrics[key]);
   const [format, setFormat] = useState<ShareCardFormat>("story");
   const [theme, setTheme] = useState<ShareCardTheme>("journal");
   const [fields, setFields] = useState<ShareCardFields>(DEFAULT_SHARE_FIELDS);
@@ -332,7 +346,11 @@ export function ShareCardModal({
                   className={INPUT}
                   value={selected.id}
                   onChange={(event) => {
-                    setFields(prev => ({ ...prev, readiness: false }));
+                    setFields(prev => {
+                      const next = { ...prev };
+                      for (const key of morningKeys) next[key] = false;
+                      return next;
+                    });
                     setSelectedId(event.target.value);
                   }}
                 >
@@ -404,7 +422,7 @@ export function ShareCardModal({
                   ["duration", "shareCard.fieldDuration", fields.duration && selected.duration_sec != null && selected.duration_sec > 0],
                   ["rate", "shareCard.fieldRate", fields.rate && selected.distance_m != null && selected.duration_sec != null],
                   ["rpe", "shareCard.fieldRpe", fields.rpe && selected.rpe != null],
-                  ...extraKeys.filter(key => key !== "readiness").map(key => [key, `shareCard.${key}`, true]),
+                  ...extraKeys.map(key => [key, `shareCard.${key}`, true]),
                 ] as Array<[ShareCardHero, string, boolean]>)
                   .filter(([, , available]) => available)
                   .map(([key, labelKey]) => {
@@ -464,6 +482,30 @@ export function ShareCardModal({
                   })}
               </div>
             </div>
+
+            {availableMorning.length > 0 && (
+              <fieldset className="grid min-w-0 gap-1.5">
+                <legend className={LABEL}>{t("shareCard.readiness")}</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableMorning.map(key => {
+                    const metric = metrics[key]!;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={fields[key]}
+                        onClick={() => toggleField(key)}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${fields[key]
+                          ? "bg-[var(--eh-ink)] text-[var(--eh-bg)]"
+                          : "border border-[var(--eh-border)] bg-[var(--eh-bg)] text-[var(--eh-ink-2)]"}`}
+                      >
+                        {metric.label} {metric.value}{metric.unit.startsWith("/") ? "" : " "}{metric.unit}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
 
             <div className="grid gap-1.5 pt-1">
               <div className="flex flex-wrap gap-2">

@@ -9,8 +9,11 @@ import type { Activity } from "../api";
 
 export type ShareCardFormat = "story" | "post";
 export type ShareCardTheme = "journal" | "photo";
-export type ExtraMetric = "averagePower" | "normalizedPower" | "ftpPercent" | "stress";
-export type CardMetrics = Partial<Record<ExtraMetric | "readiness", {
+export const performanceKeys = ["averagePower", "normalizedPower", "ftpPercent", "stress", "trainingLoad"] as const;
+export const morningKeys = ["sleepTime", "hrv", "restingPulse", "battery", "sleepScore"] as const;
+export type ExtraMetric = typeof performanceKeys[number];
+type MorningMetric = typeof morningKeys[number];
+export type CardMetrics = Partial<Record<ExtraMetric | MorningMetric, {
   label: string; value: string; unit: string;
 }>>;
 export type ShareCardHero = ExtraMetric | "distance" | "duration" | "rate" | "rpe";
@@ -28,7 +31,7 @@ export type ShareCardLabels = {
   unitMin100m: string;
 };
 
-export type ShareCardFields = Record<ExtraMetric | "readiness", boolean> & {
+export type ShareCardFields = Record<ExtraMetric | MorningMetric, boolean> & {
   distance: boolean;
   duration: boolean;
   rate: boolean;
@@ -39,10 +42,15 @@ export type ShareCardFields = Record<ExtraMetric | "readiness", boolean> & {
 
 export const DEFAULT_SHARE_FIELDS: ShareCardFields = {
   averagePower: true,
-  normalizedPower: false,
+  normalizedPower: true,
   ftpPercent: false,
-  stress: false,
-  readiness: false,
+  stress: true,
+  trainingLoad: false,
+  sleepTime: false,
+  hrv: false,
+  restingPulse: false,
+  battery: false,
+  sleepScore: false,
   distance: true,
   duration: true,
   rate: true,
@@ -274,12 +282,12 @@ function heroMetricForKey(
 
 function layoutMetrics({ activity, labels, fields, hero: preferred, metrics = {} }: ShareCardOptions) {
   const order: ShareCardHero[] = ["distance", "duration", "rate", "rpe",
-    "averagePower", "normalizedPower", "ftpPercent", "stress"];
+    ...performanceKeys];
   if (preferred) order.unshift(preferred);
   let hero = null;
   for (const key of order) {
     if (!fields[key]) continue;
-    if (key === "averagePower" || key === "normalizedPower" || key === "ftpPercent" || key === "stress") {
+    if (key !== "distance" && key !== "duration" && key !== "rate" && key !== "rpe") {
       const metric = metrics[key];
       if (metric) hero = { key, value: metric.value, unit: metric.unit, label: metric.label };
     } else {

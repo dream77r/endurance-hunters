@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import re
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -244,6 +245,15 @@ class Activity(BaseModel):
     activityType: ActivityType
 
 
+_METRICS = (
+    "avgPower",
+    "normPower",
+    "trainingStressScore",
+    "intensityFactor",
+    "activityTrainingLoad",
+)
+
+
 def import_activities(db: Session, actor: UUID, rows: list) -> WorkoutReport:
     counts = WorkoutReport()
     for row in rows:
@@ -271,6 +281,16 @@ def import_activities(db: Session, actor: UUID, rows: list) -> WorkoutReport:
             attribution="Garmin Connect",
             private=True,
         )
+        metrics = {
+            key: value
+            for key in _METRICS
+            if isinstance(row, dict)
+            and isinstance(value := row.get(key), (int, float))
+            and not isinstance(value, bool)
+            and 0 <= value <= sys.float_info.max
+        }
+        if metrics:
+            stored.garmin_metrics = {**(stored.garmin_metrics or {}), **metrics}
         if added and stored.merged_into_id is None:
             counts.imported += 1
         else:
