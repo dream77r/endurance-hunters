@@ -81,6 +81,9 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
     best_power: list[float | None] = [None] * len(WINDOWS_SEC)
     best_pace: list[float | None] = [None] * len(WINDOWS_SEC)
     zones = [0] * 5
+    measured = [r[1] for r in rows if r[1] is not None]
+    average = sum(measured) / len(measured) if measured else None
+    normalized = intensity = None
     score = drift = None
     for _, run in groupby(enumerate(rows), key=lambda item: item[1][0] - item[0]):
         span = [row for _, row in run]
@@ -129,6 +132,8 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
         )
         if full:
             if sport == "cycling" and None not in power:
+                normalized = m["np_watts"]
+                intensity = m["intensity_factor"]
                 score = m["tss"]
             elif sport == "swimming" and None not in speed:
                 score = m["stss"]
@@ -140,6 +145,9 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
         "threshold_date": day,
         "windows_sec": WINDOWS_SEC,
         "power_watts": best_power,
+        "average_power_watts": average,
+        "np_watts": normalized,
+        "intensity_factor": intensity,
         "pace_sec_km": best_pace,
         "zones_seconds": zones if sum(zones) else None,
         "score": score,

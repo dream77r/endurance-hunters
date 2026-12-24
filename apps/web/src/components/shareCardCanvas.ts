@@ -9,7 +9,11 @@ import type { Activity } from "../api";
 
 export type ShareCardFormat = "story" | "post";
 export type ShareCardTheme = "journal" | "photo";
-export type ShareCardHero = "distance" | "duration" | "rate" | "rpe";
+export type ExtraMetric = "averagePower" | "normalizedPower" | "ftpPercent" | "stress";
+export type CardMetrics = Partial<Record<ExtraMetric | "readiness", {
+  label: string; value: string; unit: string;
+}>>;
+export type ShareCardHero = ExtraMetric | "distance" | "duration" | "rate" | "rpe";
 
 export type ShareCardLabels = {
   brand: string;
@@ -24,7 +28,7 @@ export type ShareCardLabels = {
   unitMin100m: string;
 };
 
-export type ShareCardFields = {
+export type ShareCardFields = Record<ExtraMetric | "readiness", boolean> & {
   distance: boolean;
   duration: boolean;
   rate: boolean;
@@ -34,6 +38,11 @@ export type ShareCardFields = {
 };
 
 export const DEFAULT_SHARE_FIELDS: ShareCardFields = {
+  averagePower: true,
+  normalizedPower: false,
+  ftpPercent: false,
+  stress: false,
+  readiness: false,
   distance: true,
   duration: true,
   rate: true,
@@ -52,6 +61,7 @@ export type ShareCardOptions = {
   labels: ShareCardLabels;
   fields: ShareCardFields;
   hero?: ShareCardHero;
+  metrics?: CardMetrics;
 };
 
 export const SHARE_CARD_SIZES: Record<ShareCardFormat, { width: number; height: number }> = {
@@ -262,24 +272,33 @@ function heroMetricForKey(
   return null;
 }
 
-function pickHeroMetric(
-  activity: Activity,
-  labels: ShareCardLabels,
-  fields: ShareCardFields,
-  preferred?: ShareCardHero,
-): { key: ShareCardHero; value: string; unit: string } | null {
-  const order: ShareCardHero[] = preferred
-    ? [preferred, "distance", "duration", "rate", "rpe"]
-    : ["distance", "duration", "rate", "rpe"];
+function layoutMetrics({ activity, labels, fields, hero: preferred, metrics = {} }: ShareCardOptions) {
+  const order: ShareCardHero[] = ["distance", "duration", "rate", "rpe",
+    "averagePower", "normalizedPower", "ftpPercent", "stress"];
+  if (preferred) order.unshift(preferred);
+  let hero = null;
   for (const key of order) {
-    const resolved = heroMetricForKey(key, activity, labels, fields);
-    if (resolved) return resolved;
+    if (!fields[key]) continue;
+    if (key === "averagePower" || key === "normalizedPower" || key === "ftpPercent" || key === "stress") {
+      const metric = metrics[key];
+      if (metric) hero = { key, value: metric.value, unit: metric.unit, label: metric.label };
+    } else {
+      hero = heroMetricForKey(key, activity, labels, fields);
+    }
+    if (hero) break;
   }
-  return null;
+  const items = buildMetricItems(activity, labels, fields, hero?.key ?? null);
+  for (const key of Object.keys(metrics) as (keyof CardMetrics)[]) {
+    const metric = metrics[key];
+    if (metric && fields[key] && key !== hero?.key) {
+      items.push({ label: metric.label, value: (metric.value + " " + metric.unit).trim() });
+    }
+  }
+  return { hero, items, extraHeight: Math.max(0, Math.ceil(items.length / 3) - 1) * 110 };
 }
 
 function drawJournalTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptions, width: number, height: number): void {
-  const { activity, title, dateLabel, photo, labels, fields } = options;
+  const { title, dateLabel, photo, labels, fields } = options;
   const isStory = options.format === "story";
   const pad = 76;
 
@@ -327,11 +346,10 @@ function drawJournalTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptio
   }
 
   // Optional rounded photo block (warm editorial frame)
-  const hero = pickHeroMetric(activity, labels, fields, options.hero);
-  const items = buildMetricItems(activity, labels, fields, hero?.key ?? null);
+  const { hero, items, extraHeight } = layoutMetrics(options);
   const metricsBlockH = hero || items.length > 0 ? (hero ? 380 : 210) : 96;
   const photoTop = titleY + (fields.title && title ? (isStory ? 112 : 96) : 24);
-  const photoBottom = height - pad - metricsBlockH;
+  const photoBottom = height - pad - metricsBlockH - extraHeight;
   const photoH = photoBottom - photoTop;
 
   if (photo && photoH > 220) {
@@ -358,8 +376,14 @@ function drawJournalTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptio
   }
 
   // Hero metric above hairline rule
-  const ruleY = height - pad - 210;
+  const ruleY = height - pad - 210 - extraHeight;
   if (hero) {
+    if ("label" in hero) {
+      ctx.fillStyle = "#c05436";
+      ctx.font = `800 25px ${FONT_STACK}`;
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(String(hero.label).toUpperCase(), pad, ruleY - 170);
+    }
     ctx.fillStyle = "#1b1916";
     ctx.textBaseline = "alphabetic";
     ctx.font = `900 ${isStory ? 164 : 148}px ${FONT_STACK}`;
@@ -381,22 +405,23 @@ function drawJournalTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptio
   // Metrics strip
   if (items.length > 0) {
     const colW = (width - pad * 2) / Math.min(3, items.length);
-    items.slice(0, 3).forEach((item, index) => {
-      const ix = pad + index * colW;
+    items.forEach((item, index) => {
+      const ix = pad + (index % 3) * colW;
+      const rowY = ruleY + Math.floor(index / 3) * 110;
       ctx.fillStyle = "#736b5f";
       ctx.font = `700 22px ${FONT_STACK}`;
       ctx.textBaseline = "top";
-      ctx.fillText(item.label.toUpperCase(), ix, ruleY + 26);
+      ctx.fillText(item.label.toUpperCase(), ix, rowY + 26, colW - 14);
 
       ctx.fillStyle = "#1b1916";
       ctx.font = `800 42px ${FONT_STACK}`;
-      ctx.fillText(item.value, ix, ruleY + 60);
+      ctx.fillText(item.value, ix, rowY + 60, colW - 14);
     });
   }
 }
 
 function drawPhotoTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptions, width: number, height: number): void {
-  const { activity, title, dateLabel, photo, labels, fields } = options;
+  const { title, dateLabel, photo, labels, fields } = options;
   const isStory = options.format === "story";
   const pad = 76;
 
@@ -441,9 +466,8 @@ function drawPhotoTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptions
   }
 
   // Bottom typography (pure Swiss overlay, no boxy card)
-  const ruleY = height - pad - 188;
-  const hero = pickHeroMetric(activity, labels, fields, options.hero);
-  const items = buildMetricItems(activity, labels, fields, hero?.key ?? null);
+  const { hero, items, extraHeight } = layoutMetrics(options);
+  const ruleY = height - pad - 188 - extraHeight;
 
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#f06e50";
@@ -451,7 +475,8 @@ function drawPhotoTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptions
   const kicker = fields.title && title
     ? `${labels.sportLabel.toUpperCase()} · ${title.slice(0, 26)}`
     : labels.sportLabel.toUpperCase();
-  ctx.fillText(kicker, pad, hero ? ruleY - 196 : ruleY - 40);
+  const caption = hero && "label" in hero ? kicker + " · " + hero.label : kicker;
+  ctx.fillText(caption, pad, hero ? ruleY - 196 : ruleY - 40, width - 2 * pad);
 
   if (hero) {
     ctx.save();
@@ -478,16 +503,17 @@ function drawPhotoTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptions
   // Clean metrics row
   if (items.length > 0) {
     const colW = (width - pad * 2) / Math.min(3, items.length);
-    items.slice(0, 3).forEach((item, index) => {
-      const ix = pad + index * colW;
+    items.forEach((item, index) => {
+      const ix = pad + (index % 3) * colW;
+      const rowY = ruleY + Math.floor(index / 3) * 110;
       ctx.fillStyle = "rgba(255,255,255,0.68)";
       ctx.font = `700 21px ${FONT_STACK}`;
       ctx.textBaseline = "top";
-      ctx.fillText(item.label.toUpperCase(), ix, ruleY + 24);
+      ctx.fillText(item.label.toUpperCase(), ix, rowY + 24, colW - 14);
 
       ctx.fillStyle = "#ffffff";
       ctx.font = `700 40px ${FONT_STACK}`;
-      ctx.fillText(item.value, ix, ruleY + 56);
+      ctx.fillText(item.value, ix, rowY + 56, colW - 14);
     });
   }
 }

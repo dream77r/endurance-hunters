@@ -296,7 +296,7 @@ export function AiCoachSetup({
             </div>
             <div className="flex flex-wrap gap-2">
               {coachCfg?.is_admin ? (
-                <Link to="/admin" className={SECONDARY_BUTTON}>
+                <Link to="/dream" className={SECONDARY_BUTTON}>
                   {t("admin.openLink")}
                 </Link>
               ) : null}

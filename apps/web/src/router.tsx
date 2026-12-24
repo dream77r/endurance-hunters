@@ -37,6 +37,9 @@ export function parseRoute(pathname: string): Route {
     case "/settings":
       return { name: "settings" };
     case "/admin":
+    case "/admin/":
+    case "/dream":
+    case "/dream/":
       return { name: "admin" };
     case "/privacy":
       return { name: "privacy" };
@@ -52,6 +55,12 @@ export function useRoute(): Route {
     window.addEventListener("popstate", update);
     return () => window.removeEventListener("popstate", update);
   }, []);
+  useEffect(() => {
+    const { pathname, search, hash } = window.location;
+    if (route.name === "admin" && pathname !== "/dream") {
+      window.history.replaceState(window.history.state, "", "/dream" + search + hash);
+    }
+  }, [route]);
   return route;
 }
 

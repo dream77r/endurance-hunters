@@ -30,7 +30,7 @@ Connect a daily data source or upload an activity file in Settings. A workout fi
 
 HTTP binds to `127.0.0.1`. For remote access configure HTTPS and the service origins as described in the [deployment guide](ARCHITECTURE.md). Waitlist submissions stay in this installation's database. [Example HTTPS proxy with request limits](deploy/nginx-pilot.conf.example) for nginx at the public edge.
 
-The server administrator can see registered email addresses, AI providers and models, request counts, token usage and limits in `/admin`, including usage with personal API keys. Set `ADMIN_USER_ID` explicitly. If it is empty, the server uses `GARMIN_PERSONAL_OWNER_ID` when configured.
+The server administrator can see registered email addresses, AI providers and models, request counts, token usage and limits in `/dream`, including usage with personal API keys. Set `ADMIN_USER_ID` explicitly. If it is empty, the server uses `GARMIN_PERSONAL_OWNER_ID` when configured.
 
 ### Connect your AI coach via MCP (Claude Desktop / Codex / Cursor / OpenCode)
 

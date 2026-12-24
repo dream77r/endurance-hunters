@@ -109,13 +109,39 @@ describe("ShareCardModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Пост 4:5" }));
     expect(screen.getByText("Главная цифра")).toBeInTheDocument();
     expect(screen.getByText("Что показывать")).toBeInTheDocument();
-    const rpeButtons = screen.getAllByRole("button", { name: "Нагрузка" });
+    const rpeButtons = screen.getAllByRole("button", { name: "Усилие RPE" });
     expect(rpeButtons.length).toBe(2);
     // Toggle off RPE in "Что показывать"
     expect(rpeButtons[1]).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(rpeButtons[1]);
-    expect(screen.getAllByRole("button", { name: "Нагрузка" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Усилие RPE" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+});
+
+it("offers measured power and stress but keeps morning readiness private by default", async () => {
+  await i18n.changeLanguage("ru");
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async url =>
+    Response.json(String(url).includes("performance")
+      ? { average_power_watts: 180, np_watts: 200, intensity_factor: 0.8, score: 75 }
+      : { date: "2026-12-20", verdict: { code: "ready", signals_used: 3 } }));
+  try {
+    const { rerender } = render(<ShareCardModal activities={[SAMPLE]} onClose={vi.fn()} />);
+    for (const label of ["Средняя мощность", "Нормализованная мощность", "NP в % от FTP", "Нагрузка TSS"]) {
+      const [hero, field] = await screen.findAllByRole("button", { name: label });
+      fireEvent.click(hero);
+      expect(hero).toHaveAttribute("aria-pressed", "true");
+      expect(field).toHaveAttribute("aria-pressed", "true");
+    }
+    const readiness = await screen.findByRole("button", { name: "Утренняя готовность" });
+    expect(readiness).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(readiness);
+    expect(readiness).toHaveAttribute("aria-pressed", "true");
+    rerender(<ShareCardModal activities={[{ ...SAMPLE, id: "undated", start_at: null }]} onClose={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Утренняя готовность" })).toBeNull();
+  } finally {
+    fetchMock.mockRestore();
+  }
 });

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Activity } from "../api";
+import { apiRequest, type Activity, type StateWindow } from "../api";
 import { normalizeSport } from "../analyticsCards";
 import { INPUT, LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../styles";
 import {
   DEFAULT_SHARE_FIELDS,
   drawShareCard,
+  type CardMetrics,
+  type ExtraMetric,
   type ShareCardFields,
   type ShareCardFormat,
   type ShareCardHero,
@@ -67,6 +69,63 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   });
 }
 
+type Performance = {
+  average_power_watts: number | null;
+  np_watts: number | null;
+  intensity_factor: number | null;
+  score: number | null;
+};
+
+function useCardMetrics(activity: Activity | undefined): CardMetrics {
+  const { t } = useTranslation();
+  const [data, setData] = useState<{ id: string; performance: Performance | null; readiness?: string }>();
+  const id = activity?.id;
+  const start = activity?.start_at;
+  const sport = normalizeSport(activity?.sport);
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const date = start ? new Date(start) : null;
+    const offset = date ? -date.getTimezoneOffset() : 0;
+    const day = date && Number.isFinite(date.getTime())
+      ? new Date(date.getTime() + offset * 60000).toISOString().slice(0, 10) : null;
+    const zone = (offset < 0 ? "-" : "+") + String(Math.floor(Math.abs(offset) / 60)).padStart(2, "0")
+      + ":" + String(Math.abs(offset) % 60).padStart(2, "0");
+    const params = new URLSearchParams({ date: day ?? "", zone_offset: zone, morning: "true" });
+    void Promise.all([
+      apiRequest<Performance>(`/activities/${encodeURIComponent(id)}/performance`, { signal }).catch(() => null),
+      day ? apiRequest<StateWindow>("/state-window?" + params, { signal }).catch(() => null) : null,
+    ]).then(([performance, state]) => {
+      if (signal.aborted) return;
+      const verdict = state?.verdict;
+      const readiness = state?.date === day && verdict && verdict.signals_used > 0
+        && ["ready", "caution", "recover"].includes(verdict.code) ? verdict.code : undefined;
+      setData({ id, performance, readiness });
+    });
+    return () => controller.abort();
+  }, [id, start]);
+
+  return useMemo(() => {
+    const result: CardMetrics = {};
+    if (!data || data.id !== id) return result;
+    const add = (key: ExtraMetric, number: number | null | undefined, unit: string) => {
+      if (number != null && Number.isFinite(number)) {
+        result[key] = { label: t(`shareCard.${key}`), value: String(Math.round(number)), unit };
+      }
+    };
+    const perf = data.performance;
+    add("averagePower", perf?.average_power_watts, t("shareCard.watts"));
+    add("normalizedPower", perf?.np_watts, t("shareCard.watts"));
+    add("ftpPercent", perf?.intensity_factor == null ? null : perf.intensity_factor * 100, "% FTP");
+    add("stress", perf?.score, sport === "run" ? "rTSS" : sport === "swim" ? "sTSS" : "TSS");
+    if (data.readiness) {
+      result.readiness = { label: t("shareCard.readiness"), value: t(`verdict.${data.readiness}`), unit: "" };
+    }
+    return result;
+  }, [data, id, sport, t]);
+}
+
 export function ShareCardModal({
   activities,
   onClose,
@@ -84,6 +143,8 @@ export function ShareCardModal({
     () => activities.find((item) => item.id === selectedId) ?? activities[0],
     [activities, selectedId],
   );
+  const metrics = useCardMetrics(selected);
+  const extraKeys = Object.keys(metrics) as (keyof CardMetrics)[];
   const [format, setFormat] = useState<ShareCardFormat>("story");
   const [theme, setTheme] = useState<ShareCardTheme>("journal");
   const [fields, setFields] = useState<ShareCardFields>(DEFAULT_SHARE_FIELDS);
@@ -139,9 +200,10 @@ export function ShareCardModal({
       photo,
       labels,
       fields,
+      metrics,
       hero,
     });
-  }, [fields, format, hero, labels, locale, photo, selected, t, theme, title]);
+  }, [fields, format, hero, labels, metrics, locale, photo, selected, t, theme, title]);
 
   function toggleField(key: keyof ShareCardFields) {
     setFields((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -269,7 +331,10 @@ export function ShareCardModal({
                 <select
                   className={INPUT}
                   value={selected.id}
-                  onChange={(event) => setSelectedId(event.target.value)}
+                  onChange={(event) => {
+                    setFields(prev => ({ ...prev, readiness: false }));
+                    setSelectedId(event.target.value);
+                  }}
                 >
                   {activities.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -339,16 +404,20 @@ export function ShareCardModal({
                   ["duration", "shareCard.fieldDuration", fields.duration && selected.duration_sec != null && selected.duration_sec > 0],
                   ["rate", "shareCard.fieldRate", fields.rate && selected.distance_m != null && selected.duration_sec != null],
                   ["rpe", "shareCard.fieldRpe", fields.rpe && selected.rpe != null],
+                  ...extraKeys.filter(key => key !== "readiness").map(key => [key, `shareCard.${key}`, true]),
                 ] as Array<[ShareCardHero, string, boolean]>)
                   .filter(([, , available]) => available)
                   .map(([key, labelKey]) => {
-                    const active = hero === key;
+                    const active = hero === key && fields[key];
                     return (
                       <button
                         key={key}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => setHero(key)}
+                        onClick={() => {
+                          setFields(prev => ({ ...prev, [key]: true }));
+                          setHero(key);
+                        }}
                         className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                           active
                             ? "bg-[var(--eh-salmon)] text-white"
@@ -370,6 +439,7 @@ export function ShareCardModal({
                   ["duration", "shareCard.fieldDuration", selected.duration_sec != null && selected.duration_sec > 0],
                   ["rate", "shareCard.fieldRate", selected.distance_m != null && selected.duration_sec != null],
                   ["rpe", "shareCard.fieldRpe", selected.rpe != null],
+                  ...extraKeys.map(key => [key, `shareCard.${key}`, true]),
                   ["date", "shareCard.fieldDate", true],
                   ["title", "shareCard.fieldTitle", true],
                 ] as Array<[keyof ShareCardFields, string, boolean]>)
