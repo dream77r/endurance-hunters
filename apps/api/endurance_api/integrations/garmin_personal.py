@@ -7,9 +7,12 @@ import re
 import sys
 import threading
 import time
+import zlib
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
+from io import BytesIO
 from uuid import UUID
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 import httpx
 from pydantic import BaseModel, Field, FiniteFloat, ValidationError
@@ -24,6 +27,7 @@ TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 TOKEN_TTL_SECONDS = 23 * 60 * 60.0
 TOKEN_REFRESH_MARGIN_SECONDS = 60
 TOKEN_CACHE_MAX = 128
+MAX_FIT_BYTES = 32 * 1024 * 1024
 TRANSIENT_STATUS_CODES = frozenset({502, 503, 504})
 MAX_RETRIES = 2
 RETRY_BASE_SECONDS = 0.5
@@ -62,21 +66,30 @@ def _token_ttl(token: str) -> float:
     return TOKEN_TTL_SECONDS
 
 
-def fetch(
+def _bounded_body(reply: httpx.Response, limit: int) -> bytes:
+    if reply.headers.get("Content-Encoding", "identity").lower() != "identity":
+        raise ValueError("Unexpected Garmin content encoding")
+    if int(reply.headers.get("Content-Length", "0")) > limit:
+        raise ValueError("Garmin response too large")
+    body = bytearray()
+    for chunk in reply.iter_bytes():
+        if len(body) + len(chunk) > limit:
+            raise ValueError("Garmin response too large")
+        body.extend(chunk)
+    return bytes(body)
+
+
+def _authorized_get(
     client: httpx.Client,
     key: str,
-    oldest: date,
-    newest: date,
-    reports: HealthReports | None = None,
+    token_cache: dict[str, tuple[str, float]] | None,
+    pause_check: Callable[[], int | None] | None,
+    stop_check: Callable[[], bool] | None,
+    on_rate_limit: Callable[[int | None], None] | None,
     *,
-    token_cache: dict[str, tuple[str, float]] | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
-    activities_only: bool = False,
-    include_activities: bool = True,
-    pause_check: Callable[[], int | None] | None = None,
-    stop_check: Callable[[], bool] | None = None,
-    on_rate_limit: Callable[[int | None], None] | None = None,
-) -> tuple[list, list, bool]:
+    download: bool = False,
+) -> Callable[[str, dict], httpx.Response]:
     digest = _cache_key(key)
 
     def ensure_can_continue() -> None:
@@ -121,7 +134,9 @@ def fetch(
                 ):
                     return cached[0]
             auth = send_with_retry(
-                lambda: client.post(TOKEN_PATH, headers={"Authorization": "ApiKey " + key})
+                lambda: client.post(
+                    TOKEN_PATH, headers={"Authorization": "ApiKey " + key}, follow_redirects=False
+                )
             )
             auth.raise_for_status()
             token = auth.text.strip().strip('"')
@@ -134,20 +149,113 @@ def fetch(
             return token
 
     bearer = exchange_token()
-    headers = {"Authorization": "Bearer " + bearer}
+
+    def get(path: str, params: dict) -> httpx.Response:
+        nonlocal bearer
+
+        def request() -> httpx.Response:
+            headers = {"Authorization": "Bearer " + bearer}
+            if not download:
+                return client.get(path, params=params, headers=headers, follow_redirects=False)
+            headers["Accept-Encoding"] = "identity"
+            with client.stream("GET", path, headers=headers, follow_redirects=False) as reply:
+                if reply.is_success:
+                    body = _bounded_body(reply, MAX_FIT_BYTES)
+                elif reply.status_code == 429:
+                    # retry_after_seconds also supports Garmin's JSON error body.
+                    try:
+                        body = _bounded_body(reply, 64 * 1024)
+                    except (ValueError, httpx.RequestError):
+                        body = b""
+                else:
+                    return reply
+                return httpx.Response(
+                    reply.status_code,
+                    request=reply.request,
+                    headers={"Retry-After": reply.headers.get("Retry-After", "")},
+                    content=body,
+                )
+
+        reply = send_with_retry(request)
+        if reply.status_code == 401 and (download or token_cache is not None):
+            rejected = bearer
+            if token_cache is not None:
+                with _TOKEN_CACHE_LOCK:
+                    cached = token_cache.get(digest)
+                    if cached is not None and cached[0] == rejected:
+                        token_cache.pop(digest, None)
+            bearer = exchange_token(force_refresh=True, rejected=rejected)
+            reply = send_with_retry(request)
+        return reply
+
+    return get
+
+
+def download_fit(
+    client: httpx.Client,
+    key: str,
+    external_id: str,
+    *,
+    token_cache: dict[str, tuple[str, float]] | None = None,
+    pause_check: Callable[[], int | None] | None = None,
+    stop_check: Callable[[], bool] | None = None,
+    on_rate_limit: Callable[[int | None], None] | None = None,
+) -> bytes:
+    """Return one bounded FIT payload for a decimal Garmin activity ID, without decoding it."""
+    if not isinstance(external_id, str) or not re.fullmatch(r"[0-9]+", external_id):
+        raise ValueError("Invalid Garmin activity ID")
+    get = _authorized_get(
+        client, key, token_cache, pause_check, stop_check, on_rate_limit, download=True
+    )
+    reply = get(f"/download-service/files/activity/{external_id}", {})
+    reply.raise_for_status()
+    data = reply.content
+    if data.startswith(b"PK"):
+        try:
+            with ZipFile(BytesIO(data)) as archive:
+                entries = archive.infolist()
+                if len(entries) != 1:
+                    raise ValueError("Expected a single Garmin FIT file")
+                entry = entries[0]
+                if (
+                    not entry.filename.lower().endswith(".fit")
+                    or entry.file_size > MAX_FIT_BYTES
+                    or entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED)
+                    or entry.flag_bits & 1
+                ):
+                    raise ValueError("Invalid Garmin FIT entry")
+                with archive.open(entry) as stream:
+                    data = stream.read(MAX_FIT_BYTES + 1)
+                if len(data) != entry.file_size:
+                    raise ValueError("Invalid Garmin FIT size")
+        except (BadZipFile, EOFError, RuntimeError, zlib.error, OSError) as exc:
+            raise ValueError("Invalid Garmin FIT archive") from exc
+    if not data or data[0] not in (12, 14) or len(data) < data[0] or data[8:12] != b".FIT":
+        raise ValueError("Invalid Garmin FIT header")
+    return data
+
+
+def fetch(
+    client: httpx.Client,
+    key: str,
+    oldest: date,
+    newest: date,
+    reports: HealthReports | None = None,
+    *,
+    token_cache: dict[str, tuple[str, float]] | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    activities_only: bool = False,
+    include_activities: bool = True,
+    pause_check: Callable[[], int | None] | None = None,
+    stop_check: Callable[[], bool] | None = None,
+    on_rate_limit: Callable[[int | None], None] | None = None,
+) -> tuple[list, list, bool]:
+    get = _authorized_get(
+        client, key, token_cache, pause_check, stop_check, on_rate_limit, sleep_fn=sleep_fn
+    )
 
     def read(path: str, params: dict):
-        nonlocal bearer, headers
-        reply = send_with_retry(lambda: client.get(path, params=params, headers=headers))
-        if reply.status_code == 401 and token_cache is not None:
-            rejected = bearer
-            with _TOKEN_CACHE_LOCK:
-                cached = token_cache.get(digest)
-                if cached is not None and cached[0] == rejected:
-                    token_cache.pop(digest, None)
-            bearer = exchange_token(force_refresh=True, rejected=rejected)
-            headers = {"Authorization": "Bearer " + bearer}
-            reply = send_with_retry(lambda: client.get(path, params=params, headers=headers))
+        reply = get(path, params)
         if reply.status_code == 204:
             return None
         reply.raise_for_status()

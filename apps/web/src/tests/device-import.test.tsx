@@ -215,6 +215,7 @@ it("reuses a saved Garmin credential, controls auto refresh and opens daily repo
   render(<SettingsIntegrationsPage hasSession />);
   fireEvent.click(await screen.findByText(i18n.t("garmin.options")));
   fireEvent.click(await screen.findByText("Синхронизация по личному ключу Garmin"));
+  expect(screen.getByText(/FIT.*GPS/)).toBeInTheDocument();
   fireEvent.click(screen.getByLabelText("Автообновление тренировок каждые 15 минут"));
   await waitFor(() => expect(screen.getByLabelText("Автообновление тренировок каждые 15 минут")).toBeChecked());
   fireEvent.click(screen.getByRole("button", { name: "Загрузить занятия и показатели" }));

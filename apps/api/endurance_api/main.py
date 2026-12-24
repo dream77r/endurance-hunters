@@ -42,6 +42,7 @@ from endurance_api.routers import (
     tokens,
 )
 from endurance_api.services import worker_queue
+from endurance_api.services.garmin_details import run_detail_due
 from endurance_api.services.garmin_schedule import (
     run_activity_due,
     run_calendar_and_full_due,
@@ -139,6 +140,7 @@ def create_app(
         ):
             for name, target in (
                 ("garmin-activity-scheduler", run_activity_due),
+                ("garmin-detail-scheduler", run_detail_due),
                 ("garmin-full-scheduler", run_calendar_and_full_due),
             ):
                 thread = threading.Thread(

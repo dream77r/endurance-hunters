@@ -602,6 +602,27 @@ def sync_garmin_personal(
         )
 
 
+def _queue_details(db: Session, actor: UUID, rows: list) -> None:
+    identifiers = [
+        str(row["activityId"]) for row in rows
+        if isinstance(row, dict) and str(row.get("activityId", "")).isdigit()
+    ]
+    if not identifiers:
+        return
+    db.flush()
+    db.execute(text("""
+        INSERT INTO garmin_detail_jobs(link_id, owner_id, key_version)
+        SELECT l.id, k.owner_id, k.key_version
+        FROM activity_source_links l JOIN garmin_keys k ON k.owner_id=l.owner_id
+        WHERE k.owner_id=:owner AND k.auto_sync AND l.source='garmin_personal'
+          AND l.external_id=ANY(:ids)
+          AND NOT EXISTS (SELECT 1 FROM activity_samples WHERE activity_id=l.activity_id)
+        ON CONFLICT (link_id) DO UPDATE
+        SET key_version=excluded.key_version, attempts=0, due_at=now()
+        WHERE garmin_detail_jobs.key_version <> excluded.key_version
+    """), {"owner": actor, "ids": identifiers})
+
+
 def run_garmin_sync(
     settings: Settings,
     actor: UUID,
@@ -692,6 +713,8 @@ def run_garmin_sync(
         ensure_key_version()
         if activities_only:
             workouts = garmin_personal.import_activities(db, actor, activities)
+            if use_pause:
+                _queue_details(db, actor, activities)
             return PersonalSyncOut(
                 created=0,
                 updated=0,
@@ -718,6 +741,8 @@ def run_garmin_sync(
                     ciphertext=EXCLUDED.ciphertext,
                     key_version=garmin_keys.key_version + 1
             """), {"id": actor, "key": vault.encrypt(actor.bytes + key.encode())})
+        if use_pause or vault is not None:
+            _queue_details(db, actor, activities)
         if reports is not None and reports.rate_limited and (use_pause or vault is not None):
             delay = (
                 GARMIN_RATE_LIMIT_FALLBACK_SECONDS

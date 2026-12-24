@@ -185,6 +185,7 @@ export function GarminPanel({ hasSession, connect, connecting, reloadActivities 
           onChange={() => void updateProfile("schedule")} /> {t("garmin.autoSync")}
       </label>
       <Link to="/" className="journal-link">{t("garmin.today")}</Link>
+      <p className="w-full text-sm text-[var(--eh-ink-2)]">{t("garmin.detailSync")}</p>
     </div>}
     {hasSession && status?.personal && !isDemoSession() && <GarminCalendarSettings canSave={status.can_save_key} />}
     {hasSession && !isDemoSession() && <GarminDirectSettings />}
