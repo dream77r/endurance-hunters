@@ -6,6 +6,7 @@ import { normalizeSport } from "../analyticsCards";
 import { INPUT, LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../styles";
 import {
   DEFAULT_SHARE_FIELDS,
+  PROJECT_URL,
   morningKeys,
   performanceKeys,
   drawShareCard,
@@ -162,6 +163,9 @@ export function ShareCardModal({
   const [format, setFormat] = useState<ShareCardFormat>("story");
   const [theme, setTheme] = useState<ShareCardTheme>("journal");
   const [fields, setFields] = useState<ShareCardFields>(DEFAULT_SHARE_FIELDS);
+  const [columns, setColumns] = useState<"auto" | 2 | 3>("auto");
+  const [numberSize, setNumberSize] = useState(100);
+  const [includeLink, setIncludeLink] = useState(true);
   const [hero, setHero] = useState<ShareCardHero>("distance");
   const [title, setTitle] = useState(() => (selected ? defaultActivityTitle(selected, t) : ""));
   const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
@@ -205,7 +209,7 @@ export function ShareCardModal({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !selected) return;
-    drawShareCard(canvas, {
+    const paint = () => drawShareCard(canvas, {
       activity: selected,
       format,
       theme,
@@ -216,8 +220,18 @@ export function ShareCardModal({
       fields,
       metrics,
       hero,
+      columns,
+      numberScale: numberSize / 100,
+      includeLink,
     });
-  }, [fields, format, hero, labels, metrics, locale, photo, selected, t, theme, title]);
+    paint();
+    let active = true;
+    if (document.fonts && !document.fonts.check('700 28px "JetBrains Mono"', "Endurance Вт")) {
+      void document.fonts.load('700 28px "JetBrains Mono"', "Endurance Вт")
+        .then(() => { if (active) paint(); }).catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [fields, format, hero, columns, numberSize, includeLink, labels, metrics, locale, photo, selected, t, theme, title]);
 
   function toggleField(key: keyof ShareCardFields) {
     setFields((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -282,11 +296,10 @@ export function ShareCardModal({
       if (!blob) throw new Error("blob_failed");
       const day = (selected?.start_at ?? selected?.created_at ?? "workout").slice(0, 10);
       const file = new File([blob], `endurance-hunters-${day}.png`, { type: "image/png" });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: title.trim() || t("brand.name"),
-        });
+      const payload = { files: [file], title: title.trim() || t("brand.name") };
+      const linked = { ...payload, url: PROJECT_URL };
+      if (navigator.canShare?.(payload)) {
+        await navigator.share(includeLink && navigator.canShare(linked) ? linked : payload);
         setStatus(null);
         return;
       }
@@ -412,6 +425,34 @@ export function ShareCardModal({
                   {t("shareCard.formatPost")}
                 </button>
               </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <label className={LABEL}>
+                <span className="flex justify-between">
+                  {t("shareCard.numberSize")} <span className="tabular-nums">{numberSize}%</span>
+                </span>
+                <input type="range" min={80} max={130} step={5} value={numberSize}
+                  className="block h-8 w-full cursor-pointer accent-[#f06e50]"
+                  aria-label={t("shareCard.numberSize")} aria-valuetext={numberSize + "%"}
+                  onChange={event => setNumberSize(event.currentTarget.valueAsNumber)} />
+              </label>
+              <div className="grid grid-cols-3 gap-1" role="group" aria-label={t("shareCard.columns")}>
+                {(["auto", 2, 3] as const).map(count => (
+                  <button type="button" key={count} aria-pressed={columns === count}
+                    className={`min-h-10 rounded-lg text-xs font-semibold ${columns === count
+                      ? "bg-[var(--eh-ink)] text-[var(--eh-page)]"
+                      : "bg-[var(--eh-page)] text-[var(--eh-ink-2)]"}`}
+                    onClick={() => setColumns(count)}>
+                    {t(`shareCard.columns_${count}`)}
+                  </button>
+                ))}
+              </div>
+              <label className="inline-flex items-center gap-2 text-sm">
+                <input type="checkbox" className="size-4 accent-[#f06e50]" checked={includeLink}
+                  onChange={event => setIncludeLink(event.currentTarget.checked)} />
+                {t("shareCard.link", { domain: new URL(PROJECT_URL).hostname })}
+              </label>
             </div>
 
             <div className="grid gap-1.5">

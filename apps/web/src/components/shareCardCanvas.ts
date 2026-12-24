@@ -8,6 +8,7 @@
 import type { Activity } from "../api";
 
 export type ShareCardFormat = "story" | "post";
+export const PROJECT_URL = "https://endurance-hunters.org/";
 export type ShareCardTheme = "journal" | "photo";
 export const performanceKeys = ["averagePower", "normalizedPower", "ftpPercent", "stress", "trainingLoad"] as const;
 export const morningKeys = ["sleepTime", "hrv", "restingPulse", "battery", "sleepScore"] as const;
@@ -69,6 +70,9 @@ export type ShareCardOptions = {
   labels: ShareCardLabels;
   fields: ShareCardFields;
   hero?: ShareCardHero;
+  columns?: "auto" | 2 | 3;
+  numberScale?: number;
+  includeLink?: boolean;
   metrics?: CardMetrics;
 };
 
@@ -77,7 +81,17 @@ export const SHARE_CARD_SIZES: Record<ShareCardFormat, { width: number; height: 
   post: { width: 1080, height: 1350 },
 };
 
-const FONT_STACK = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+const FONT_STACK = '"JetBrains Mono", monospace';
+
+// Canvas maxWidth condenses glyphs horizontally. Fit the actual font instead.
+function drawFitted(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, width: number) {
+  const measured = ctx.measureText(text).width;
+  if (measured > width) {
+    ctx.font = ctx.font.replace(/[\d.]+px/, px =>
+      Math.floor(parseFloat(px) * width / measured) + "px");
+  }
+  ctx.fillText(text, x, y);
+}
 
 export function formatShareDuration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
@@ -280,7 +294,8 @@ function heroMetricForKey(
   return null;
 }
 
-function layoutMetrics({ activity, labels, fields, hero: preferred, metrics = {} }: ShareCardOptions) {
+function layoutMetrics(options: ShareCardOptions) {
+  const { activity, labels, fields, hero: preferred, metrics = {}, numberScale = 1 } = options;
   const order: ShareCardHero[] = ["distance", "duration", "rate", "rpe",
     ...performanceKeys];
   if (preferred) order.unshift(preferred);
@@ -299,14 +314,42 @@ function layoutMetrics({ activity, labels, fields, hero: preferred, metrics = {}
   for (const key of Object.keys(metrics) as (keyof CardMetrics)[]) {
     const metric = metrics[key];
     if (metric && fields[key] && key !== hero?.key) {
-      items.push({ label: metric.label, value: (metric.value + " " + metric.unit).trim() });
+      items.push({ label: key === "normalizedPower" ? "NP" : metric.label, value: (metric.value + " " + metric.unit).trim() });
     }
   }
-  return { hero, items, extraHeight: Math.max(0, Math.ceil(items.length / 3) - 1) * 110 };
+  const preferredColumns = !options.columns || options.columns === "auto"
+    ? (numberScale > 1 || items.length <= 4 ? 2 : 3) : options.columns;
+  const columns = Math.min(preferredColumns, Math.max(1, items.length));
+  const rows = Math.max(1, Math.ceil(items.length / columns));
+  const height = SHARE_CARD_SIZES[options.format].height;
+  // Reserve the headline above the metrics and the URL below the last row.
+  const step = Math.min(116 + Math.max(0, numberScale - 1) * 40, (height - 690) / rows);
+  const ruleY = height - 140 - rows * step;
+  return { hero, items, columns, step, ruleY };
+}
+
+function drawNumber(
+  ctx: CanvasRenderingContext2D, hero: { value: string; unit: string },
+  x: number, y: number, width: number, size: number, scale: number, photo: boolean,
+) {
+  const unit = hero.unit;
+  const unitFont = (photo ? "700 " : "800 ") + Math.round((photo ? 54 : 50) * scale) + "px " + FONT_STACK;
+  ctx.font = unitFont;
+  const available = width - (unit ? ctx.measureText(unit).width + 18 : 0);
+  ctx.font = `800 ${Math.round(size * scale)}px ${FONT_STACK}`;
+  ctx.fillStyle = photo ? "#ffffff" : "#1b1916";
+  drawFitted(ctx, hero.value, x, y, available);
+  if (unit) {
+    const valueWidth = Math.min(ctx.measureText(hero.value).width, available);
+    ctx.font = unitFont;
+    ctx.fillStyle = photo ? "rgba(255,255,255,0.86)" : "#c05436";
+    ctx.fillText(unit, x + valueWidth + 18, y);
+  }
 }
 
 function drawJournalTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptions, width: number, height: number): void {
   const { title, dateLabel, photo, labels, fields } = options;
+  const scale = options.numberScale ?? 1;
   const isStory = options.format === "story";
   const pad = 76;
 
@@ -320,12 +363,12 @@ function drawJournalTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptio
   // Header: EH crest + stamp date badge
   drawMountainMark(ctx, pad, pad - 6, 48, "#c05436");
   ctx.fillStyle = "#1b1916";
-  ctx.font = `700 28px ${FONT_STACK}`;
+  ctx.font = `700 32px ${FONT_STACK}`;
   ctx.textBaseline = "middle";
-  ctx.fillText(labels.brand.toUpperCase(), pad + 64, pad + 18);
+  ctx.fillText(labels.brand, pad + 64, pad + 18);
 
   if (fields.date && dateLabel) {
-    ctx.font = `800 24px ${FONT_STACK}`;
+    ctx.font = `700 26px ${FONT_STACK}`;
     const stampText = dateLabel.toUpperCase();
     const tw = ctx.measureText(stampText).width;
     const sw = tw + 36;
@@ -343,21 +386,20 @@ function drawJournalTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptio
   // Title + sport kicker
   const titleY = pad + 128;
   ctx.fillStyle = "#c05436";
-  ctx.font = `800 26px ${FONT_STACK}`;
+  ctx.font = `700 28px ${FONT_STACK}`;
   ctx.textBaseline = "top";
   ctx.fillText(labels.sportLabel.toUpperCase(), pad, titleY - 40);
 
   if (fields.title && title) {
     ctx.fillStyle = "#1b1916";
     ctx.font = `800 ${isStory ? 66 : 58}px ${FONT_STACK}`;
-    ctx.fillText(title.slice(0, 32), pad, titleY);
+    drawFitted(ctx, title.slice(0, 32), pad, titleY, width - 2 * pad);
   }
 
   // Optional rounded photo block (warm editorial frame)
-  const { hero, items, extraHeight } = layoutMetrics(options);
-  const metricsBlockH = hero || items.length > 0 ? (hero ? 380 : 210) : 96;
+  const { hero, items, columns, step, ruleY } = layoutMetrics(options);
   const photoTop = titleY + (fields.title && title ? (isStory ? 112 : 96) : 24);
-  const photoBottom = height - pad - metricsBlockH - extraHeight;
+  const photoBottom = ruleY - (hero ? 110 + 136 * scale : 32);
   const photoH = photoBottom - photoTop;
 
   if (photo && photoH > 220) {
@@ -384,24 +426,16 @@ function drawJournalTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptio
   }
 
   // Hero metric above hairline rule
-  const ruleY = height - pad - 210 - extraHeight;
   if (hero) {
     if ("label" in hero) {
       ctx.fillStyle = "#c05436";
-      ctx.font = `800 25px ${FONT_STACK}`;
+      ctx.font = `700 30px ${FONT_STACK}`;
       ctx.textBaseline = "alphabetic";
-      ctx.fillText(String(hero.label).toUpperCase(), pad, ruleY - 170);
+      ctx.fillText(String(hero.label), pad, ruleY - 54 - 136 * scale);
     }
     ctx.fillStyle = "#1b1916";
     ctx.textBaseline = "alphabetic";
-    ctx.font = `900 ${isStory ? 164 : 148}px ${FONT_STACK}`;
-    ctx.fillText(hero.value, pad, ruleY - 34);
-    if (hero.unit) {
-      const hw = ctx.measureText(hero.value).width;
-      ctx.fillStyle = "#c05436";
-      ctx.font = `800 50px ${FONT_STACK}`;
-      ctx.fillText(hero.unit.toUpperCase(), pad + hw + 18, ruleY - 34);
-    }
+    drawNumber(ctx, hero, pad, ruleY - 34, width - 2 * pad, isStory ? 164 : 148, scale, false);
   }
 
   if (hero || items.length > 0) {
@@ -412,24 +446,25 @@ function drawJournalTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptio
 
   // Metrics strip
   if (items.length > 0) {
-    const colW = (width - pad * 2) / Math.min(3, items.length);
+    const colW = (width - pad * 2) / columns;
     items.forEach((item, index) => {
-      const ix = pad + (index % 3) * colW;
-      const rowY = ruleY + Math.floor(index / 3) * 110;
+      const ix = pad + (index % columns) * colW;
+      const rowY = ruleY + Math.floor(index / columns) * step;
       ctx.fillStyle = "#736b5f";
-      ctx.font = `700 22px ${FONT_STACK}`;
+      ctx.font = `600 26px ${FONT_STACK}`;
       ctx.textBaseline = "top";
-      ctx.fillText(item.label.toUpperCase(), ix, rowY + 26, colW - 14);
+      drawFitted(ctx, item.label, ix, rowY + step * 0.16, colW - 14);
 
       ctx.fillStyle = "#1b1916";
-      ctx.font = `800 42px ${FONT_STACK}`;
-      ctx.fillText(item.value, ix, rowY + 60, colW - 14);
+      ctx.font = `800 ${Math.round(Math.min(42 * scale, step * 0.48))}px ${FONT_STACK}`;
+      drawFitted(ctx, item.value, ix, rowY + step * 0.45, colW - 14);
     });
   }
 }
 
 function drawPhotoTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptions, width: number, height: number): void {
   const { title, dateLabel, photo, labels, fields } = options;
+  const scale = options.numberScale ?? 1;
   const isStory = options.format === "story";
   const pad = 76;
 
@@ -464,7 +499,7 @@ function drawPhotoTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptions
   ctx.fillStyle = "rgba(255,255,255,0.92)";
   ctx.font = `700 26px ${FONT_STACK}`;
   ctx.textBaseline = "middle";
-  ctx.fillText(labels.brand.toUpperCase(), pad + 64, pad + 18);
+  ctx.fillText(labels.brand, pad + 64, pad + 18);
 
   if (fields.date && dateLabel) {
     ctx.fillStyle = "rgba(255,255,255,0.82)";
@@ -474,31 +509,23 @@ function drawPhotoTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptions
   }
 
   // Bottom typography (pure Swiss overlay, no boxy card)
-  const { hero, items, extraHeight } = layoutMetrics(options);
-  const ruleY = height - pad - 188 - extraHeight;
+  const { hero, items, columns, step, ruleY } = layoutMetrics(options);
 
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#f06e50";
-  ctx.font = `800 26px ${FONT_STACK}`;
+  ctx.font = `700 28px ${FONT_STACK}`;
   const kicker = fields.title && title
     ? `${labels.sportLabel.toUpperCase()} · ${title.slice(0, 26)}`
     : labels.sportLabel.toUpperCase();
   const caption = hero && "label" in hero ? kicker + " · " + hero.label : kicker;
-  ctx.fillText(caption, pad, hero ? ruleY - 196 : ruleY - 40, width - 2 * pad);
+  drawFitted(ctx, caption, pad, hero ? ruleY - 58 - 152 * scale : ruleY - 40, width - 2 * pad);
 
   if (hero) {
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,0.35)";
     ctx.shadowBlur = 28;
     ctx.fillStyle = "#ffffff";
-    ctx.font = `900 ${isStory ? 184 : 164}px ${FONT_STACK}`;
-    ctx.fillText(hero.value, pad, ruleY - 38);
-    if (hero.unit) {
-      const hw = ctx.measureText(hero.value).width;
-      ctx.fillStyle = "rgba(255,255,255,0.86)";
-      ctx.font = `700 54px ${FONT_STACK}`;
-      ctx.fillText(hero.unit, pad + hw + 18, ruleY - 38);
-    }
+    drawNumber(ctx, hero, pad, ruleY - 38, width - 2 * pad, isStory ? 184 : 164, scale, true);
     ctx.restore();
   }
 
@@ -510,18 +537,18 @@ function drawPhotoTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptions
 
   // Clean metrics row
   if (items.length > 0) {
-    const colW = (width - pad * 2) / Math.min(3, items.length);
+    const colW = (width - pad * 2) / columns;
     items.forEach((item, index) => {
-      const ix = pad + (index % 3) * colW;
-      const rowY = ruleY + Math.floor(index / 3) * 110;
+      const ix = pad + (index % columns) * colW;
+      const rowY = ruleY + Math.floor(index / columns) * step;
       ctx.fillStyle = "rgba(255,255,255,0.68)";
-      ctx.font = `700 21px ${FONT_STACK}`;
+      ctx.font = `600 26px ${FONT_STACK}`;
       ctx.textBaseline = "top";
-      ctx.fillText(item.label.toUpperCase(), ix, rowY + 24, colW - 14);
+      drawFitted(ctx, item.label, ix, rowY + step * 0.16, colW - 14);
 
       ctx.fillStyle = "#ffffff";
-      ctx.font = `700 40px ${FONT_STACK}`;
-      ctx.fillText(item.value, ix, rowY + 56, colW - 14);
+      ctx.font = `700 ${Math.round(Math.min(40 * scale, step * 0.48))}px ${FONT_STACK}`;
+      drawFitted(ctx, item.value, ix, rowY + step * 0.45, colW - 14);
     });
   }
 }
@@ -534,9 +561,18 @@ export function drawShareCard(canvas: HTMLCanvasElement, options: ShareCardOptio
   if (!ctx) return;
 
   ctx.clearRect(0, 0, width, height);
+  ctx.letterSpacing = "0px";
+  ctx.wordSpacing = "2px";
+  ctx.fontKerning = "none";
   if (options.theme === "photo") {
     drawPhotoTheme(ctx, options, width, height);
   } else {
     drawJournalTheme(ctx, options, width, height);
+  }
+  if (options.includeLink) {
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `700 32px ${FONT_STACK}`;
+    ctx.fillStyle = options.theme === "photo" ? "#ffffff" : "#a64127";
+    ctx.fillText(new URL(PROJECT_URL).hostname, 76, height - 82);
   }
 }
