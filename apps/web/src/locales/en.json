@@ -537,8 +537,12 @@
     "feeling": "How do you feel?"
   },
   "today": {
-    "noRecordedDuration": "Recorded today: no workouts yet",
+    "noRecordedDuration": "No duration recorded",
     "feelingTitle": "How you feel",
+    "durationMissing": "No duration specified",
+    "abovePlan": "{{delta}} above the daily plan",
+    "belowPlan": "{{delta}} below the daily plan",
+    "sameDuration": "Time matches the daily plan",
     "planTitle": "Today’s plan",
     "stateTitle": "State and freshness",
     "measurementDetails": "More measurements for today",

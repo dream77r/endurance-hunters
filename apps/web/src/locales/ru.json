@@ -537,8 +537,12 @@
     "feeling": "Как самочувствие?"
   },
   "today": {
-    "noRecordedDuration": "Факт за сегодня: тренировок пока нет",
+    "noRecordedDuration": "Нет записи времени",
     "feelingTitle": "Самочувствие",
+    "durationMissing": "Время не указано",
+    "abovePlan": "На {{delta}} больше плана за день",
+    "belowPlan": "На {{delta}} меньше плана за день",
+    "sameDuration": "Время совпадает с планом",
     "planTitle": "План на сегодня",
     "stateTitle": "Состояние и свежесть",
     "measurementDetails": "Все показатели за сегодня",

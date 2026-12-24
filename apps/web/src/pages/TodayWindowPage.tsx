@@ -4,12 +4,11 @@ import { useTranslation } from "react-i18next";
 import { ApiError, apiRequest, type Activity, type Checkin, type StateWindow } from "../api";
 import { isDemoSession, readSessionUserId } from "../authSession";
 import { AvailabilityChange } from "../components/AvailabilityChange";
-import { GarminCalendarEvents } from "../components/GarminCalendarEvents";
 import { CHECKIN_TAGS } from "../contextTags";
 import { calendarWeek, morningSessions, yesterdaySummary, type MorningSession } from "../morningCalendar";
 import type { Week } from "../components/TrainingWeek";
 import { dailyDetails } from "../dailyMeasurements";
-import { formatDuration, isoDayOffset, todayIso, zoneOffset } from "../format";
+import { formatDistance, formatDuration, isoDayOffset, todayIso, zoneOffset } from "../format";
 import { GuestWelcome } from "../components/GuestWelcome";
 import { HelpTip } from "../components/HelpTip";
 import { RecoveryReading } from "../components/RecoveryReading";
@@ -322,6 +321,16 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
   const hasCoreMeasurements = Boolean(sleep || hrv || rhr || stress);
   const garminEvents = demo ? [] : windowData?.garmin_events ?? [];
   const hasPlan = garminEvents.length > 0 || loadDay?.planned_seconds != null || !!sessions?.length;
+  const actualSeconds = loadDay?.actual_seconds;
+  const plannedSeconds = loadDay?.planned_seconds;
+  const deltaMinutes = actualSeconds != null && plannedSeconds != null
+    ? Math.round(actualSeconds / 60) - Math.round(plannedSeconds / 60) : null;
+  const recordings = shareActivities.filter(activity => {
+    if (!activity.start_at || activity.merged_into_id) return false;
+    const date = new Date(activity.start_at);
+    return Number.isFinite(date.getTime())
+      && new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10) === day;
+  });
   const hasWorkouts = hasPlan || loadDay?.actual_seconds != null;
   const firstStep = !demo && Boolean(windowData) && !hasMeasurements && !hasSource && !hasWorkouts;
   const fresh = windowData ? freshnessSummary(windowData) : null;
@@ -549,30 +558,6 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
               )}
             </div>
 
-            {loadDay?.planned_seconds != null && (sessions?.length !== 1 || sessions[0].duration_sec !== loadDay.planned_seconds) && (
-              <p className="today-meta-line">{t("balance.plan")} · {planned}</p>
-            )}
-            {windowData && (hasPlan || loadDay?.actual_seconds != null || (!demo && shareActivities.length > 0)) && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {(hasPlan || loadDay?.actual_seconds != null) && (
-                  <p className="today-meta-line">
-                    {loadDay?.actual_seconds != null
-                      ? t("morning.recorded") + " · " + duration(loadDay.actual_seconds)
-                      : t("today.noRecordedDuration")}
-                  </p>
-                )}
-                {!demo && shareActivities.length > 0 && (
-                  <button
-                    type="button"
-                    className="today-card-link"
-                    onClick={() => setShareOpen(true)}
-                  >
-                    {t("shareCard.openButton")}
-                  </button>
-                )}
-              </div>
-            )}
-
             {sessions && sessions.length > 0 && (
               <div className="today-sessions-list">
                 {sessions.map(session => (
@@ -580,8 +565,10 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                     <summary className="today-session-summary">
                       <span className="today-session-name">{session.name}</span>
                       <span className="today-session-meta">
-                        {duration(session.duration_sec)}
-                        {session.done && " · " + t("availability.linked")}
+                        {[
+                          (sessions.length > 1 || session.duration_sec !== plannedSeconds) && duration(session.duration_sec),
+                          session.done && t("availability.linked"),
+                        ].filter(Boolean).join(" · ")}
                       </span>
                     </summary>
                     <div className="today-session-body">
@@ -597,7 +584,55 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
               </div>
             )}
 
-            <GarminCalendarEvents titles={garminEvents} />
+            {garminEvents.map((title, index) => (
+              <div className="today-garmin-plan" key={index}>
+                <strong className="today-session-name">{title}</strong>
+                <span className="today-session-meta">{t("garminFeed.source")}</span>
+              </div>
+            ))}
+
+            {windowData && (hasPlan || actualSeconds != null || recordings.length > 0) && (
+              <div className="today-volume">
+                <div className="today-volume-grid">
+                  {hasPlan && (
+                    <div>
+                      <p className={LABEL}>{t("balance.plan")}</p>
+                      {plannedSeconds == null
+                        ? <span className="today-session-meta">{t("today.durationMissing")}</span>
+                        : <strong>{planned}</strong>}
+                    </div>
+                  )}
+                  <div>
+                    <p className={LABEL}>{t("morning.recorded")}</p>
+                    {actualSeconds == null
+                      ? <span className="today-session-meta">{t("today.noRecordedDuration")}</span>
+                      : <strong>{duration(actualSeconds)}</strong>}
+                  </div>
+                </div>
+                {deltaMinutes != null && (
+                  <p className="today-meta-line">
+                    {deltaMinutes === 0 ? t("today.sameDuration")
+                      : t(deltaMinutes > 0 ? "today.abovePlan" : "today.belowPlan",
+                        { delta: duration(Math.abs(deltaMinutes) * 60) })}
+                  </p>
+                )}
+                {recordings.map(activity => (
+                  <div className="today-activity-row" key={activity.id}>
+                    <span>{t(`sport.${activity.sport}`, { defaultValue: activity.sport })}</span>
+                    <span>{[
+                      new Date(activity.start_at!).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" }),
+                      activity.distance_m != null && formatDistance(activity.distance_m, noData, t("unit.km"), t("unit.m")),
+                      (recordings.length > 1 || activity.duration_sec !== actualSeconds) && activity.duration_sec != null && duration(activity.duration_sec),
+                    ].filter(Boolean).join(" · ")}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {!demo && windowData && shareActivities.length > 0 && (
+              <button type="button" className="today-card-link mt-2" onClick={() => setShareOpen(true)}>
+                {t("shareCard.openButton")}
+              </button>
+            )}
 
             {sessions?.length === 0 && !garminEvents.length && (
               <div className="today-empty-plan">

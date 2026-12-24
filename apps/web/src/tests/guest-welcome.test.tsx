@@ -118,7 +118,7 @@ describe("GuestWelcome", () => {
     render(<App />);
     fireEvent.click(await screen.findByText("Morning run"));
     expect(screen.getByText("30m Z2")).toBeVisible();
-    expect(screen.getByText(i18n.t("morning.recorded") + " · 0 " + i18n.t("unit.minute"))).toBeVisible();
+    expect(screen.getByText(i18n.t("morning.recorded")).parentElement).toHaveTextContent("0 " + i18n.t("unit.minute"));
     fireEvent.click(screen.getByText(i18n.t("planner.discussion")));
     expect(await screen.findByText("Easy pace")).toBeVisible();
     expect(screen.queryByRole("button", { name: i18n.t("social.feedbackSend") })).toBeNull();
