@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import i18n from "../i18n";
 import { AdminPage } from "../pages/AdminPage";
+import { parseRoute, useRoute } from "../router";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -173,4 +174,22 @@ it("blocks non-admin users with a clear forbidden message", async () => {
 
   render(<AdminPage hasSession />);
   expect(await screen.findByText(i18n.t("admin.forbiddenTitle"))).toBeInTheDocument();
+});
+
+it.each(["/dream", "/dream/"])("opens the admin page at %s", path => {
+  expect(parseRoute(path)).toEqual({ name: "admin" });
+});
+
+it.each(["/admin", "/admin/"])("preserves bookmarks from %s without adding history", path => {
+  const original = location.href;
+  try {
+    history.replaceState({}, "", path + "?view=usage#limits");
+    const length = history.length;
+    const { result } = renderHook(useRoute);
+    expect(result.current.name).toBe("admin");
+    expect(location.pathname + location.search + location.hash).toBe("/dream?view=usage#limits");
+    expect(history.length).toBe(length);
+  } finally {
+    history.replaceState({}, "", original);
+  }
 });
