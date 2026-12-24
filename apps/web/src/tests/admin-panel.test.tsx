@@ -1,0 +1,170 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+
+import i18n from "../i18n";
+import { AdminPage } from "../pages/AdminPage";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("lets the server owner save a shared AI key and daily token limit", async () => {
+  let savedBody: Record<string, unknown> | undefined;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, options: RequestInit = {}) => {
+      if (path.endsWith("/ai/coach/admin/config") && (options.method ?? "GET") === "GET") {
+        return Response.json({
+          providers: [
+            {
+              id: "openrouter",
+              label: "OpenRouter",
+              transport: "openai",
+              default_base_url: "https://openrouter.ai/api/v1",
+              default_model: "deepseek/deepseek-chat-v3-0324",
+              example_models: ["deepseek/deepseek-chat-v3-0324"],
+              supports_oauth: true,
+              requires_base_url: false,
+            },
+            {
+              id: "deepseek",
+              label: "DeepSeek",
+              transport: "openai",
+              default_base_url: "https://api.deepseek.com/v1",
+              default_model: "deepseek-chat",
+              example_models: ["deepseek-chat"],
+              supports_oauth: false,
+              requires_base_url: false,
+            },
+          ],
+          source: "none",
+          enabled: false,
+          provider: null,
+          base_url: null,
+          model: null,
+          key_hint: null,
+          daily_token_limit: 50000,
+          today_total_tokens: 1200,
+          today_active_users: 2,
+        });
+      }
+      if (path.endsWith("/ai/coach/admin/overview")) {
+        return Response.json({
+          today: "2026-12-20",
+          summary: {
+            users_total: 2,
+            users_active_today: 2,
+            server_tokens_today: 1200,
+            server_tokens_total: 8400,
+            server_requests_today: 3,
+            server_requests_total: 19,
+            default_daily_limit: 50000,
+          },
+          models: [
+            {
+              provider: "deepseek",
+              model: "deepseek-chat",
+              using_server_key: true,
+              tokens_today: 1200,
+              tokens_total: 8400,
+              requests_today: 3,
+              requests_total: 19,
+            },
+          ],
+          users: [
+            {
+              id: "01940000-0000-7000-8000-000000000001",
+              contact: "athlete@example.org",
+              auth_kind: "email",
+              is_demo: false,
+              registered_at: "2026-12-20T08:00:00+00:00",
+              key_mode: "server",
+              provider: "deepseek",
+              model: "deepseek-chat",
+              daily_limit: 50000,
+              tokens_today: 1200,
+              requests_today: 3,
+              tokens_total: 8400,
+              requests_total: 19,
+              last_active_date: "2026-12-20",
+              models_used: ["deepseek-chat"],
+            },
+            {
+              id: "01940000-0000-7000-8000-000000000002",
+              contact: "Telegram · 019400",
+              auth_kind: "telegram",
+              is_demo: false,
+              registered_at: "2026-12-19T08:00:00+00:00",
+              key_mode: "byok",
+              provider: "openrouter",
+              model: "anthropic/claude-sonnet-4",
+              daily_limit: null,
+              tokens_today: 0,
+              requests_today: 0,
+              tokens_total: 0,
+              requests_total: 0,
+              last_active_date: null,
+              models_used: ["anthropic/claude-sonnet-4"],
+            },
+          ],
+        });
+      }
+      if (path.endsWith("/ai/coach/admin/config") && options.method === "PUT") {
+        savedBody = JSON.parse(String(options.body));
+        return Response.json({
+          providers: [
+            {
+              id: "deepseek",
+              label: "DeepSeek",
+              transport: "openai",
+              default_base_url: "https://api.deepseek.com/v1",
+              default_model: "deepseek-chat",
+              example_models: ["deepseek-chat"],
+              supports_oauth: false,
+              requires_base_url: false,
+            },
+          ],
+          source: "db",
+          enabled: true,
+          provider: "deepseek",
+          base_url: null,
+          model: "deepseek-chat",
+          key_hint: "...4321",
+          daily_token_limit: 30000,
+          today_total_tokens: 1200,
+          today_active_users: 2,
+        });
+      }
+      return Response.json({});
+    }),
+  );
+
+  render(<AdminPage hasSession />);
+  expect(await screen.findByText("athlete@example.org")).toBeInTheDocument();
+  expect(screen.getByText("Telegram · 019400")).toBeInTheDocument();
+  expect(screen.getByText(i18n.t("admin.keyByok"))).toBeInTheDocument();
+  expect(screen.getAllByText("deepseek-chat").length).toBeGreaterThanOrEqual(1);
+  expect(screen.getByText("anthropic/claude-sonnet-4")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "DeepSeek" }));
+  fireEvent.change(screen.getByLabelText(i18n.t("admin.dailyLimitLabel")), {
+    target: { value: "30000" },
+  });
+  fireEvent.change(screen.getByLabelText(i18n.t("settings.aiKeyLabel")), {
+    target: { value: "sk-deepseek-secret-4321" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("admin.save") }));
+
+  await waitFor(() => expect(savedBody?.provider).toBe("deepseek"));
+  expect(savedBody?.daily_token_limit).toBe(30000);
+  expect(savedBody?.api_key).toBe("sk-deepseek-secret-4321");
+  expect(await screen.findByText(i18n.t("admin.saved"))).toBeInTheDocument();
+});
+
+it("blocks non-admin users with a clear forbidden message", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ detail: "Admin access required" }, { status: 403 })),
+  );
+
+  render(<AdminPage hasSession />);
+  expect(await screen.findByText(i18n.t("admin.forbiddenTitle"))).toBeInTheDocument();
+});

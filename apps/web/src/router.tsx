@@ -1,0 +1,88 @@
+/**
+ * Minimal history-API router. No dependency: the shell renders one calm page
+ * and the URL stays shareable (`/c/:slug`, `/coaches/:id/showcase`).
+ */
+
+import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
+
+export type Route =
+  | { name: "today" }
+  | { name: "calendar" }
+  | { name: "ai_coach" }
+  | { name: "library" }
+  | { name: "clubs" }
+  | { name: "pro" }
+  | { name: "settings" }
+  | { name: "admin" }
+  | { name: "privacy" }
+  | { name: "challenge"; slug: string }
+  | { name: "coach"; coachId: string };
+
+export function parseRoute(pathname: string): Route {
+  const challenge = /^\/c\/([^/]+)\/?$/.exec(pathname);
+  if (challenge) return { name: "challenge", slug: decodeURIComponent(challenge[1]) };
+  const coach = /^\/coaches\/([^/]+)\/showcase\/?$/.exec(pathname);
+  if (coach) return { name: "coach", coachId: decodeURIComponent(coach[1]) };
+  switch (pathname) {
+    case "/calendar":
+      return { name: "calendar" };
+    case "/coach":
+      return { name: "ai_coach" };
+    case "/library":
+      return { name: "library" };
+    case "/clubs":
+      return { name: "clubs" };
+    case "/pro":
+      return { name: "pro" };
+    case "/settings":
+      return { name: "settings" };
+    case "/admin":
+      return { name: "admin" };
+    case "/privacy":
+      return { name: "privacy" };
+    default:
+      return { name: "today" };
+  }
+}
+
+export function useRoute(): Route {
+  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
+  useEffect(() => {
+    const update = () => setRoute(parseRoute(window.location.pathname));
+    window.addEventListener("popstate", update);
+    return () => window.removeEventListener("popstate", update);
+  }, []);
+  return route;
+}
+
+export function navigate(to: string): void {
+  if (window.location.pathname + window.location.search + window.location.hash === to) return;
+  window.history.pushState({}, "", to);
+  if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { to: string };
+
+export function Link({ to, onClick, children, ...rest }: LinkProps) {
+  function handleClick(event: MouseEvent<HTMLAnchorElement>) {
+    onClick?.(event);
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    navigate(to);
+  }
+  return (
+    <a {...rest} href={to} onClick={handleClick}>
+      {children}
+    </a>
+  );
+}

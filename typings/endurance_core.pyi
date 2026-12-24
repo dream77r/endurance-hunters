@@ -1,0 +1,157 @@
+"""Type surface of the compiled Rust core (PyO3, abi3-py313)."""
+
+from collections.abc import Sequence
+from typing import Literal, NotRequired, TypedDict
+
+__version__: str
+
+def core_version() -> str:
+    """Return the semantic version of the compiled Rust core."""
+    ...
+
+type Sport = Literal["swimming", "cycling", "running"]
+
+class TrackPoint(TypedDict):
+    timestamp_offset_sec: int | None
+    lat: float | None
+    lon: float | None
+    altitude_m: float | None
+    heart_rate_bpm: float | None
+    power_watts: float | None
+    cadence_rpm: float | None
+    speed_mps: float | None
+    temperature_c: float | None
+
+class Summary(TypedDict):
+    start_unix_sec: int | None
+    duration_sec: float | None
+    distance_m: float | None
+
+class Leg(Summary):
+    sport: str | None
+
+class ParsedActivity(TypedDict):
+    sha256: str
+    sport: str | None
+    session: Summary
+    legs: list[Leg]
+    laps: list[Summary]
+    points: list[TrackPoint]
+    untimed_points: list[TrackPoint]
+
+class PrivacyZone(TypedDict):
+    lat: float
+    lon: float
+    radius_m: float
+
+class SwimTarget(TypedDict):
+    css_offset_sec: int
+
+class Distance(TypedDict):
+    kind: Literal["distance"]
+    meters: int
+    target: NotRequired[SwimTarget | None]
+    notes: NotRequired[str]
+
+class TimeStep(TypedDict):
+    kind: Literal["time"]
+    seconds: int
+    power_watts: NotRequired[int]
+    power_watts_high: NotRequired[int]
+    notes: NotRequired[str]
+
+class RestStep(TypedDict):
+    kind: Literal["rest"]
+    seconds: int
+
+type TimedStep = TimeStep | RestStep
+
+class Repeat(TypedDict):
+    kind: Literal["repeat"]
+    count: int
+    steps: Sequence[WorkoutStep]
+
+type WorkoutStep = Distance | TimeStep | RestStep | Repeat
+
+class DecodedStep(TypedDict):
+    step: WorkoutStep
+    rest_duration_sec: int | None
+
+class DecodedWorkout(TypedDict):
+    name: str
+    sport: Sport
+    planned_distance_meters: int | None
+    steps: list[DecodedStep]
+
+class PowerStep(TypedDict):
+    duration_sec: int
+    fraction_ftp: float
+
+type Channel = Sequence[float | None]
+
+class Streams(TypedDict, total=False):
+    sport: Sport
+    power_watts: Channel
+    speed_mps: Channel
+    grade: Channel
+    heart_rate_bpm: Channel
+
+class Thresholds(TypedDict, total=False):
+    ftp_watts: float | None
+    threshold_speed_mps: float | None
+    css_mps: float | None
+    resting_hr_bpm: float | None
+    max_hr_bpm: float | None
+    threshold_hr_bpm: float | None
+    banister_model: Literal["male", "female"]
+    cp_watts: float | None
+    w_prime_j: float | None
+    mass_kg: float | None
+    durability_kj_kg: float | None
+    durability_window_sec: int | None
+
+class Metrics(TypedDict):
+    np_watts: float | None
+    intensity_factor: float | None
+    tss: float | None
+    ngp_sec_km: float | None
+    rtss: float | None
+    stss: float | None
+    trimp: float | None
+    hrtss: float | None
+    mmp_watts: tuple[float | None, ...]
+    mmpace_sec_km: tuple[float | None, ...]
+    w_bal_j: list[float | None] | None
+    decoupling_pct: float | None
+    durability_pct: float | None
+
+class PmcDay(TypedDict):
+    ctl: float | None
+    atl: float | None
+    tsb: float | None
+
+class Interval(TypedDict):
+    start_sec: int
+    end_sec: int
+    work: bool
+
+def decode_activity_bytes(data: bytes, format: str) -> ParsedActivity: ...
+def encode_fit_workout(
+    name: str, sport: Sport, steps: Sequence[WorkoutStep], *, created_unix_sec: int | None = None
+) -> bytes: ...
+def decode_fit_workout(data: bytes) -> DecodedWorkout: ...
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float: ...
+def clip_track_points(
+    points: Sequence[TrackPoint], zones: Sequence[PrivacyZone]
+) -> list[TrackPoint]: ...
+def export_zwo(name: str, steps: Sequence[PowerStep]) -> str: ...
+def export_erg(name: str, steps: Sequence[PowerStep], ftp_watts: float) -> str: ...
+def export_mrc(name: str, steps: Sequence[PowerStep]) -> str: ...
+def export_ics(
+    uid: str, name: str, start_unix_sec: int, duration_sec: int, stamp_unix_sec: int
+) -> str: ...
+def compute_activity_metrics(streams: Streams, thresholds: Thresholds) -> Metrics: ...
+def compute_pmc_series(
+    loads: Channel, initial_ctl: float = ..., initial_atl: float = ...
+) -> list[PmcDay]: ...
+def detect_intervals(samples: Channel, threshold: float) -> list[Interval]: ...

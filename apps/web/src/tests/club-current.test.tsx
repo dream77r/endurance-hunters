@@ -1,0 +1,99 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+
+import "../i18n";
+import { SocialClubsPage } from "../pages/SocialClubsPage";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("opens an active club event and keeps GPS settings collapsed below the feed", async () => {
+  const hill = { id: "hill", name: "Зимний подъём", mode: "mono_sport_elevation", slug: "hill", target_value: 100 };
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.endsWith("/current-challenges")) return Response.json([hill]);
+    if (path.endsWith("/challenges/hill")) return Response.json({
+      challenge: hill, participant_count: 1, leaderboard: [], entry: { progress_value: 12, target_value: 100 },
+    });
+    if (path.includes("/activities?")) return Response.json({ items: [] });
+    if (path.endsWith("/achievements")) return Response.json({ catalog: [], earned: [] });
+    return Response.json([]);
+  }));
+  render(<SocialClubsPage hasSession />);
+  expect(await screen.findByText(/12.*100/)).toBeVisible();
+  const summary = screen.getByText("Приватные GPS-зоны").closest("details");
+  expect(summary).toBeTruthy();
+  expect(summary).not.toHaveAttribute("open");
+});
+
+it("shows the club discussion on request and changes a reaction once", async () => {
+  let reacted = false;
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init: RequestInit) => {
+    if (path.endsWith("/social/cards")) return Response.json([
+      { id: "card", activity_id: "ride", caption: "Первая гонка", clipped_track: [], sport: "bike" },
+    ]);
+    if (path.endsWith("/reaction")) {
+      reacted = init.method === "PUT";
+      return new Response(null, { status: 204 });
+    }
+    if (path.endsWith("/discussion")) return Response.json({
+      own: false, has_photo: false, reacted, reactions: Number(reacted),
+      comments: [{ id: "c", author: "athlete-abc", text: "Вместе на финише" }],
+    });
+    if (path.includes("/activities?")) return Response.json({ items: [] });
+    if (path.endsWith("/achievements")) return Response.json({ catalog: [], earned: [] });
+    return Response.json([]);
+  }));
+  render(<SocialClubsPage hasSession />);
+  fireEvent.click(await screen.findByRole("button", { name: "Обсуждение и фото" }));
+  expect(await screen.findByText("Вместе на финише")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Поддержать/ }));
+  expect(await screen.findByRole("button", { name: /Убрать поддержку.*1/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+it("names the audience before publishing and keeps blocked imports out of the picker", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.endsWith("/clubs")) return Response.json([{ id: "club", name: "Команда", members: 4 }]);
+    if (path.includes("/activities?")) return Response.json({ items: [
+      { id: "a", sport: "running", auto_share_blocked: true },
+      { id: "b", sport: "cycling", auto_share_blocked: false },
+    ] });
+    if (path.endsWith("/achievements")) return Response.json({ catalog: [], earned: [] });
+    return Response.json([]);
+  }));
+  render(<SocialClubsPage hasSession />);
+  fireEvent.click(screen.getByRole("button", { name: /Поделиться/ }));
+  const audience = await screen.findByLabelText("Кто увидит карточку");
+  await screen.findByRole("option", { name: "Команда" });
+  expect(screen.getByRole("combobox", { name: "Тренировка" }).querySelectorAll("option")).toHaveLength(2);
+  expect(screen.getByText(/Только вы увидите/)).toBeVisible();
+  fireEvent.change(audience, { target: { value: "club" } });
+  expect(screen.getByText(/Участники клуба «Команда»/)).toBeVisible();
+  expect(vi.mocked(fetch).mock.calls.every(([, options]) => !options?.body)).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: /Моя группа/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Поделиться/ }));
+  expect(audience).toHaveValue("club");
+});
+
+it("joins with a full code and shows the club feed without reloading the page", async () => {
+  let joined = false;
+  const club = { id: "00000000-0000-4000-b000-000000000000", name: "Парк", members: 2 };
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init: RequestInit) => {
+    if (path.endsWith("/clubs/" + club.id + "/join") && init.method === "POST") {
+      joined = true;
+      return Response.json(club);
+    }
+    if (path.endsWith("/clubs")) return Response.json(joined ? [club] : []);
+    if (path.endsWith("/social/cards")) return Response.json(joined
+      ? [{ id: "card", activity_id: "run", caption: "Круг по парку", clipped_track: [], sport: "run" }] : []);
+    if (path.includes("/activities?")) return Response.json({ items: [] });
+    if (path.endsWith("/achievements")) return Response.json({ catalog: [], earned: [] });
+    return Response.json([]);
+  }));
+  render(<SocialClubsPage hasSession />);
+  fireEvent.click(screen.getByRole("button", { name: "Вступить в клуб" }));
+  fireEvent.change(screen.getByLabelText("Код клуба"), { target: { value: " " + club.id + " " } });
+  fireEvent.click(screen.getByRole("button", { name: "Вступить" }));
+  expect(await screen.findByText(/Вы вступили в клуб «Парк»/)).toBeVisible();
+  expect(await screen.findByText(/Круг по парку/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Мои клубы" }));
+  expect(screen.getByLabelText("Код для приглашения")).toHaveValue(club.id);
+});

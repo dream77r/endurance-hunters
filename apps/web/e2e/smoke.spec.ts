@@ -1,0 +1,473 @@
+import { expect, test, type Page } from "@playwright/test";
+
+type Locale = "ru" | "en";
+
+const COPY: Record<Locale, {
+  morning: string;
+  signIn: string;
+  demo: string;
+  demoHint: string;
+  readOnly: string;
+  stateTitle: string;
+  planTitle: string;
+  freshnessComplete: string;
+  verdictReady: string;
+  workout: string;
+  duration: string;
+  calendar: string;
+  settings: string;
+  quickStart: string;
+  uploadTitle: string;
+  uploadHint: string;
+  pick: string;
+  wearables: string;
+  garmin: string;
+  advanced: string;
+  signOut: string;
+  guestSignIn: string;
+  loginRequired: string;
+}> = {
+  ru: {
+    morning: "Моё утро",
+    signIn: "Открыть мой дневник",
+    demo: "Посмотреть демо",
+    demoHint: "В демо можно посмотреть дневник спортсмена без регистрации.",
+    readOnly: "Демо · Только просмотр",
+    stateTitle: "Состояние и свежесть",
+    planTitle: "План на сегодня",
+    freshnessComplete: "Все три измерения за сегодня получены",
+    verdictReady: "Можно по плану",
+    workout: "Easy aerobic run",
+    duration: "45 мин",
+    calendar: "Календарь",
+    settings: "Настройки",
+    quickStart: "Быстрый старт",
+    uploadTitle: "Импорт из файла",
+    uploadHint: "FIT, GPX или TCX — файл тренировки с часов.",
+    pick: "Выбрать файлы",
+    wearables: "Устройства и Apple Health",
+    garmin: "Garmin Connect",
+    advanced: "Дополнительно",
+    signOut: "Выйти",
+    guestSignIn: "Войти",
+    loginRequired: "Войдите, чтобы управлять настройками.",
+  },
+  en: {
+    morning: "My morning",
+    signIn: "Open my journal",
+    demo: "View demo",
+    demoHint: "Explore a sample athlete’s journal without signing up.",
+    readOnly: "Demo · Read only",
+    stateTitle: "State and freshness",
+    planTitle: "Today’s plan",
+    freshnessComplete: "All three readings available today",
+    verdictReady: "Go as planned",
+    workout: "Easy aerobic run",
+    duration: "45 min",
+    calendar: "Calendar",
+    settings: "Settings",
+    quickStart: "Quick start",
+    uploadTitle: "Import from file",
+    uploadHint: "FIT, GPX or TCX — a workout file from your watch.",
+    pick: "Choose files",
+    wearables: "Devices and Apple Health",
+    garmin: "Garmin Connect",
+    advanced: "More options",
+    signOut: "Sign out",
+    guestSignIn: "Sign in",
+    loginRequired: "Sign in to manage settings.",
+  },
+};
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function isoOffset(iso: string, days: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function mondayOf(iso: string): string {
+  const day = new Date(`${iso}T12:00:00Z`).getUTCDay();
+  return isoOffset(iso, -((day + 6) % 7));
+}
+
+function demoPlan(today: string) {
+  return {
+    id: "plan-demo",
+    name: "Demo season",
+    goal: "endurance",
+    experience: "beginner_lt_1y",
+    season_structure: "linear",
+    intensity_distribution: "polarized_80_20",
+    workout_focus: "endurance",
+    start_date: isoOffset(today, -30),
+    end_date: isoOffset(today, 90),
+    created_at: `${today}T08:00:00Z`,
+    updated_at: `${today}T08:00:00Z`,
+  };
+}
+
+function todaySession() {
+  return {
+    id: "w-today",
+    sport: "running",
+    owner: "demo-owner",
+    plan_id: "plan-demo",
+    name: "Easy aerobic run",
+    dsl: "30m Z2",
+    version: "v1",
+  };
+}
+
+function scheduledToday() {
+  return {
+    ...todaySession(),
+    duration_sec: 2700,
+    status: "planned",
+    choice: { mode: "auto", revision: null, sport: "running" },
+  };
+}
+
+function calendarWeek(day: string, planId: string | null) {
+  const today = todayIso();
+  const monday = mondayOf(day);
+  const dates = Array.from({ length: 7 }, (_, index) => isoOffset(monday, index));
+  return {
+    owner: "demo-owner",
+    role: "owner",
+    plan: {
+      id: planId || "plan-demo",
+      name: "Demo season",
+      start: isoOffset(today, -30),
+      end: isoOffset(today, 90),
+    },
+    blocks: [],
+    days: dates.map((date) => ({
+      date,
+      actual: [],
+      planned: date === today ? [scheduledToday()] : [],
+      matches: [],
+    })),
+  };
+}
+
+function stateWindow(today: string) {
+  return {
+    date: today,
+    zone_offset: "+00:00",
+    freshness: {
+      sleep: { local_date: today, provider: "Garmin", recorded_at: `${today}T06:10:00Z` },
+      hrv: { local_date: today, provider: "Garmin", recorded_at: `${today}T06:10:00Z` },
+      rhr: { local_date: today, provider: "Garmin", recorded_at: `${today}T06:10:00Z` },
+    },
+    verdict: {
+      code: "ready",
+      intensity: "as_planned",
+      reasons: [],
+      score: 78,
+      signals_used: 3,
+    },
+    metrics: {
+      sleep_duration_minutes: {
+        value: 450,
+        unit: "min",
+        provider: "Garmin",
+        source_app: null,
+        device: "Forerunner",
+        device_id: "demo-device",
+        origin: "garmin",
+        recorded_at: `${today}T06:10:00Z`,
+      },
+      hrv_rmssd_ms: {
+        value: 64,
+        unit: "ms",
+        provider: "Garmin",
+        source_app: null,
+        device: "Forerunner",
+        device_id: "demo-device",
+        origin: "garmin",
+        recorded_at: `${today}T06:10:00Z`,
+      },
+      resting_heart_rate_bpm: {
+        value: 51,
+        unit: "bpm",
+        provider: "Garmin",
+        source_app: null,
+        device: "Forerunner",
+        device_id: "demo-device",
+        origin: "garmin",
+        recorded_at: `${today}T06:10:00Z`,
+      },
+    },
+    baselines: {},
+    personal_ranges: {},
+    checkin: null,
+    load: {
+      day: { planned_seconds: 2700, actual_seconds: null, ratio: null, status: "planned" },
+      week: { planned_seconds: 9000, actual_seconds: null, ratio: null, status: "planned" },
+    },
+    missing: [],
+  };
+}
+
+async function mockApi(page: Page) {
+  await page.route("https://api.github.com/repos/dream77r/endurance-hunters", (route) =>
+    route.fulfill({ json: { stargazers_count: 42 } }),
+  );
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.replace(/^\/api\/v1/, "");
+    const method = request.method();
+    const today = todayIso();
+    let body: unknown = {};
+
+    if (path === "/public/status") {
+      body = {
+        demo_enabled: true,
+        email_registration_enabled: true,
+        telegram_enabled: true,
+        passkey_enabled: true,
+      };
+    } else if (path === "/auth/demo" && method === "POST") {
+      body = { user_id: "demo-user", access_token: "demo-token" };
+    } else if (path === "/state-window" && method === "GET") {
+      body = stateWindow(today);
+    } else if (path === "/calendar/week") {
+      body = calendarWeek(url.searchParams.get("date") || today, url.searchParams.get("plan_id"));
+    } else if (path === "/calendar/sessions") {
+      body = [todaySession()];
+    } else if (path === "/plans" && method === "GET") {
+      body = { plans: [demoPlan(today)] };
+    } else if (/^\/plans\/[^/]+\/workouts$/.test(path) && method === "GET") {
+      body = { workouts: [] };
+    } else if (path === "/thresholds" && method === "GET") {
+      body = { thresholds: [] };
+    } else if (path === "/ai/proposals" && method === "GET") {
+      body = { proposals: [] };
+    } else if (path === "/calendar/athletes") {
+      body = [];
+    } else if (path === "/calendar/templates") {
+      body = [];
+    } else if (path === "/methodology") {
+      body = {
+        locale: url.searchParams.get("locale") || "ru",
+        axes: { season_structure: [], intensity_distribution: [], workout_focus: [] },
+        science: [],
+        collections: [],
+      };
+    } else if (path === "/methodology/navigator") {
+      body = {
+        experience: url.searchParams.get("experience") || "beginner_lt_1y",
+        goal: url.searchParams.get("goal") || "endurance",
+        recommended: {
+          season_structure: "linear",
+          intensity_distribution: "polarized_80_20",
+          workout_focus: "endurance",
+        },
+        summary: "Demo recommendation",
+        cautions: [],
+        availability: {},
+        science_cards: [],
+        collections: [],
+      };
+    } else if (path === "/methodology/availability") {
+      body = {
+        availability: {
+          season_structure: { linear: true },
+          intensity_distribution: { polarized_80_20: true },
+          workout_focus: { endurance: true },
+        },
+      };
+    } else if (path === "/state-window/priority" && method === "GET") {
+      body = { providers: [] };
+    } else if (path === "/athlete-facts") {
+      body = { facts: [] };
+    } else if (path === "/tokens") {
+      body = { tokens: [] };
+    } else if (path === "/integrations/open-wearables/status") {
+      body = { linked: false };
+    } else if (path === "/integrations/open-wearables/providers") {
+      body = [];
+    } else if (path === "/integrations/garmin/status") {
+      body = {
+        ready: false,
+        connected: false,
+        personal: false,
+        catalog_error: false,
+        saved_key: false,
+        can_save_key: false,
+        extended: false,
+        auto_sync: false,
+      };
+    } else if (path === "/activities") {
+      body = { items: [] };
+    } else if (path === "/activities/summary/recorded-volume") {
+      body = [];
+    } else if (path === "/activities/summary/power-peaks") {
+      body = { days: 90, windows_sec: [], power_watts: [], activities: 0, samples: 0 };
+    } else if (path === "/social/cards") {
+      body = [];
+    }
+
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
+}
+
+function collectBrowserErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  return errors;
+}
+
+async function prepareGuest(page: Page, locale: Locale) {
+  await page.goto("/");
+  if (locale === "en") {
+    await page.getByRole("button", { name: "EN", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  }
+  await expect(page.getByRole("button", { name: COPY[locale].demo, exact: true })).toBeVisible();
+}
+
+async function openDemo(page: Page, locale: Locale) {
+  await page.getByRole("button", { name: COPY[locale].demo, exact: true }).click();
+  await expect(page.getByText(COPY[locale].readOnly, { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: COPY[locale].morning, level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: COPY[locale].stateTitle, exact: true })).toBeVisible();
+}
+
+async function openMenuAndNavigate(page: Page, linkName: string) {
+  await page.locator("details.journal-menu > summary").click();
+  await page.getByRole("link", { name: linkName, exact: true }).click();
+}
+
+async function expectNoHorizontalOverflow(page: Page, label: string) {
+  const metrics = await page.evaluate(() => {
+    const offenders = Array.from(document.querySelectorAll("body *"))
+      .filter((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.right > window.innerWidth + 1;
+      })
+      .slice(0, 5)
+      .map((element) => {
+        const className = typeof element.className === "string"
+          ? element.className
+          : element.getAttribute("class") || "";
+        return `${element.tagName.toLowerCase()}.${className}`;
+      });
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      offenders,
+    };
+  });
+  expect(
+    metrics.scrollWidth,
+    `${label}: horizontal overflow ${metrics.scrollWidth} > ${metrics.innerWidth}; ${metrics.offenders.join(", ")}`,
+  ).toBeLessThanOrEqual(metrics.innerWidth);
+}
+
+test.describe("smoke", () => {
+  test.use({ locale: "ru-RU" });
+
+  test.beforeEach(async ({ page }) => {
+    await mockApi(page);
+  });
+
+  test("guest screen in ru switches to en without console errors", async ({ page }) => {
+    const errors = collectBrowserErrors(page);
+    await prepareGuest(page, "ru");
+    await expect(page.getByRole("heading", { name: "Endurance Hunters", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: COPY.ru.morning, level: 2 })).toBeVisible();
+    await expect(page.getByRole("button", { name: COPY.ru.signIn, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: COPY.ru.demo, exact: true })).toBeVisible();
+    await expect(page.getByText(COPY.ru.demoHint, { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "EN", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByRole("heading", { name: COPY.en.morning, level: 2 })).toBeVisible();
+    await expect(page.getByRole("button", { name: COPY.en.signIn, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: COPY.en.demo, exact: true })).toBeVisible();
+    await expect(page.getByText(COPY.en.demoHint, { exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  for (const locale of ["ru", "en"] as const) {
+    test(`demo login shows Today summary, freshness and workout (${locale})`, async ({ page }) => {
+      const errors = collectBrowserErrors(page);
+      await prepareGuest(page, locale);
+      await openDemo(page, locale);
+
+      await expect(page.getByRole("heading", { name: COPY[locale].verdictReady, exact: true })).toBeVisible();
+      await expect(page.getByText(COPY[locale].freshnessComplete, { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: COPY[locale].planTitle, exact: true })).toBeVisible();
+      await expect(page.getByText(COPY[locale].workout, { exact: true })).toBeVisible();
+      await expect(page.getByText(COPY[locale].duration, { exact: true })).toBeVisible();
+      expect(errors).toEqual([]);
+    });
+
+    test(`demo navigation reaches Calendar and Settings and signs out (${locale})`, async ({ page }) => {
+      const errors = collectBrowserErrors(page);
+      await prepareGuest(page, locale);
+      await openDemo(page, locale);
+
+      await openMenuAndNavigate(page, COPY[locale].calendar);
+      await expect(page).toHaveURL(/\/calendar$/);
+      await expect(page.getByRole("heading", { name: COPY[locale].calendar, level: 2 })).toBeVisible();
+      await expect(page.getByText(COPY[locale].workout, { exact: true })).toBeVisible();
+
+      await openMenuAndNavigate(page, COPY[locale].settings);
+      await expect(page).toHaveURL(/\/settings$/);
+      await expect(page.getByRole("heading", { name: COPY[locale].settings, level: 2 })).toBeVisible();
+      await expect(page.getByText(COPY[locale].quickStart, { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: COPY[locale].uploadTitle, exact: true })).toBeVisible();
+      await expect(page.getByText(COPY[locale].uploadHint, { exact: true })).toBeVisible();
+      await expect(page.getByText(COPY[locale].pick, { exact: true })).toBeVisible();
+      const fileInput = page.locator('input[type="file"][accept=".fit,.gpx,.tcx"]');
+      await expect(fileInput).toBeAttached();
+      await expect(fileInput).toBeEnabled();
+      await expect(page.getByText(COPY[locale].wearables, { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: COPY[locale].garmin, exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: COPY[locale].advanced, exact: true })).toBeVisible();
+
+      await page.getByRole("button", { name: COPY[locale].signOut, exact: true }).click();
+      await expect(page.getByText(COPY[locale].readOnly, { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: COPY[locale].guestSignIn, exact: true })).toBeVisible();
+      await expect(page.getByText(COPY[locale].loginRequired, { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => localStorage.getItem("eh_access_token"))).toBeNull();
+      expect(errors).toEqual([]);
+    });
+
+    test(`no horizontal overflow on guest, Today, Calendar and Settings (${locale})`, async ({ page }) => {
+      const errors = collectBrowserErrors(page);
+      await prepareGuest(page, locale);
+      await expectNoHorizontalOverflow(page, `${locale} guest`);
+
+      await openDemo(page, locale);
+      await expect(page.getByText(COPY[locale].freshnessComplete, { exact: true })).toBeVisible();
+      await expectNoHorizontalOverflow(page, `${locale} Today`);
+
+      await openMenuAndNavigate(page, COPY[locale].calendar);
+      await expect(page.getByRole("heading", { name: COPY[locale].calendar, level: 2 })).toBeVisible();
+      await expect(page.getByText(COPY[locale].workout, { exact: true })).toBeVisible();
+      await expectNoHorizontalOverflow(page, `${locale} Calendar`);
+
+      await openMenuAndNavigate(page, COPY[locale].settings);
+      await expect(page.getByRole("heading", { name: COPY[locale].settings, level: 2 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: COPY[locale].uploadTitle, exact: true })).toBeVisible();
+      await expectNoHorizontalOverflow(page, `${locale} Settings`);
+      expect(errors).toEqual([]);
+    });
+  }
+});

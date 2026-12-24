@@ -1,0 +1,62 @@
+name: eh-open-wearables
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: open-wearables
+      POSTGRES_USER: open-wearables
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?local credentials required}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U open-wearables"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:8
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+  app:
+    image: eh-open-wearables:99ee4e2
+    build: ../data/open-wearables/backend
+    env_file: ../data/open-wearables-local/.env
+    command: scripts/start/app.sh
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+  worker:
+    image: eh-open-wearables:99ee4e2
+    pull_policy: never
+    env_file: ../data/open-wearables-local/.env
+    command: scripts/start/worker.sh
+    depends_on: [app]
+  dashboard:
+    build: ../data/open-wearables/frontend
+    environment:
+      VITE_API_URL: https://localhost:18443
+      API_URL: http://app:8000
+      ORIGIN: http://localhost:18300
+    ports:
+      - "127.0.0.1:18300:3000"
+    depends_on: [app]
+  gateway:
+    networks: [default, bridge]
+    image: caddy:2-alpine
+    volumes:
+      - ./Caddyfile.wearables:/etc/caddy/Caddyfile:ro
+      - tls_data:/data
+    ports:
+      - "127.0.0.1:18443:18443"
+    depends_on: [app]
+networks:
+  bridge:
+    name: eh-wearables-bridge
+    internal: true
+volumes:
+  postgres_data:
+  redis_data:
+  tls_data:

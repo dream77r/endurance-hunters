@@ -1,0 +1,65 @@
+# Build / dependencies
+target/
+**/target/
+node_modules/
+**/node_modules/
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+playwright-report/
+test-results/
+*.whl
+*.egg-info/
+data/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.dump
+*.sql
+*.sqlite*
+
+# Private research notes (keep out of public repo)
+docs/research/
+
+# IDE / OS / local storage
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
+.bb/local-*
+
+# Local archives, traces, keys and private workspace files
+.bb/
+.aws/
+.ssh/
+.netrc
+.npmrc
+.pypirc
+*.pfx
+*.db
+*.bak
+*.har
+*.log
+*.jsonl
+*.fit
+*.gpx
+*.tcx
+*.zip
+*.tar.gz
+/ee/
+/PROJECT.md
+/docs/plans/
+/docs/superpowers/

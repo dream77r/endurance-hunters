@@ -1,0 +1,858 @@
+"""Social HTTP surface: cards, privacy zones, clubs, challenges, coach tools.
+
+The diary stays private.  A public card contains only its clipped track and
+activity-level fields; surveys, morning check-ins, sleep, HRV, resting heart
+rate and stress never leave the owner's authenticated routes.  Every coach read
+locks the grant row for the duration of the request, so a revoke returns
+``403`` immediately even with an old token.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING, Annotated, Literal, cast
+from uuid import UUID, uuid4, uuid5
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import endurance_core
+from fastapi import APIRouter, HTTPException, Query, Response
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import func, or_, select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from endurance_api.core.db import DB
+from endurance_api.core.security import Actor
+from endurance_api.models.activity import Activity, ActivitySample
+from endurance_api.models.coaching import CoachAthleteLink
+from endurance_api.models.social import (
+    Challenge,
+    ChallengeEntry,
+    Club,
+    ClubMembership,
+    PostWorkoutSurvey,
+    PrivacyZone,
+    PublicActivityCard,
+    WorkoutFeedbackMessage,
+)
+from endurance_api.models.user import User
+from endurance_api.services import achievements_engine, coach_showcase, ingestion
+from endurance_api.services import challenges as challenge_service
+
+if TYPE_CHECKING:
+    from endurance_core import PrivacyZone as CorePrivacyZone
+    from endurance_core import TrackPoint as CoreTrackPoint
+
+router = APIRouter()
+
+SkillMode = Literal[
+    "moving_time", "normalized_load", "plan_adherence", "mono_sport_distance",
+    "mono_sport_elevation",
+]
+SportFilter = Literal["running", "cycling", "swimming"]
+RewardType = Literal["promo_code", "certificate"]
+MetricLabel = Literal["plan_adherence_pct", "challenge_completions", "training_hours_12w"]
+
+SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
+
+
+def _lock(db: Session, key: str) -> None:
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": key},
+    )
+
+
+def _slug(value: str, fallback: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9]+", "-", value.strip().lower()).strip("-")
+    if len(cleaned) >= 2 and SLUG_PATTERN.fullmatch(cleaned):
+        return cleaned
+    return fallback
+
+
+def _social_error(status: int, message: str) -> HTTPException:
+    return HTTPException(status_code=status, detail=message)
+
+
+# --- Privacy zones ----------------------------------------------------------
+
+
+class PrivacyZoneIn(BaseModel):
+    label: str = Field(min_length=1, max_length=80)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    radius_m: float = Field(gt=0, le=100_000)
+
+
+class PrivacyZoneOut(BaseModel):
+    id: UUID
+    label: str
+    lat: float
+    lon: float
+    radius_m: float
+
+
+def _zone_out(zone: PrivacyZone) -> PrivacyZoneOut:
+    return PrivacyZoneOut(
+        id=zone.id,
+        label=zone.label,
+        lat=zone.lat,
+        lon=zone.lon,
+        radius_m=zone.radius_m,
+    )
+
+
+@router.get("/privacy-zones")
+def list_privacy_zones(actor: Actor, db: DB) -> list[PrivacyZoneOut]:
+    rows = db.scalars(
+        select(PrivacyZone)
+        .where(PrivacyZone.owner_id == actor)
+        .order_by(PrivacyZone.created_at, PrivacyZone.id)
+    ).all()
+    return [_zone_out(row) for row in rows]
+
+
+@router.post("/privacy-zones", status_code=201)
+def create_privacy_zone(body: PrivacyZoneIn, actor: Actor, db: DB) -> PrivacyZoneOut:
+    _lock(db, f"social:{actor}")
+    zone = PrivacyZone(owner_id=actor, **body.model_dump())
+    db.add(zone)
+    db.flush()
+    return _zone_out(zone)
+
+
+@router.put("/privacy-zones/{zone_id}")
+def update_privacy_zone(
+    zone_id: UUID, body: PrivacyZoneIn, actor: Actor, db: DB
+) -> PrivacyZoneOut:
+    _lock(db, f"social:{actor}")
+    zone = db.scalar(
+        select(PrivacyZone)
+        .where(PrivacyZone.id == zone_id, PrivacyZone.owner_id == actor)
+        .with_for_update()
+    )
+    if zone is None:
+        raise _social_error(404, "Privacy zone not found")
+    zone.label = body.label
+    zone.lat = body.lat
+    zone.lon = body.lon
+    zone.radius_m = body.radius_m
+    db.flush()
+    return _zone_out(zone)
+
+
+@router.delete("/privacy-zones/{zone_id}", status_code=204)
+def delete_privacy_zone(zone_id: UUID, actor: Actor, db: DB) -> Response:
+    _lock(db, f"social:{actor}")
+    zone = db.scalar(
+        select(PrivacyZone).where(
+            PrivacyZone.id == zone_id, PrivacyZone.owner_id == actor
+        )
+    )
+    if zone is None:
+        raise _social_error(404, "Privacy zone not found")
+    db.delete(zone)
+    return Response(status_code=204)
+
+
+# --- Public activity cards --------------------------------------------------
+
+
+class PublishIn(BaseModel):
+    caption: str | None = Field(default=None, max_length=280)
+    club_id: UUID | None = None
+
+
+class PublicCardOut(BaseModel):
+    id: UUID
+    activity_id: UUID
+    caption: str | None
+    sport: str
+    start_at: datetime | None
+    duration_sec: float | None
+    distance_m: float | None
+    clipped_track: list[dict[str, object]]
+    published_at: datetime
+
+
+def _point(value: dict[str, object]) -> CoreTrackPoint:
+    """A full ``TrackPoint`` for the Rust bridge; every field must be present."""
+    return cast("CoreTrackPoint", {
+        "timestamp_offset_sec": value.get("timestamp_offset_sec"),
+        "lat": value.get("lat"),
+        "lon": value.get("lon"),
+        "altitude_m": value.get("altitude_m"),
+        "heart_rate_bpm": value.get("heart_rate_bpm"),
+        "power_watts": value.get("power_watts"),
+        "cadence_rpm": value.get("cadence_rpm"),
+        "speed_mps": value.get("speed_mps"),
+        "temperature_c": value.get("temperature_c"),
+    })
+
+
+def _published_point(value: CoreTrackPoint) -> dict[str, object]:
+    return {
+        "timestamp_offset_sec": value.get("timestamp_offset_sec"),
+        "lat": value.get("lat"),
+        "lon": value.get("lon"),
+        "altitude_m": value.get("altitude_m"),
+    }
+
+
+def _activity_points(db: Session, activity: Activity) -> list[CoreTrackPoint]:
+    if activity.start_at is not None:
+        rows = db.execute(
+            select(
+                ActivitySample.sampled_at,
+                ActivitySample.lat,
+                ActivitySample.lon,
+                ActivitySample.heart_rate_bpm,
+                ActivitySample.power_w,
+                ActivitySample.speed_mps,
+            )
+            .where(
+                ActivitySample.activity_id == activity.id,
+                ActivitySample.lat.is_not(None),
+                ActivitySample.lon.is_not(None),
+            )
+            .order_by(ActivitySample.sampled_at)
+        ).all()
+        points: list[CoreTrackPoint] = []
+        for sampled_at, lat, lon, hr, power, speed in rows:
+            points.append(
+                _point(
+                    {
+                        "timestamp_offset_sec": max(
+                            0, int((sampled_at - activity.start_at).total_seconds())
+                        ),
+                        "lat": lat,
+                        "lon": lon,
+                        "heart_rate_bpm": hr,
+                        "power_watts": power,
+                        "speed_mps": speed,
+                    }
+                )
+            )
+        if points:
+            return points
+    stream = activity.relative_stream or {}
+    points = []
+    for key in ("points", "untimed_points"):
+        entries = cast(list[dict[str, object]], stream.get(key) or [])
+        for raw in entries:
+            if isinstance(raw, dict):
+                points.append(_point(raw))
+    return points
+
+
+def _card_out(card: PublicActivityCard, activity: Activity) -> PublicCardOut:
+    return PublicCardOut(
+        id=card.id,
+        activity_id=card.activity_id,
+        caption=card.caption,
+        sport=activity.sport,
+        start_at=activity.start_at,
+        duration_sec=activity.duration_sec,
+        distance_m=activity.distance_m,
+        clipped_track=card.clipped_track,
+        published_at=card.published_at,
+    )
+
+
+@router.post("/social/activities/{activity_id}/publish", status_code=201)
+def publish_card(
+    activity_id: UUID, body: PublishIn, actor: Actor, db: DB
+) -> PublicCardOut:
+    _lock(db, f"social:{actor}")
+    # Lock the activity too: a concurrent merge/import may set
+    # auto_share_blocked, and that decision must win over a stale read.
+    activity = db.scalar(
+        select(Activity)
+        .where(Activity.id == activity_id, Activity.owner_id == actor)
+        .with_for_update()
+    )
+    if activity is None:
+        raise _social_error(404, "Activity not found")
+    if activity.auto_share_blocked:
+        reason = ingestion.share_reason(db, activity) or "private_source"
+        raise _social_error(409, f"Automatic sharing is blocked: {reason}")
+    if body.club_id is not None:
+        membership = db.scalar(
+            select(ClubMembership.id).where(
+                ClubMembership.club_id == body.club_id,
+                ClubMembership.member_id == actor,
+            )
+        )
+        if membership is None:
+            raise _social_error(403, "Join the club before posting there")
+    duplicate = db.scalar(
+        select(PublicActivityCard.id).where(
+            PublicActivityCard.activity_id == activity.id,
+            PublicActivityCard.owner_id == actor,
+        )
+    )
+    if duplicate is not None:
+        raise _social_error(409, "Activity is already published")
+    zones = db.scalars(
+        select(PrivacyZone).where(PrivacyZone.owner_id == actor)
+    ).all()
+    zone_payload: list[CorePrivacyZone] = [
+        {"lat": zone.lat, "lon": zone.lon, "radius_m": zone.radius_m}
+        for zone in zones
+    ]
+    clipped = endurance_core.clip_track_points(_activity_points(db, activity), zone_payload)
+    card = PublicActivityCard(
+        owner_id=actor,
+        activity_id=activity.id,
+        club_id=body.club_id,
+        caption=body.caption,
+        clipped_track=[_published_point(point) for point in clipped],
+    )
+    db.add(card)
+    db.flush()
+    return _card_out(card, activity)
+
+
+@router.get("/social/cards")
+def list_cards(actor: Actor, db: DB) -> list[PublicCardOut]:
+    """Own cards plus cards clubmates shared to a club the actor belongs to.
+
+    Cards whose activity became ``auto_share_blocked`` after publication (for
+    example a Strava merge) disappear immediately; a public card never outlives
+    the privacy decision of its source.
+    """
+    member_clubs = select(ClubMembership.club_id).where(
+        ClubMembership.member_id == actor
+    )
+    cards = db.execute(
+        select(PublicActivityCard, Activity)
+        .join(Activity, Activity.id == PublicActivityCard.activity_id)
+        .where(
+            Activity.auto_share_blocked.is_(False),
+            or_(
+                PublicActivityCard.owner_id == actor,
+                PublicActivityCard.club_id.in_(member_clubs),
+            ),
+        )
+        .order_by(PublicActivityCard.published_at.desc())
+    ).all()
+    return [_card_out(card, activity) for card, activity in cards]
+
+
+# --- Clubs ------------------------------------------------------------------
+
+
+class ClubIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    timezone: str = Field(min_length=1, max_length=64)
+    description: str | None = Field(default=None, max_length=500)
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("unknown timezone") from exc
+        return value
+
+
+class ClubOut(BaseModel):
+    id: UUID
+    slug: str
+    name: str
+    timezone: str
+    description: str | None
+    members: int
+
+
+def _club_out(db: Session, club: Club) -> ClubOut:
+    members = len(
+        db.scalars(
+            select(ClubMembership.id).where(ClubMembership.club_id == club.id)
+        ).all()
+    )
+    return ClubOut(
+        id=club.id,
+        slug=club.slug,
+        name=club.name,
+        timezone=club.timezone,
+        description=club.description,
+        members=members,
+    )
+
+
+@router.post("/clubs", status_code=201)
+def create_club(body: ClubIn, actor: Actor, db: DB) -> ClubOut:
+    _lock(db, f"social:{actor}")
+    slug = _slug(body.name, "club") + "-" + uuid4().hex[:6]
+    club = Club(
+        owner_id=actor,
+        slug=slug,
+        name=body.name,
+        timezone=body.timezone,
+        description=body.description,
+    )
+    db.add(club)
+    db.flush()
+    db.add(
+        ClubMembership(
+            owner_id=club.owner_id,
+            club_id=club.id,
+            member_id=actor,
+            role="owner",
+        )
+    )
+    db.flush()
+    return _club_out(db, club)
+
+
+@router.get("/clubs")
+def list_clubs(actor: Actor, db: DB) -> list[ClubOut]:
+    clubs = db.scalars(
+        select(Club)
+        .join(ClubMembership, ClubMembership.club_id == Club.id)
+        .where(ClubMembership.member_id == actor)
+        .order_by(Club.created_at, Club.id)
+    ).all()
+    return [_club_out(db, club) for club in clubs]
+
+
+def _member_club(db: Session, club_id: UUID, actor: UUID) -> Club:
+    club = db.scalar(
+        select(Club)
+        .join(ClubMembership, ClubMembership.club_id == Club.id)
+        .where(Club.id == club_id, ClubMembership.member_id == actor)
+    )
+    if club is None:
+        raise _social_error(404, "Club not found")
+    return club
+
+
+@router.get("/clubs/current-challenges")
+def current_club_challenges(actor: Actor, db: DB) -> list[dict[str, object]]:
+    local_day = func.date(func.timezone(Club.timezone, func.now()))
+    rows = db.scalars(
+        select(Challenge)
+        .join(Club, Club.id == Challenge.club_id)
+        .join(ClubMembership, ClubMembership.club_id == Club.id)
+        .where(
+            ClubMembership.member_id == actor,
+            local_day.between(Challenge.starts_on, Challenge.ends_on),
+        )
+        .order_by(Challenge.ends_on, Challenge.name, Challenge.id)
+    )
+    return [_challenge_fields(row) for row in rows]
+
+
+@router.get("/clubs/{club_id}")
+def get_club(club_id: UUID, actor: Actor, db: DB) -> ClubOut:
+    return _club_out(db, _member_club(db, club_id, actor))
+
+
+@router.post("/clubs/{club_id}/join", status_code=201)
+def join_club(club_id: UUID, actor: Actor, db: DB) -> ClubOut:
+    club = db.get(Club, club_id)
+    if club is None:
+        raise _social_error(404, "Club not found")
+    _lock(db, f"club:{club.id}")
+    db.execute(
+        insert(ClubMembership)
+        .values(
+            owner_id=club.owner_id,
+            club_id=club.id,
+            member_id=actor,
+            role="member",
+        )
+        .on_conflict_do_nothing(index_elements=["club_id", "member_id"])
+    )
+    db.flush()
+    return _club_out(db, club)
+
+
+# --- Challenges -------------------------------------------------------------
+
+
+class ChallengeIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=1000)
+    slug: str | None = Field(default=None, max_length=64)
+    mode: SkillMode
+    sport_filter: SportFilter | None = None
+    indoor_allowed: bool = True
+    target_value: float = Field(gt=0, le=10_000_000)
+    require_device_file: bool = False
+    reward_type: RewardType | None = None
+    reward_code_template: str | None = Field(default=None, max_length=120)
+    draw_date: datetime | None = None
+    starts_on: date
+    ends_on: date
+
+    @field_validator("slug")
+    @classmethod
+    def _slug_shape(cls, value: str | None) -> str | None:
+        if value is not None and not SLUG_PATTERN.fullmatch(value):
+            raise ValueError("bad slug")
+        return value
+
+    @model_validator(mode="after")
+    def _consistent(self) -> ChallengeIn:
+        if self.ends_on < self.starts_on:
+            raise ValueError("end before start")
+        if self.sport_filter is None and self.mode in (
+            "mono_sport_distance", "mono_sport_elevation"
+        ):
+            raise ValueError("mono sport needs a sport filter")
+        if self.reward_type == "promo_code" and not self.reward_code_template:
+            raise ValueError("promo code needs a template")
+        return self
+
+
+class JoinIn(BaseModel):
+    sponsor_consent: bool = False
+
+
+def _challenge_fields(challenge: Challenge) -> dict[str, object]:
+    return {
+        "id": challenge.id,
+        "club_id": challenge.club_id,
+        "slug": challenge.slug,
+        "name": challenge.name,
+        "description": challenge.description,
+        "mode": challenge.mode,
+        "sport_filter": challenge.sport_filter,
+        "indoor_allowed": challenge.indoor_allowed,
+        "target_value": challenge.target_value,
+        "require_device_file": challenge.require_device_file,
+        "reward_type": challenge.reward_type,
+        "draw_date": challenge.draw_date,
+        "starts_on": challenge.starts_on,
+        "ends_on": challenge.ends_on,
+    }
+
+
+@router.post("/clubs/{club_id}/challenges", status_code=201)
+def create_challenge(
+    club_id: UUID, body: ChallengeIn, actor: Actor, db: DB
+) -> dict[str, object]:
+    club = _member_club(db, club_id, actor)
+    if club.owner_id != actor:
+        raise _social_error(403, "Only the club owner can create challenges")
+    _lock(db, f"club:{club.id}")
+    slug = body.slug or _slug(body.name, "challenge") + "-" + uuid4().hex[:6]
+    if db.scalar(select(Challenge.id).where(Challenge.slug == slug)) is not None:
+        raise _social_error(409, "Challenge slug is already used")
+    challenge = Challenge(
+        owner_id=club.owner_id,
+        club_id=club.id,
+        slug=slug,
+        name=body.name,
+        description=body.description,
+        mode=body.mode,
+        sport_filter=body.sport_filter,
+        indoor_allowed=body.indoor_allowed,
+        target_value=body.target_value,
+        require_device_file=body.require_device_file,
+        reward_type=body.reward_type,
+        reward_code_template=body.reward_code_template,
+        draw_date=body.draw_date,
+        starts_on=body.starts_on,
+        ends_on=body.ends_on,
+    )
+    db.add(challenge)
+    db.flush()
+    return _challenge_fields(challenge)
+
+
+@router.post("/challenges/{challenge_id}/join")
+def join_challenge(
+    challenge_id: UUID, body: JoinIn, actor: Actor, db: DB
+) -> dict[str, object]:
+    challenge = db.get(Challenge, challenge_id)
+    if challenge is None:
+        raise _social_error(404, "Challenge not found")
+    entry, created = challenge_service.join(
+        db, challenge, actor, sponsor_consent=body.sponsor_consent
+    )
+    return {
+        "created": created,
+        "entry": challenge_service.entry_out(challenge, entry),
+    }
+
+
+@router.post("/challenges/{challenge_id}/recompute")
+def recompute_challenge(
+    challenge_id: UUID, actor: Actor, db: DB
+) -> dict[str, object]:
+    challenge = db.get(Challenge, challenge_id)
+    if challenge is None:
+        raise _social_error(404, "Challenge not found")
+    challenge_service.lock(db, f"challenge:{challenge.id}")
+    entry = db.scalar(
+        select(ChallengeEntry)
+        .where(
+            ChallengeEntry.challenge_id == challenge.id,
+            ChallengeEntry.athlete_id == actor,
+        )
+        .with_for_update()
+    )
+    if entry is None:
+        raise _social_error(404, "Join the challenge first")
+    challenge_service.recompute(db, challenge, entry)
+    return challenge_service.entry_out(challenge, entry)
+
+
+@router.get("/challenges/{challenge_id}")
+def get_challenge(challenge_id: UUID, actor: Actor, db: DB) -> dict[str, object]:
+    challenge = db.get(Challenge, challenge_id)
+    if challenge is None:
+        raise _social_error(404, "Challenge not found")
+    entry = db.scalar(
+        select(ChallengeEntry).where(
+            ChallengeEntry.challenge_id == challenge.id,
+            ChallengeEntry.athlete_id == actor,
+        )
+    )
+    return {
+        "challenge": _challenge_fields(challenge),
+        "entry": None
+        if entry is None
+        else challenge_service.entry_out(challenge, entry),
+        "participant_count": challenge_service.participant_count(db, challenge),
+        "leaderboard": challenge_service.leaderboard(db, challenge),
+    }
+
+
+@router.get("/c/{slug}")
+def public_challenge(slug: str, db: DB, response: Response) -> dict[str, object]:
+    showcase = challenge_service.public_showcase(db, slug)
+    if showcase is None:
+        raise _social_error(404, "Challenge not found")
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return showcase
+
+
+# --- Achievements -----------------------------------------------------------
+
+
+@router.get("/achievements")
+def list_achievements(actor: Actor, db: DB) -> dict[str, object]:
+    history = achievements_engine.earned(db, actor)
+    keys = {str(item["achievement_key"]) for item in history}
+    return {
+        "catalog": achievements_engine.catalog_for(keys),
+        "earned": history,
+    }
+
+
+@router.post("/achievements/evaluate")
+def evaluate_achievements(
+    actor: Actor,
+    db: DB,
+    week_start: Annotated[date | None, Query()] = None,
+    timezone: Annotated[str, Query(max_length=64)] = "UTC",
+) -> dict[str, object]:
+    try:
+        ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise _social_error(422, "Invalid social input") from exc
+    awarded = achievements_engine.evaluate(
+        db, actor, week_start=week_start, timezone_name=timezone
+    )
+    return {"awarded": awarded}
+
+
+# --- Owner and coach access to one activity ---------------------------------
+
+
+def _activity_for_member(db: Session, activity_id: UUID, actor: UUID) -> Activity:
+    activity = db.scalar(select(Activity).where(Activity.id == activity_id))
+    if activity is None:
+        raise _social_error(404, "Activity not found")
+    if activity.owner_id == actor:
+        return activity
+    grant = db.scalar(
+        select(CoachAthleteLink.id)
+        .where(
+            CoachAthleteLink.athlete_id == activity.owner_id,
+            CoachAthleteLink.coach_id == actor,
+        )
+        .with_for_update(read=True)
+    )
+    if grant is None:
+        raise _social_error(403, "Coach access revoked")
+    return activity
+
+
+class SurveyIn(BaseModel):
+    rpe: int = Field(ge=1, le=10)
+    feel: int = Field(ge=1, le=5)
+    pain_flag: bool = False
+    note: str | None = Field(default=None, max_length=500)
+
+
+def _survey_out(survey: PostWorkoutSurvey) -> dict[str, object]:
+    return {
+        "activity_id": survey.activity_id,
+        "rpe": survey.rpe,
+        "feel": survey.feel,
+        "pain_flag": survey.pain_flag,
+        "note": survey.note,
+        "updated_at": survey.updated_at,
+    }
+
+
+@router.post("/activities/{activity_id}/survey", status_code=201)
+def save_survey(
+    activity_id: UUID, body: SurveyIn, actor: Actor, db: DB
+) -> dict[str, object]:
+    activity = db.scalar(select(Activity).where(Activity.id == activity_id))
+    if activity is None:
+        raise _social_error(404, "Activity not found")
+    if activity.owner_id != actor:
+        raise _social_error(403, "Only the athlete answers their survey")
+    _lock(db, f"social:{actor}")
+    values = {
+        "rpe": body.rpe,
+        "feel": body.feel,
+        "pain_flag": body.pain_flag,
+        "note": body.note,
+        "updated_at": datetime.now(UTC),
+    }
+    db.execute(
+        insert(PostWorkoutSurvey)
+        .values(owner_id=actor, activity_id=activity.id, **values)
+        .on_conflict_do_update(
+            index_elements=["activity_id", "owner_id"], set_=values
+        )
+    )
+    db.flush()
+    survey = db.scalar(
+        select(PostWorkoutSurvey).where(
+            PostWorkoutSurvey.activity_id == activity.id,
+            PostWorkoutSurvey.owner_id == actor,
+        )
+    )
+    assert survey is not None
+    return _survey_out(survey)
+
+
+@router.get("/activities/{activity_id}/survey")
+def get_survey(activity_id: UUID, actor: Actor, db: DB) -> dict[str, object]:
+    activity = _activity_for_member(db, activity_id, actor)
+    survey = db.scalar(
+        select(PostWorkoutSurvey).where(
+            PostWorkoutSurvey.activity_id == activity.id,
+            PostWorkoutSurvey.owner_id == activity.owner_id,
+        )
+    )
+    if survey is None:
+        raise _social_error(404, "No survey for this activity")
+    return _survey_out(survey)
+
+
+class FeedbackIn(BaseModel):
+    id: UUID | None = None
+    body: str = Field(min_length=1, max_length=2000)
+
+
+def _message_out(message: WorkoutFeedbackMessage) -> dict[str, object]:
+    return {
+        "id": message.id,
+        "activity_id": message.activity_id,
+        "sender_id": message.sender_id,
+        "role": "athlete" if message.sender_id == message.owner_id else "coach",
+        "body": message.body,
+        "created_at": message.created_at,
+    }
+
+
+@router.post("/activities/{activity_id}/feedback", status_code=201)
+def send_feedback(
+    activity_id: UUID, body: FeedbackIn, actor: Actor, db: DB
+) -> dict[str, object]:
+    activity = _activity_for_member(db, activity_id, actor)
+    _lock(db, f"feedback:{activity.id}")
+    content = body.body.strip()
+    if not content:
+        raise _social_error(422, "Empty message")
+    message_id = uuid5(activity.id, f"{actor}:{body.id}") if body.id else uuid4()
+    existing = db.get(WorkoutFeedbackMessage, message_id)
+    if existing is not None:
+        if existing.body != content:
+            raise _social_error(409, "Message already sent with other text")
+        return _message_out(existing)
+    message = WorkoutFeedbackMessage(
+        id=message_id,
+        owner_id=activity.owner_id,
+        activity_id=activity.id,
+        sender_id=actor,
+        body=content,
+    )
+    db.add(message)
+    db.flush()
+    return _message_out(message)
+
+
+@router.get("/activities/{activity_id}/feedback")
+def list_feedback(activity_id: UUID, actor: Actor, db: DB) -> dict[str, object]:
+    activity = _activity_for_member(db, activity_id, actor)
+    messages = db.scalars(
+        select(WorkoutFeedbackMessage)
+        .where(WorkoutFeedbackMessage.activity_id == activity.id)
+        .order_by(WorkoutFeedbackMessage.created_at, WorkoutFeedbackMessage.id)
+    ).all()
+    return {"messages": [_message_out(message) for message in messages]}
+
+
+# --- Verified coach showcase ------------------------------------------------
+
+
+class ShowcaseIn(BaseModel):
+    headline: str = Field(min_length=1, max_length=160)
+    metric_label: MetricLabel
+    anonymized: bool = True
+    consent_showcase: bool = False
+
+
+@router.post("/coaches/{coach_id}/showcase-entries", status_code=201)
+def save_showcase_entry(
+    coach_id: UUID, body: ShowcaseIn, actor: Actor, db: DB
+) -> dict[str, object]:
+    coach = db.get(User, coach_id)
+    if coach is None:
+        raise _social_error(404, "Coach not found")
+    if coach_id == actor:
+        raise _social_error(422, "Invalid social input")
+    try:
+        entry = coach_showcase.upsert_entry(
+            db,
+            actor,
+            coach_id,
+            headline=body.headline,
+            metric_label=body.metric_label,
+            anonymized=body.anonymized,
+            consent_showcase=body.consent_showcase,
+        )
+    except PermissionError as exc:
+        raise _social_error(403, "Coach link required") from exc
+    assert entry is not None
+    return {
+        "id": entry.id,
+        "coach_id": entry.coach_id,
+        "headline": entry.headline,
+        "metric_label": entry.metric_label,
+        "anonymized": entry.anonymized,
+        "consent_showcase": entry.consent_showcase,
+    }
+
+
+@router.get("/coaches/{coach_id}/showcase")
+def coach_showcase_page(coach_id: UUID, db: DB, response: Response) -> dict[str, object]:
+    cases = coach_showcase.showcase(db, coach_id)
+    if cases is None:
+        raise _social_error(404, "Coach not found")
+    # Consent can be revoked at any moment; a cached named case would outlive it.
+    response.headers["Cache-Control"] = "no-store"
+    return {"coach_id": coach_id, "cases": cases}

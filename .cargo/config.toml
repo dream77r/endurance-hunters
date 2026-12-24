@@ -1,0 +1,4 @@
+# PyO3 должен собираться против Python 3.13 из venv uv (abi3-py313).
+# Без этого pyo3 берёт системный python3 (3.10) и падает на проверке версии.
+[env]
+PYO3_PYTHON = { value = ".venv/bin/python", relative = true }

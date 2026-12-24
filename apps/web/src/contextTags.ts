@@ -1,0 +1,32 @@
+export const CHECKIN_TAGS = [
+  "late_meal",
+  "travel",
+  "illness",
+  "alcohol",
+  "stress",
+  "heat",
+  "cold",
+] as const;
+
+export const ACTIVITY_TAGS = [
+  "heat",
+  "cold",
+  "treadmill",
+  "altitude",
+  "late_meal",
+  "travel",
+  "illness",
+  "alcohol",
+  "stress",
+  "indoor",
+  "wind",
+  "rain",
+  "hills",
+  "snow",
+  "classic",
+  "skate",
+  "double_poling",
+  "rollerski",
+  "ski_walk",
+  "ski_erg",
+] as const;

@@ -1,0 +1,436 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import type { Activity } from "../api";
+import { normalizeSport } from "../analyticsCards";
+import { INPUT, LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../styles";
+import {
+  DEFAULT_SHARE_FIELDS,
+  drawShareCard,
+  type ShareCardFields,
+  type ShareCardFormat,
+  type ShareCardHero,
+  type ShareCardLabels,
+  type ShareCardTheme,
+} from "./shareCardCanvas";
+
+function formatShortDate(iso: string | null, locale: string): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
+  try {
+    return new Intl.DateTimeFormat(locale === "en" ? "en-US" : "ru-RU", {
+      day: "numeric",
+      month: "short",
+    })
+      .format(date)
+      .replace(".", "");
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+const SHARE_CARD_SPORT_KEYS: Partial<Record<ReturnType<typeof normalizeSport>, string>> = {
+  run: "run",
+  bike: "ride",
+  swim: "swim",
+  strength: "strength",
+  nordic_ski: "nordic_ski",
+  roller_ski: "roller_ski",
+  ski_erg: "ski_erg",
+  alpine_ski: "alpine_ski",
+  backcountry_ski: "backcountry_ski",
+  snowboard: "snowboard",
+  hockey: "hockey",
+  rowing: "rowing",
+  crossfit: "crossfit",
+};
+
+function localizedSport(sport: string, t: (key: string, options?: { defaultValue?: string }) => string): string {
+  const key = sport.toLowerCase();
+  if (key.includes("walk") || key.includes("hike")) {
+    return t("shareCard.sports.walk", { defaultValue: sport });
+  }
+  const shareKey = SHARE_CARD_SPORT_KEYS[normalizeSport(sport)];
+  if (shareKey) return t(`shareCard.sports.${shareKey}`, { defaultValue: sport });
+  return t("shareCard.sports.other", { defaultValue: sport });
+}
+
+function defaultActivityTitle(activity: Activity, t: (key: string, options?: { defaultValue?: string }) => string): string {
+  if (activity.name?.trim()) return activity.name.trim();
+  return localizedSport(activity.sport, t);
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), "image/png");
+  });
+}
+
+export function ShareCardModal({
+  activities,
+  onClose,
+}: {
+  activities: Activity[];
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const locale = (i18n.resolvedLanguage ?? "ru").startsWith("en") ? "en" : "ru";
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const photoUrlRef = useRef<string | null>(null);
+
+  const [selectedId, setSelectedId] = useState(activities[0]?.id ?? "");
+  const selected = useMemo(
+    () => activities.find((item) => item.id === selectedId) ?? activities[0],
+    [activities, selectedId],
+  );
+  const [format, setFormat] = useState<ShareCardFormat>("story");
+  const [theme, setTheme] = useState<ShareCardTheme>("journal");
+  const [fields, setFields] = useState<ShareCardFields>(DEFAULT_SHARE_FIELDS);
+  const [hero, setHero] = useState<ShareCardHero>("distance");
+  const [title, setTitle] = useState(() => (selected ? defaultActivityTitle(selected, t) : ""));
+  const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (selected) setTitle(defaultActivityTitle(selected, t));
+  }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    return () => {
+      if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const labels: ShareCardLabels = useMemo(
+    () => ({
+      brand: t("brand.name"),
+      sportLabel: selected ? localizedSport(selected.sport, t) : "",
+      duration: t("shareCard.duration"),
+      pace: t("shareCard.pace"),
+      speed: t("shareCard.speed"),
+      rpe: t("shareCard.rpe"),
+      unitKm: t("shareCard.unitKm"),
+      unitKmh: t("shareCard.unitKmh"),
+      unitMinKm: t("shareCard.unitMinKm"),
+      unitMin100m: t("shareCard.unitMin100m"),
+    }),
+    [selected, t],
+  );
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !selected) return;
+    drawShareCard(canvas, {
+      activity: selected,
+      format,
+      theme,
+      title: title.trim() || localizedSport(selected.sport, t),
+      dateLabel: formatShortDate(selected.start_at ?? selected.created_at, locale),
+      photo,
+      labels,
+      fields,
+      hero,
+    });
+  }, [fields, format, hero, labels, locale, photo, selected, t, theme, title]);
+
+  function toggleField(key: keyof ShareCardFields) {
+    setFields((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
+  function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current);
+    const url = URL.createObjectURL(file);
+    photoUrlRef.current = url;
+    const img = new Image();
+    img.onload = () => {
+      setPhoto(img);
+      setStatus(null);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      photoUrlRef.current = null;
+      setPhoto(null);
+      setStatus(t("shareCard.photoError"));
+    };
+    img.src = url;
+  }
+
+  function clearPhoto() {
+    if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current);
+    photoUrlRef.current = null;
+    setPhoto(null);
+  }
+
+  async function downloadPng() {
+    const canvas = canvasRef.current;
+    if (!canvas || busy) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      const blob = await canvasToBlob(canvas);
+      if (!blob) throw new Error("blob_failed");
+      const day = (selected?.start_at ?? selected?.created_at ?? "workout").slice(0, 10);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `endurance-hunters-${day}.png`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus(t("shareCard.downloaded"));
+    } catch {
+      setStatus(t("shareCard.exportError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sharePng() {
+    const canvas = canvasRef.current;
+    if (!canvas || busy) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      const blob = await canvasToBlob(canvas);
+      if (!blob) throw new Error("blob_failed");
+      const day = (selected?.start_at ?? selected?.created_at ?? "workout").slice(0, 10);
+      const file = new File([blob], `endurance-hunters-${day}.png`, { type: "image/png" });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: title.trim() || t("brand.name"),
+        });
+        setStatus(null);
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.name;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus(t("shareCard.downloaded"));
+    } catch (caught) {
+      if (caught instanceof DOMException && caught.name === "AbortError") return;
+      setStatus(t("shareCard.exportError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!selected) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="share-card-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="max-h-[92dvh] w-full max-w-3xl overflow-auto rounded-2xl border border-[var(--eh-border)] bg-[var(--eh-subtle)] p-4 shadow-2xl sm:p-6">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-[var(--eh-subtle)] pb-3">
+          <h3 id="share-card-title" className="text-lg font-bold text-[var(--eh-ink)]">
+            {t("shareCard.modalTitle")}
+          </h3>
+          <button type="button" className={SECONDARY_BUTTON} onClick={onClose}>
+            {t("common.close")}
+          </button>
+        </div>
+
+        <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_18rem] md:items-start">
+          <div className="flex items-center justify-center rounded-2xl bg-[var(--eh-subtle)] p-3">
+            <canvas
+              ref={canvasRef}
+              aria-label={t("shareCard.previewLabel")}
+              className={`block max-h-[58dvh] w-auto max-w-full rounded-xl shadow-lg ${
+                format === "story" ? "aspect-[9/16]" : "aspect-[4/5]"
+              }`}
+            />
+          </div>
+
+          <div className="grid gap-3">
+            {activities.length > 1 && (
+              <label className="grid gap-1">
+                <span className={LABEL}>{t("shareCard.workout")}</span>
+                <select
+                  className={INPUT}
+                  value={selected.id}
+                  onChange={(event) => setSelectedId(event.target.value)}
+                >
+                  {activities.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {formatShortDate(item.start_at ?? item.created_at, locale)} · {defaultActivityTitle(item, t)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <label className="grid gap-1">
+              <span className={LABEL}>{t("shareCard.cardTitle")}</span>
+              <input
+                type="text"
+                className={INPUT}
+                maxLength={40}
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+            </label>
+
+            <div className="grid gap-1">
+              <span className={LABEL}>{t("shareCard.style")}</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className={theme === "journal" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                  onClick={() => setTheme("journal")}
+                >
+                  {t("shareCard.styleJournal")}
+                </button>
+                <button
+                  type="button"
+                  className={theme === "photo" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                  onClick={() => setTheme("photo")}
+                >
+                  {t("shareCard.stylePhoto")}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-1">
+              <span className={LABEL}>{t("shareCard.format")}</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className={format === "story" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                  onClick={() => setFormat("story")}
+                >
+                  {t("shareCard.formatStory")}
+                </button>
+                <button
+                  type="button"
+                  className={format === "post" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                  onClick={() => setFormat("post")}
+                >
+                  {t("shareCard.formatPost")}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <span className={LABEL}>{t("shareCard.heroMetric")}</span>
+              <div className="flex flex-wrap gap-1.5">
+                {([
+                  ["distance", "shareCard.fieldDistance", fields.distance && selected.distance_m != null && selected.distance_m > 0],
+                  ["duration", "shareCard.fieldDuration", fields.duration && selected.duration_sec != null && selected.duration_sec > 0],
+                  ["rate", "shareCard.fieldRate", fields.rate && selected.distance_m != null && selected.duration_sec != null],
+                  ["rpe", "shareCard.fieldRpe", fields.rpe && selected.rpe != null],
+                ] as Array<[ShareCardHero, string, boolean]>)
+                  .filter(([, , available]) => available)
+                  .map(([key, labelKey]) => {
+                    const active = hero === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setHero(key)}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                          active
+                            ? "bg-[var(--eh-salmon)] text-white"
+                            : "border border-[var(--eh-border)] bg-[var(--eh-bg)] text-[var(--eh-ink-3)] hover:text-[var(--eh-ink)]"
+                        }`}
+                      >
+                        {t(labelKey)}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <span className={LABEL}>{t("shareCard.showFields")}</span>
+              <div className="flex flex-wrap gap-1.5">
+                {([
+                  ["distance", "shareCard.fieldDistance", selected.distance_m != null && selected.distance_m > 0],
+                  ["duration", "shareCard.fieldDuration", selected.duration_sec != null && selected.duration_sec > 0],
+                  ["rate", "shareCard.fieldRate", selected.distance_m != null && selected.duration_sec != null],
+                  ["rpe", "shareCard.fieldRpe", selected.rpe != null],
+                  ["date", "shareCard.fieldDate", true],
+                  ["title", "shareCard.fieldTitle", true],
+                ] as Array<[keyof ShareCardFields, string, boolean]>)
+                  .filter(([, , available]) => available)
+                  .map(([key, labelKey]) => {
+                    const active = fields[key];
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleField(key)}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                          active
+                            ? "bg-[var(--eh-ink)] text-[var(--eh-bg)]"
+                            : "border border-[var(--eh-border)] bg-[var(--eh-bg)] text-[var(--eh-ink-3)] hover:text-[var(--eh-ink)]"
+                        }`}
+                      >
+                        {t(labelKey)}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+
+            <div className="grid gap-1.5 pt-1">
+              <div className="flex flex-wrap gap-2">
+                <label className={`${SECONDARY_BUTTON} cursor-pointer`}>
+                  <span>{t(photo ? "shareCard.changePhoto" : "shareCard.addPhoto")}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={handlePhotoChange}
+                  />
+                </label>
+                {photo && (
+                  <button type="button" className={SECONDARY_BUTTON} onClick={clearPhoto}>
+                    {t("shareCard.removePhoto")}
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] leading-snug text-[var(--eh-ink-3)]">{t("shareCard.photoPrivacy")}</p>
+            </div>
+
+            <div className="grid gap-2 border-t border-[var(--eh-border)] pt-3">
+              <button type="button" className={`${PRIMARY_BUTTON} w-full`} disabled={busy} onClick={() => void sharePng()}>
+                {t("shareCard.share")}
+              </button>
+              <button type="button" className={`${SECONDARY_BUTTON} w-full`} disabled={busy} onClick={() => void downloadPng()}>
+                {t("shareCard.download")}
+              </button>
+              {status && (
+                <p role="status" className="text-xs text-[var(--eh-ink-2)]">
+                  {status}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

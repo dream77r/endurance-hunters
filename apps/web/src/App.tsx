@@ -1,0 +1,280 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { apiRequest, isUserProfile, type Navigator, type UserProfile } from "./api";
+import { AuthPanel } from "./components/AuthPanel";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { GitHubLink } from "./components/GitHubLink";
+import { LanguageToggle } from "./components/LanguageToggle";
+import { OnboardingTour, TOUR_DONE_KEY } from "./components/OnboardingTour";
+import {
+  ProfileAvatar,
+  profilePrimaryText,
+  profileSecondaryText,
+} from "./components/ProfileIdentity";
+import { RouteFallback } from "./components/RouteFallback";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { isDemoSession, readSessionToken, SESSION_CLEARED_EVENT } from "./authSession";
+import { Link, navigate, useRoute, type Route } from "./router";
+import { PrivacyPage } from "./pages/PrivacyPage";
+import { TodayWindowPage } from "./pages/TodayWindowPage";
+
+const AdminPage = lazy(() =>
+  import("./pages/AdminPage").then(module => ({ default: module.AdminPage })),
+);
+const AiCoachPage = lazy(() =>
+  import("./pages/AiCoachPage").then(module => ({ default: module.AiCoachPage })),
+);
+const CalendarAndNavigatorPage = lazy(() =>
+  import("./pages/CalendarAndNavigatorPage").then(module => ({ default: module.CalendarAndNavigatorPage })),
+);
+const MethodologyPage = lazy(() =>
+  import("./pages/MethodologyPage").then(module => ({ default: module.MethodologyPage })),
+);
+const ProAnalyticsPage = lazy(() =>
+  import("./pages/ProAnalyticsPage").then(module => ({ default: module.ProAnalyticsPage })),
+);
+const SettingsIntegrationsPage = lazy(() =>
+  import("./pages/SettingsIntegrationsPage").then(module => ({ default: module.SettingsIntegrationsPage })),
+);
+const SocialClubsPage = lazy(() =>
+  import("./pages/SocialClubsPage").then(module => ({ default: module.SocialClubsPage })),
+);
+
+const NAV: Array<{ to: string; key: string; route: Route["name"] }> = [
+  { to: "/", key: "today", route: "today" },
+  { to: "/calendar", key: "calendar", route: "calendar" },
+  { to: "/coach", key: "coach", route: "ai_coach" },
+  { to: "/library", key: "library", route: "library" },
+  { to: "/pro", key: "pro", route: "pro" },
+  { to: "/settings", key: "settings", route: "settings" },
+];
+
+const icons: Record<string, string> = {
+  today: "M3 17h18M6 20h12M7 14a5 5 0 0 1 10 0M12 3v3M4 6l2 2m14-2-2 2M2 12h2m16 0h2",
+  calendar: "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M8 15h2",
+  coach: "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 3v-3H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm4 5h8m-8 3h5",
+  settings: "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 0 0-4 0",
+};
+
+export default function App() {
+  const { t } = useTranslation();
+  const route = useRoute();
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [hasSession, setHasSession] = useState(() => readSessionToken() !== null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [tourDone, setTourDone] = useState(() => {
+    try {
+      return window.localStorage.getItem(TOUR_DONE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [tourRequested, setTourRequested] = useState(false);
+  const [tourRun, setTourRun] = useState(0);
+
+  function handleSessionChange(authenticated: boolean) {
+    setHasSession(authenticated);
+    if (authenticated) setSessionExpired(false);
+    else {
+      setTourRequested(false);
+      setProfile(null);
+    }
+  }
+
+  const closeTour = useCallback(() => {
+    try {
+      window.localStorage.setItem(TOUR_DONE_KEY, "1");
+    } catch {
+      /* The tour still closes for this session. */
+    }
+    setTourDone(true);
+    setTourRequested(false);
+  }, []);
+
+  const demo = hasSession && isDemoSession();
+  const calendarOpen = route.name === "calendar";
+  const morning = route.name === "today";
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function dismiss(event: Event) {
+      if (menu.current?.open && event.target instanceof Node && !menu.current.contains(event.target)) {
+        menu.current.open = false;
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, []);
+  const [draft, setDraft] = useState<Navigator>();
+  useEffect(() => {
+    if (!calendarOpen || !hasSession) setDraft(undefined);
+  }, [calendarOpen, hasSession]);
+  useEffect(() => {
+    function onExpired() {
+      setHasSession(false);
+      setLoginOpen(false);
+      setSessionExpired(true);
+      setTourRequested(false);
+      setDraft(undefined);
+      navigate("/");
+    }
+    window.addEventListener(SESSION_CLEARED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_CLEARED_EVENT, onExpired);
+  }, []);
+  const primary = hasSession && !demo;
+  useEffect(() => {
+    if (!primary) {
+      setProfile(null);
+      return;
+    }
+    const abort = new AbortController();
+    apiRequest<unknown>("/profile", { signal: abort.signal })
+      .then((data) => {
+        if (!abort.signal.aborted && isUserProfile(data)) setProfile(data);
+      })
+      .catch(() => { /* Keep menu usable if profile endpoint is unavailable. */ });
+    return () => abort.abort();
+  }, [primary]);
+  const showTour = primary && (tourRequested || !tourDone);
+  const account = (
+    <AuthPanel
+      key={demo ? "demo" : "account"}
+      onChange={handleSessionChange}
+      open={loginOpen}
+      setOpen={setLoginOpen}
+      hideStatus={primary}
+    />
+  );
+  const links = (daily: boolean) => (
+    <ul>
+      {NAV.filter(item => (hasSession || item.key !== "pro") && (!primary || Boolean(icons[item.key]) === daily))
+        .map(item => (
+        <li key={item.key}>
+          <Link to={item.to} data-nav-key={item.key} aria-current={route.name === item.route ? "page" : undefined}>
+            {daily && <svg aria-hidden="true" viewBox="0 0 24 24"><path d={icons[item.key]} /></svg>}
+            {t(daily && item.key === "pro" ? "pro.title" : daily && item.key === "clubs" ? "social.clubsTitle" : `nav.${item.key}`)}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div data-calendar={calendarOpen} data-daily={primary} className="journal-shell">
+      <header className="journal-header">
+        <div className="journal-bar">
+          <h1><Link to="/">
+            <svg viewBox="0 0 32 26" aria-hidden="true">
+              <path d="M2 21 13 4l5 8m-8 9L21 4l9 17H17l4-6" />
+            </svg>{t("brand.name")}
+          </Link></h1>
+          {primary && <nav className="daily-nav" aria-label={t("nav.label")}>{links(true)}</nav>}
+          {primary && <div className="header-theme"><GitHubLink /><ThemeToggle /></div>}
+          {!primary && (
+            <div className="journal-header-tools">
+              <GitHubLink />
+              <ThemeToggle />
+              <LanguageToggle />
+            </div>
+          )}
+          {demo && account}
+          <details ref={menu} key={route.name + String(hasSession)} className="journal-menu"
+            onKeyDown={e => {
+              if (e.key === "Escape") {
+                e.currentTarget.open = false;
+                e.currentTarget.querySelector("summary")?.focus();
+              }
+            }}>
+            <summary>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+              <span className={primary ? "" : "sr-only"}>{t(primary ? "nav.more" : "nav.label")}</span>
+            </summary>
+            <div>
+              <nav aria-label={t(primary ? "nav.more" : "nav.label")}>{links(false)}</nav>
+              {primary && (
+                <button
+                  type="button"
+                  className="journal-tips-button"
+                  onClick={() => {
+                    if (menu.current) menu.current.open = false;
+                    setTourRequested(true);
+                    setTourRun((value) => value + 1);
+                  }}
+                >
+                  {t("tour.showTips")}
+                </button>
+              )}
+              {primary && profile && (
+                <div className="journal-profile-section">
+                  <Link
+                    to="/settings#profile"
+                    className="journal-profile-card"
+                    onClick={() => {
+                      if (menu.current) menu.current.open = false;
+                    }}
+                  >
+                    <ProfileAvatar profile={profile} />
+                    <span className="journal-profile-meta">
+                      <strong>{profilePrimaryText(profile)}</strong>
+                      <span>{profileSecondaryText(profile, t)}</span>
+                    </span>
+                  </Link>
+                </div>
+              )}
+              {primary && <div className="journal-profile"><GitHubLink /><ThemeToggle /><LanguageToggle />{account}</div>}
+              {!primary && <div className="journal-profile"><GitHubLink /><ThemeToggle /></div>}
+            </div>
+          </details>
+        </div>
+      </header>
+      {sessionExpired && !hasSession && (
+        <p role="status" className="mx-auto max-w-5xl px-4 py-2 text-sm text-[var(--eh-ink-2)]">
+          {t("auth.sessionExpired")}
+        </p>
+      )}
+      {!hasSession && !morning && <div className="mx-auto max-w-5xl px-5 pt-4 sm:px-6">{account}</div>}
+      {demo && <p className="mx-auto max-w-5xl px-5 py-2 text-sm sm:px-6">{t("guest.readOnly")}</p>}
+
+      <ErrorBoundary resetKey={route.name + String(hasSession)}>
+        <Suspense fallback={<RouteFallback />}>
+          {route.name === "calendar" ? (
+            <CalendarAndNavigatorPage suggestion={draft} key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
+          ) : route.name === "ai_coach" ? (
+            <AiCoachPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
+          ) : route.name === "library" ? (
+            <MethodologyPage onPrepare={primary ? recommendation => {
+              setDraft(recommendation);
+              navigate("/calendar");
+            } : undefined} />
+          ) : route.name === "clubs" ? (
+            <SocialClubsPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
+          ) : route.name === "pro" ? (
+            <ProAnalyticsPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
+          ) : route.name === "settings" ? (
+            <SettingsIntegrationsPage
+              key={hasSession ? "athlete" : "guest"}
+              hasSession={hasSession}
+              profile={profile}
+              onProfileChange={setProfile}
+            />
+          ) : route.name === "admin" ? (
+            <AdminPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
+          ) : route.name === "privacy" ? (
+            <PrivacyPage />
+          ) : (
+            <TodayWindowPage
+              key={hasSession ? "athlete" : "guest"}
+              hasSession={hasSession}
+              onSessionChange={handleSessionChange}
+            />
+          )}
+        </Suspense>
+      </ErrorBoundary>
+      {showTour && <OnboardingTour key={tourRun} onDone={closeTour} />}
+    </div>
+  );
+}

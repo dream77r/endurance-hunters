@@ -1,0 +1,106 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: verify (Rust + Python + Web)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check public history
+        run: |
+          python3 scripts/test_public_tree.py
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz -o "$RUNNER_TEMP/scanner.tar.gz"
+          echo "9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c  $RUNNER_TEMP/scanner.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/scanner.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          PATH="$RUNNER_TEMP:$PATH" python3 scripts/public_tree.py HEAD
+          "$RUNNER_TEMP/gitleaks" git --redact --log-opts=HEAD .
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: clippy
+
+      - name: Python 3.13
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+
+      - name: uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Install Python dependencies
+        run: uv sync --locked --no-install-project
+
+      - name: Build endurance_core extension
+        run: uv run --locked --no-sync maturin develop --locked --manifest-path crates/endurance-core/Cargo.toml
+
+      - name: Install Web dependencies
+        working-directory: apps/web
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Verify
+        run: |
+          ./scripts/verify.sh
+          (cd apps/web && corepack pnpm build)
+          python3 scripts/rust_notices.py
+          git diff --exit-code -- THIRD-PARTY-NOTICES.txt
+
+  wheels:
+    name: maturin wheel (${{ matrix.os }})
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Python 3.13
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+
+      - name: uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+
+      - name: Install Python build dependencies
+        run: uv sync --locked --no-install-project
+
+      - name: Build wheel for endurance_core
+        run: uv run --locked --no-sync maturin build --locked --release --manifest-path crates/endurance-core/Cargo.toml --out dist
+
+      - name: Smoke test isolated wheel
+        run: |
+          uv venv --python 3.13 "$RUNNER_TEMP/smoke"
+          uv pip install --python "$RUNNER_TEMP/smoke/bin/python" --no-deps dist/*.whl
+          "$RUNNER_TEMP/smoke/bin/python" -I -c 'import endurance_core, importlib.metadata as m; assert any(str(f).endswith("THIRD-PARTY-NOTICES.txt") for f in m.files("endurance-hunters"))'

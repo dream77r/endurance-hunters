@@ -1,0 +1,79 @@
+# ARCHITECTURE.md — Endurance Hunters
+
+[Русская версия (полный технический справочник)](ARCHITECTURE.ru.md)
+
+Open-Core monorepo for endurance sports (running, triathlon, cycling, swimming).
+The open core is licensed under **AGPL-3.0-only** (`LICENSE`, with dual-licensing preserved via [CLA.md](CLA.md)). Proprietary cloud extensions live strictly in `/ee` and plug in through `ExtensionRegistry`; the AGPL core never imports `/ee`.
+
+## 1. Repository layout
+
+```text
+endurance-hunters/
+├── apps/
+│   ├── web/                     React 19 + TypeScript + Vite PWA (static files behind Caddy)
+│   └── api/                     Python 3.13 + FastAPI (single API process + SKIP LOCKED worker)
+│       └── endurance_api/
+│           ├── main.py          FastAPI app, /api/v1/* + /api/mcp + OAuth 2.1 discovery
+│           ├── core/            config, DB, security, ExtensionRegistry ports
+│           ├── models/          users, coaching ACL, activities, wellness, planning, social, pods, tokens
+│           ├── routers/         REST + OAuth 2.1 PKCE endpoints
+│           ├── mcp_server/      HTTP & stdio Model Context Protocol server
+│           ├── integrations/    Open Wearables adapter, Garmin personal & reports
+│           ├── services/        ingestion, dedup, state window, planning, guardrails, challenges, AI proposals
+│           └── seed_demo.py     Idempotent demo athlete & Training Pod seeder
+├── crates/
+│   └── endurance-core/          Pure Rust + PyO3 (abi3-py313), built as endurance_core.so
+├── deploy/                      Caddyfile, multi-stage Dockerfiles, read-only CI template
+├── scripts/verify.sh            Unified verification gate (Rust + Python + Web)
+└── docker-compose.yml           db (TimescaleDB PG17) + api + caddy; optional redis in cloud profile
+```
+
+## 2. Data flow & core boundaries
+
+- **Rust Core (`crates/endurance-core`):** pure deterministic functions only (no DB, HTTP, filesystem, clocks, or randomness). Handles `.fit`/`.gpx`/`.tcx` decoding and `.fit` workout encoding via `muktihari/rustyfit` (`BSD-3-Clause`, zero proprietary Garmin FIT SDK), GPS privacy-zone clipping, 1 Hz physiology (`TSS`/`rTSS`/`sTSS`/`hrTSS`, `CTL/ATL/TSB`, `MMP`, `W'_bal`, decoupling, `Durability`), and `.zwo`/`.erg`/`.mrc`/`.ics` exports. Missing sensor readings stay `None`, never `0`.
+- **Python API (`apps/api`):** owns PostgreSQL 17 + TimescaleDB transactions (UUIDv7 primary keys, 1 Hz hypertables, `SELECT ... FOR UPDATE SKIP LOCKED` queue with no required Redis), Argon2id / Passkey (WebAuthn) / Telegram OIDC auth, co-coach ACLs with row-locked instant revocation, and the OAuth 2.1 MCP gateway.
+- **Web PWA (`apps/web`):** static Vite build served by Caddy; bilingual (`en`/`ru`) editorial UI with a calm noise-free morning view and separate Pro Analytics charts.
+
+## 3. Open-Core boundary (`ExtensionRegistry`)
+
+| Port (`core/extensions.py`) | Purpose | Self-host default |
+| :--- | :--- | :--- |
+| `OAuthRelayPort` | 1-click vendor OAuth relay (Garmin, Wahoo, COROS, Oura, WHOOP) | `None` (file import, Intervals.icu bridge, own keys) |
+| `BillingAndPayoutPort` | Subscriptions & agent payouts to coaches | `None` (off-platform billing) |
+| `ManagedAICoachPort` | Built-in managed AI coach | `None` (own model / external MCP) |
+| `GlobalAntiCheatPort` | Global league anti-cheat | `None` (local club rules) |
+
+## 4. Docker memory budget (< 500 MB RAM; ~195 MB measured at idle)
+
+- `db` (`timescale/timescaledb:latest-pg17`): `mem_limit: 256m`, `shared_buffers=128MB`
+- `api` (`deploy/Dockerfile.api`): `mem_limit: 176m`
+- `caddy` (`deploy/Dockerfile.web`): `mem_limit: 48m` (bound to `127.0.0.1:${HTTP_PORT:-8080}`; put a host HTTPS reverse proxy in front for production)
+- `redis` (`profiles: ["cloud"]`): `mem_limit: 64m` (not started in self-host)
+
+## 5. Key domain modules (migrations `0001`–`0036`)
+
+- **Intervals.icu connection (`0035`)** stores one encrypted OAuth bearer token or API key plus athlete ID per owner; the same saved connection is reused for history/wellness/calendar import and for sending workouts to the watch. OAuth uses the authorization-code flow (`POST /integrations/intervals/oauth/start`, signed 15-minute state, public callback at `/integrations/intervals/oauth/callback`, server-side code exchange with `INTERVALS_CLIENT_ID`/`INTERVALS_CLIENT_SECRET`, scopes `ACTIVITY:WRITE,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:READ`, revocation on disconnect). Without OAuth env credentials the settings card falls back to a saved API key. The card shows the connected state, supports a 30-day refresh, reconnect, edit and disconnect. Tokens and keys are never echoed or logged.
+
+- **Ingestion & Deduplication:** raw originals archived first with `sha256` + zstd (`local` or `s3`); cross-device duplicate merging (`±180s` start, same sport, `±5%` duration) with manual unmerge; triathlon stored as 5 ordered stages (`Swim`, `T1`, `Bike`, `T2`, `Run`) without double-counting weekly volume; `strava_api` imports remain private.
+- **Wellness & My Morning:** multi-device source priority merging (watches + rings + bands), personal 30-day ranges (10th–90th percentile once ≥14 comparable days exist), daytime stress, and 10-second subjective check-ins.
+- **Garmin Connect direct delivery (`0034`)** stores a per-athlete Garmin Connect token encrypted with `GARMIN_VAULT_KEY`. Athletes can sign in with their Garmin email/password (including an in-memory MFA challenge, 10-minute TTL, password used once and discarded) or paste an existing Garmin Connect token. The private `workout-service` API uploads Workout DSL converted to Garmin workout JSON and schedules it on the workout date; repeats, time/distance steps, power/pace/HR targets (cycling watts use canonical `power.zone` target ID 2) and swim secondary pace targets are supported, while strength sessions are skipped. When direct delivery is connected, calendar entries, AI proposal applies, availability changes and plan/undo edits automatically push added or changed planned workouts and remove cancelled ones (best-effort, logged on failure); the explicit week/device actions remain available. Delivery receipts make resending unchanged workouts a no-op; changing a workout or its date cleans up the old Garmin calendar entry and template, reading Garmin's `workoutScheduleId` receipt. Tokens refresh through Garmin's DI token endpoint and are never logged or returned. A clicked Garmin calendar card loads the scheduled workout details for that day from Garmin Connect (`GET /integrations/garmin/calendar/workouts?day=…`). Intervals.icu and FIT export remain fallback paths.
+- **Garmin calendar (`0033`)** uses a separate subscription for the enabled personal athlete. The API encrypts the Garmin Connect export URL with the existing vault key and keeps the next 30 days of dates and titles. The owner sees read-only events on the week and morning screens. The existing worker refreshes the feed every six hours. A failed refresh preserves the last successful calendar. Disconnecting removes the local subscription and its events. Revoke the published link in Garmin Connect to end access elsewhere. Sending local planned workouts back to Garmin is automatic when direct Garmin Connect delivery is connected, with FIT export and Intervals.icu remaining fallback actions.
+- **Garmin Personal background sync (`0036`)** runs activity polling and full wellness refresh in separate non-blocking loops that stop cooperatively on shutdown and check the persisted 429 pause before every HTTP request. Activities are polled every 15 minutes (usually one activity-list request, paginated above 100 entries), full wellness summaries (sleep, daily summary, HRV) refresh every six hours, and detailed daily health reports run once a day without repeating the activity-list request. Both loops check due schedules every 30 seconds; `activity_synced_through` / `full_synced_through` cursors catch up missed days in 20-day chunks without dropping older dates, and missed detailed days are replayed up to 7 per run. The bearer token is cached in process memory up to its JWT expiry (one-minute refresh margin) and token exchange is single-flight across threads. Any 429 (including a manual sync with the saved key or a partial detailed report) postpones both schedules and detailed reports from the response time using `Retry-After` (seconds or HTTP-date) or Garmin's `retryInSeconds` (long delays preserved), falling back to one hour when no delay is supplied; the persisted pause also rejects manual syncs with the saved key. PostgreSQL row locks serialize schedule claims; `garmin_keys` stores `next_activity_sync`, cursors, `rate_limited_until` and `key_version`, so a late response for an old replaced/deleted key cannot pause or disable the new key.
+- **Planning & Guardrails:** 3 independent periodization axes, Experience × Goal sports-science navigator (`en`/`ru`), dated `ThresholdVersion` history, Workout DSL (zones resolve from thresholds; explicit watt ranges like `150-170W` stay exact in planning, Garmin JSON and FIT targets), Watch Compatibility Matrix, beginner guardrails (blocking block/Norwegian double threshold and unapproved `>12%` weekly load jumps), and atomic `PlanRevisionSnapshot` (`Diff & Undo`).
+- **Social, Clubs & Training Pods (`0018`):** strict schema separation between private health diary and public cards (Rust GPS clipping), 4 fair challenge modes + `/c/:slug` reward challenges with `require_device_file`, and invite-only **Training Pods (2–6 athletes)** tracking daily plan adherence (including rest days) with zero exposure of sleep/HRV/stress/GPS/email.
+- **MCP AI Gateway (`0006`, `0019`):** SHA-256 scoped tokens (`read:*`, `propose:plan`), OAuth 2.1 PKCE (`PUBLIC_ORIGIN` / `OAUTH_ISSUER`), HTTP & stdio MCP exposing state window, training history, full season/mesoblock overview (`get_methodology_guide`), and guardrailed `propose_plan_diff` (`shift_plan`, `add_workout`, `edit_workout`, and atomic week batches `plan_week`).
+- **Private Athlete Facts (`0022`):** owner-scoped `athlete_facts` CRUD at `/api/v1/athlete-facts` (settings editor, ru/en); only active facts of the token owner are projected into `get_state_window` and `get_methodology_guide`, never into clubs, pods, challenges or public cards.
+- **Condition Tags & RPE (`0023`):** normalized condition tags on morning check-ins and activities, optional session `rpe` (1–10, `None` when absent) and `interval_rpe` marks via `PATCH /api/v1/activities/{id}/context`; projected to `get_state_window`/`get_training_history`, kept out of public cards and Training Pods.
+
+- **Verification & Demo Seed:** `endurance_api.seed_demo` seeds a realistic athlete (30 days of sleep/HRV/stress, season + mesoblocks, activities, Training Pod `DEMO2026`). With opt-in `DEMO_MODE=true`, `GET /api/v1/public/status` exposes `demo_enabled: true` and `POST /api/v1/auth/demo` issues a live demo session; `POST /api/v1/waitlist` (`0020_cloud_waitlist.py`) stores Cloud v0.2 early-access signups idempotently without enumerating prior rows.
+
+## 6. Verification & Demo Seed
+
+```bash
+uv sync
+uv run maturin develop --manifest-path crates/endurance-core/Cargo.toml
+(cd apps/web && corepack pnpm install --frozen-lockfile)
+./scripts/verify.sh
+# Optional realistic demo athlete & Training Pod (DEMO2026):
+docker compose exec api .venv/bin/python -m endurance_api.seed_demo
+```

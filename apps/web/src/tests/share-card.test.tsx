@@ -1,0 +1,121 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import "../i18n";
+import i18n from "../i18n";
+import type { Activity } from "../api";
+import { ShareCardModal } from "../components/ShareCardModal";
+import {
+  computeSecondaryRate,
+  formatShareDistanceKm,
+  formatShareDuration,
+  type ShareCardLabels,
+} from "../components/shareCardCanvas";
+
+const LABELS: ShareCardLabels = {
+  brand: "Endurance Hunters",
+  sportLabel: "Велосипед",
+  duration: "Время",
+  pace: "Темп",
+  speed: "Скорость",
+  rpe: "Нагрузка",
+  unitKm: "км",
+  unitKmh: "км/ч",
+  unitMinKm: "мин/км",
+  unitMin100m: "/100м",
+};
+
+const SAMPLE: Activity = {
+  id: "act-1",
+  owner_id: "user-1",
+  sport: "ride",
+  name: "Утренняя база",
+  start_at: "2026-12-20T07:30:00Z",
+  duration_sec: 5052,
+  distance_m: 42800,
+  tags: [],
+  rpe: 6,
+  interval_rpe: null,
+  auto_share_blocked: false,
+  auto_share_reason: null,
+  has_relative_stream: false,
+  merged_into_id: null,
+  merged_activity_ids: [],
+  created_at: "2026-12-20T09:00:00Z",
+};
+
+describe("shareCardCanvas helpers", () => {
+  it("formats duration and distance without inventing zeros", () => {
+    expect(formatShareDuration(5052)).toBe("1:24:12");
+    expect(formatShareDuration(185)).toBe("3:05");
+    expect(formatShareDistanceKm(42800)).toBe("42.8");
+    expect(formatShareDistanceKm(5234)).toBe("5.23");
+    expect(formatShareDistanceKm(112400)).toBe("112");
+  });
+
+  it("computes cycling speed, running pace, and swimming pace", () => {
+    expect(computeSecondaryRate("ride", 42800, 5052, LABELS)).toEqual({
+      label: "Скорость",
+      value: "30.5 км/ч",
+    });
+    expect(computeSecondaryRate("run", 10000, 3000, LABELS)).toEqual({
+      label: "Темп",
+      value: "5:00 мин/км",
+    });
+    expect(computeSecondaryRate("swim", 1000, 1200, LABELS)).toEqual({
+      label: "Темп",
+      value: "2:00 /100м",
+    });
+    expect(computeSecondaryRate("ride", null, 3600, LABELS)).toBeNull();
+    expect(computeSecondaryRate("run", 5000, null, LABELS)).toBeNull();
+    expect(computeSecondaryRate("nordic_ski", 10000, 1800, LABELS)).toEqual({
+      label: "Скорость",
+      value: "20.0 км/ч",
+    });
+  });
+});
+
+describe("ShareCardModal", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("ru");
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  });
+
+  it("uses the localized name for winter and other sport cards", () => {
+    const onClose = vi.fn();
+    render(
+      <ShareCardModal
+        activities={[{ ...SAMPLE, name: null, sport: "nordic_ski" }]}
+        onClose={onClose}
+      />,
+    );
+    expect(screen.getByDisplayValue("Лыжные гонки")).toBeInTheDocument();
+  });
+
+  it("renders controls for style, format, photo upload, and closes cleanly", () => {
+    const onClose = vi.fn();
+    render(<ShareCardModal activities={[SAMPLE]} onClose={onClose} />);
+
+    expect(screen.getByRole("dialog", { name: "Карточка тренировки" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Журнал" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Кадр" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stories 9:16" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Пост 4:5" })).toBeInTheDocument();
+    expect(screen.getByText("Добавить фото")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Поделиться" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Скачать PNG" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Кадр" }));
+    fireEvent.click(screen.getByRole("button", { name: "Пост 4:5" }));
+    expect(screen.getByText("Главная цифра")).toBeInTheDocument();
+    expect(screen.getByText("Что показывать")).toBeInTheDocument();
+    const rpeButtons = screen.getAllByRole("button", { name: "Нагрузка" });
+    expect(rpeButtons.length).toBe(2);
+    // Toggle off RPE in "Что показывать"
+    expect(rpeButtons[1]).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(rpeButtons[1]);
+    expect(screen.getAllByRole("button", { name: "Нагрузка" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

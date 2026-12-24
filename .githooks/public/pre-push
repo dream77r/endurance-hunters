@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+main_oid=""
+
+while read -r _ local_oid remote_ref _; do
+    [[ "$local_oid" =~ ^0+$ ]] && continue
+    [[ "$remote_ref" == refs/heads/* || "$remote_ref" == refs/tags/* ]] || exit 1
+    # Annotated tags have additional messages and identities outside the commits.
+    [[ "$(git cat-file -t "$local_oid")" == commit ]] || exit 1
+    python3 scripts/public_tree.py "$local_oid" "$remote_ref" </dev/null
+    gitleaks git --redact --no-banner --log-opts="$local_oid" . </dev/null
+    if [[ "$remote_ref" == refs/heads/main ]]; then
+        main_oid=$local_oid
+        [[ "$local_oid" == "$(git rev-parse HEAD)" ]] || exit 1
+    fi
+done
+
+if [[ -n "$main_oid" ]]; then
+    local_oid=$main_oid
+
+    head=$(git rev-parse HEAD)
+    status=$(git status --porcelain)
+    if [[ "$local_oid" != "$head" || -n "$status" ]]; then
+        echo "pre-push: проверка main требует чистого дерева на отправляемом коммите." >&2
+        exit 1
+    fi
+
+    export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+    uv sync --locked --no-install-project </dev/null
+    uv run --locked --no-sync maturin develop --locked --manifest-path crates/endurance-core/Cargo.toml </dev/null
+    (cd apps/web && corepack pnpm install --frozen-lockfile) </dev/null
+    ./scripts/verify.sh </dev/null
+
+    head=$(git rev-parse HEAD)
+    status=$(git status --porcelain)
+    if [[ "$local_oid" != "$head" || -n "$status" ]]; then
+        echo "pre-push: коммит или рабочее дерево изменились во время проверки." >&2
+        exit 1
+    fi
+fi

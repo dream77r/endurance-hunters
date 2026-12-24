@@ -1,0 +1,7 @@
+# Keep internal project notes out of source exports.
+/PROJECT.md export-ignore
+/docs/plans export-ignore
+/docs/research export-ignore
+/docs/superpowers export-ignore
+/ee export-ignore
+/.bb export-ignore

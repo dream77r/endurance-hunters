@@ -1,0 +1,85 @@
+# Endurance Hunters
+
+General questions and CLA — [hello@endurance-hunters.org](mailto:hello@endurance-hunters.org) · [privacy@endurance-hunters.org](mailto:privacy@endurance-hunters.org) · [security@endurance-hunters.org](mailto:security@endurance-hunters.org)
+
+[Русская версия](README.ru.md) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [CLA](CLA.md)
+
+**My Morning helps you decide what to do with today's workout.**
+
+Check whether sleep, heart rate variability (HRV) and resting heart rate are up to date. See today's session and recorded training time alongside the recovery summary. Expand the details to see what informed the suggestion and compare readings with your personal range. Training suggestions do not replace medical advice.
+
+Endurance Hunters is a self-hosted diary for running, cycling, swimming and triathlon. Live beta: **[endurance-hunters.org](https://endurance-hunters.org)**. Import FIT, GPX or TCX files, chat with the built-in AI coach (with voice dictation and formatted Markdown replies), connect your own AI coach over MCP, or share plan progress in a private Training Pod of 2–6 people. The interface and voice dictation support English and Russian (auto-detected and saved per browser).
+
+## Try it locally
+
+Install Docker Engine with Compose. In a fresh checkout, run `cp .env.example .env` at the repository root. Keep any existing `.env` file.
+
+1. Run `openssl rand -hex 32` twice. Set `SECRET_KEY` and `POSTGRES_PASSWORD` in `.env` to the two different values. Compose fills in the password in the supplied `DATABASE_URL` template. If you already have a database, keep its existing credentials and ensure any custom URL matches them.
+2. Set `DEMO_MODE=true` to try it without email. Guest sign-in creates a shared, read-only sample profile on first use. Keep personal data out of this profile.
+3. Run `docker compose up -d --build`. Wait until `curl -fsS http://localhost:8080/api/v1/public/status` returns `{"demo_enabled":true}`. Open the [diary](http://localhost:8080), select EN and try the demo. Check the date of the readings, find today's session and expand the recovery details.
+
+### Start your own diary
+
+For passwordless email sign-in (6-digit code, 30-day session), configure **either**:
+- **Resend HTTPS API** (port 443, works even when hosts block outbound SMTP): `RESEND_API_KEY` and `RESEND_FROM`; or
+- **SMTP with STARTTLS**: `SMTP_HOST`, `SMTP_PORT` (`587`), and `SMTP_FROM` (plus `SMTP_USER` and `SMTP_PASSWORD` if required).
+
+For a private installation, set `DEMO_MODE=false`. Apply changes with `docker compose up -d`, sign out of the demo, and sign in with the 6-digit code from your email (or Telegram Login).
+
+Connect a daily data source or upload an activity file in Settings. A workout file alone does not supply sleep data. Add a session in Calendar and open Today. Personal ranges need at least 14 comparable days in the previous 30.
+
+HTTP binds to `127.0.0.1`. For remote access configure HTTPS and the service origins as described in the [deployment guide](ARCHITECTURE.md). Waitlist submissions stay in this installation's database. [Example HTTPS proxy with request limits](deploy/nginx-pilot.conf.example) for nginx at the public edge.
+
+The server administrator can see registered email addresses, AI providers and models, request counts, token usage and limits in `/admin`, including usage with personal API keys. Set `ADMIN_USER_ID` explicitly. If it is empty, the server uses `GARMIN_PERSONAL_OWNER_ID` when configured.
+
+### Connect your AI coach via MCP (Claude Desktop / Codex / Cursor / OpenCode)
+
+1. Set `PUBLIC_ORIGIN=https://your-domain.example` (or `http://localhost:8080` locally) in `.env`.
+2. Open **Settings → AI Coach Starter Kit** in the web UI.
+3. Paste `https://your-domain.example/api/mcp` into your MCP client and approve the OAuth 2.1 PKCE consent screen.
+
+Your AI coach can read your state window, full season & mesoblocks, training history, and submit **whole-week drafts (`plan_week`)** or **single-session edits (`edit_workout`)** — all checked by physiological guardrails and applied or reverted in one click.
+
+---
+
+## Key features in v0.1
+
+- **My Morning (Noise-Free State Window):** blends planned vs. actual load, sleep/HRV/RHR against your personal 30-day range, daily stress, and a 10-second check-in into one calm verdict. Multi-series PMC/MMP/decoupling charts live separately under **Pro Analytics**.
+- **Multi-Device Ingestion & Deduplication:** `.fit`/`.gpx`/`.tcx` batch upload, Strava ZIP archive import, `Intervals.icu` bridge, triathlon `Swim/T1/Bike/T2/Run` without double-counting, and automatic cross-device duplicate merging with manual unmerge.
+- **Cycle Planner & Sports-Science Navigator:** 3 independent periodization axes, Experience × Goal navigator (`en`/`ru`), dated threshold versioning (`FTP`, running/cycling `CP`, `CSS`, threshold pace/HR), Workout DSL, Watch Compatibility Matrix (e.g., Wahoo dual-target warnings, Garmin swim rest handling), and `.fit`/`.zwo`/`.erg`/`.mrc`/`.ics` export.
+- **Built-in AI Coach & Voice Dictation:** chat directly inside the app with formatted Markdown replies (tables, workout lists, inline DSL), live RU/EN voice dictation, and guardrail-checked plan proposals you approve or reject in one click.
+- **Training Pods (2–6 athletes) & Honest Clubs:** invite-only pods tracking daily plan adherence (rest days count as completed discipline) + clubs, 4 fair challenge modes, `/c/:slug` prize challenges with `require_device_file` anti-cheat, Rust GPS privacy-zone clipping, and strict diary/public-card isolation.
+- **Coach Workspace:** co-coach roles (`head`, `running`, `cycling`, `swimming`, `strength`, `assistant`), opt-in health diary permission with instant `403` revocation, post-workout micro-surveys, and verified coach showcase.
+
+---
+
+## Open-Core model (honest boundary)
+
+Everything athletic, coaching, planning, social, and MCP/BYOK AI is **100% open source under `AGPL-3.0-only`** (`LICENSE`, dual-licensing preserved via `CLA.md`) with **no artificial limits** on athletes, workouts, or coaches.
+
+Our hosted Cloud (`/ee`, proprietary extension plugged strictly via `ExtensionRegistry`) will fund development through managed convenience:
+- Hosted Cloud Beta (no Docker or server maintenance)
+- 1-click vendor OAuth relay (Garmin, Wahoo, COROS, Oura, WHOOP)
+- Built-in managed AI coach subscriptions (for individual athletes and for coaches managing rosters)
+- Agent billing & payouts for human coaches
+
+---
+
+## Local development & verification
+
+```bash
+uv sync
+uv run maturin develop --manifest-path crates/endurance-core/Cargo.toml
+(cd apps/web && corepack pnpm install --frozen-lockfile)
+./scripts/verify.sh
+```
+
+`./scripts/verify.sh` runs Rust (`cargo test`, `cargo clippy -D warnings`), Python (`ruff`, `pyright`, `pytest` against ephemeral PostgreSQL 17 + TimescaleDB), and Web (`tsc --noEmit`, `vitest`).
+
+Browser E2E smoke tests use Playwright with mocked API responses: `(cd apps/web && corepack pnpm exec playwright install chromium)` once, then `(cd apps/web && corepack pnpm test:e2e)`.
+
+## Third-party software
+
+See the [dependency license inventory](DEPENDENCY-LICENSES.tsv) for the versions in the Rust, Python and web lockfiles, including development tools and platform variants. It records package metadata. The [JetBrains Mono license](apps/web/public/fonts/jetbrains-mono/OFL.txt) ships with the web fonts.
+
+Container images are fetched separately. [TimescaleDB](https://github.com/timescale/timescaledb/blob/main/LICENSE) includes components under different licenses. The optional cloud profile uses `redis:7-alpine`. [Redis terms](https://redis.io/legal/licenses/) differ between 7.2 and 7.4. Check the actual image versions and licenses before redistributing containers.

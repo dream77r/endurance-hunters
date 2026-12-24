@@ -1,0 +1,11 @@
+services:
+  api:
+    environment:
+      OPEN_WEARABLES_CA_FILE: /run/eh/wearables-ca.crt
+    volumes:
+      - ./data/open-wearables-local/ca.crt:/run/eh/wearables-ca.crt:ro
+    networks: [default, wearables]
+networks:
+  wearables:
+    external: true
+    name: eh-wearables-bridge

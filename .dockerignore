@@ -1,0 +1,30 @@
+# Контекст Docker: не тащим тяжёлые локальные артефакты в сборку.
+.git
+.gitignore
+.bb
+.vscode
+.idea
+target
+**/target
+node_modules
+**/node_modules
+.venv
+**/.venv
+__pycache__
+**/__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+dist
+**/dist
+build
+*.whl
+*.egg-info
+docs
+PROJECT.md
+
+# Local activity archives, integrations and runtime credentials.
+data/
+.env
+.env.*
+!.env.example

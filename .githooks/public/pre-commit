@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+python3 scripts/public_tree.py --staged
+gitleaks git --staged --redact --no-banner .

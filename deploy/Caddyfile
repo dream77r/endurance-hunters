@@ -1,0 +1,34 @@
+# Caddy для self-host: статика PWA + reverse proxy к FastAPI.
+# Compose публикует HTTP на 127.0.0.1. Внешний HTTPS обслуживает прокси на хосте.
+
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+	}
+
+	# REST + WebSocket + MCP живут за /api/*
+	@api path /api/* /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server
+	handle @api {
+		reverse_proxy api:8000
+	}
+
+	handle /mcp/* {
+		reverse_proxy api:8000
+	}
+
+	# SPA-фолбэк для React Router / TanStack Router
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
