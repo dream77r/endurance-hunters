@@ -45,9 +45,23 @@ def test_private_activity_uses_dated_threshold_and_core_reference(client, signup
     assert res.status_code == 200, res.text
     data = res.json()
     assert data["score"] == pytest.approx(ref["tss"])
+    assert data["average_power_watts"] == 200
+    assert data["np_watts"] == pytest.approx(200)
+    assert data["intensity_factor"] == pytest.approx(0.8)
     assert data["drift_pct"] == pytest.approx(ref["decoupling_pct"])
     assert data["power_watts"] == list(ref["mmp_watts"])
     assert data["threshold_date"] == "2026-11-01"
+    with database.begin() as db:
+        db.execute(
+            text("""UPDATE activity_samples SET power_w =
+                CASE WHEN sampled_at = '2026-11-01 10:00Z' THEN NULL ELSE 0 END
+                WHERE activity_id = :a"""),
+            {"a": activity},
+        )
+    partial = client.get(path, headers=hdr).json()
+    assert partial["average_power_watts"] == 0
+    assert partial["np_watts"] is None and partial["intensity_factor"] is None
+    assert partial["score"] is None
 
 
 def test_volume_series_begins_with_the_first_logged_session(client, signup, database):
