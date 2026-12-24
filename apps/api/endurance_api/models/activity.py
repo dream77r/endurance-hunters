@@ -59,6 +59,7 @@ class Activity(Base):
     duration_sec: Mapped[float | None] = mapped_column(Double)
     moving_time_sec: Mapped[float | None] = mapped_column(Double)
     distance_m: Mapped[float | None] = mapped_column(Double)
+    garmin_metrics: Mapped[dict[str, float] | None] = mapped_column(JSONB(none_as_null=True))
     relative_stream: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     tags: Mapped[list[str]] = mapped_column(JSONB)
     rpe: Mapped[int | None] = mapped_column(SmallInteger)

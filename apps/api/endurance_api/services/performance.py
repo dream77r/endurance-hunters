@@ -21,7 +21,7 @@ SPORTS: dict[str, "Sport"] = {"swim": "swimming", "run": "running", "bike": "cyc
 Sample = tuple[int, float | None, float | None, float | None, float | None]
 
 
-def _samples(db: Session, activity: Activity) -> list[Sample]:
+def _samples(db: Session, activity: Activity, members: list[UUID]) -> list[Sample]:
     if activity.start_at is None:
         points = (activity.relative_stream or {}).get("points", [])
         if not isinstance(points, list):
@@ -40,7 +40,7 @@ def _samples(db: Session, activity: Activity) -> list[Sample]:
     # Choose one recording, so time in a merged multisource workout counts once.
     best = db.scalar(
         select(ActivitySample.activity_id)
-        .where(ActivitySample.activity_id.in_(ingestion.group_members(db, activity)))
+        .where(ActivitySample.activity_id.in_(members))
         .group_by(ActivitySample.activity_id)
         .order_by(func.count().desc(), ActivitySample.activity_id)
         .limit(1)
@@ -77,7 +77,24 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
         "css_mps": dated.css_mps if dated else None,
         "threshold_speed_mps": 1000 / pace if pace and pace > 0 else None,
     }
-    rows = _samples(db, activity) if sport else []
+    members = ingestion.group_members(db, activity)
+    rows = _samples(db, activity, members) if sport else []
+    garmin = dict(activity.garmin_metrics or {})
+    if len(members) > 1:
+        summaries = db.scalars(
+            select(Activity.garmin_metrics)
+            .where(
+                Activity.owner_id == activity.owner_id,
+                Activity.id.in_(members),
+                Activity.id != activity.id,
+                Activity.garmin_metrics.is_not(None),
+            )
+            .order_by(Activity.created_at, Activity.id)
+        )
+        for summary in summaries:
+            if summary:
+                for key, value in summary.items():
+                    garmin.setdefault(key, value)
     best_power: list[float | None] = [None] * len(WINDOWS_SEC)
     best_pace: list[float | None] = [None] * len(WINDOWS_SEC)
     zones = [0] * 5
@@ -145,12 +162,13 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
         "threshold_date": day,
         "windows_sec": WINDOWS_SEC,
         "power_watts": best_power,
-        "average_power_watts": average,
-        "np_watts": normalized,
-        "intensity_factor": intensity,
+        "average_power_watts": average if average is not None else garmin.get("avgPower"),
+        "np_watts": normalized if normalized is not None else garmin.get("normPower"),
+        "intensity_factor": intensity if intensity is not None else garmin.get("intensityFactor"),
         "pace_sec_km": best_pace,
         "zones_seconds": zones if sum(zones) else None,
-        "score": score,
+        "score": score if score is not None else garmin.get("trainingStressScore"),
+        "training_load": garmin.get("activityTrainingLoad"),
         "drift_pct": drift,
         "samples": len(rows),
     }
