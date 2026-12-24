@@ -1016,20 +1016,7 @@
     "pillarPlanTitle": "Bring your training data",
     "pillarPlanBody": "Import FIT/GPX/TCX files, a Strava archive, Intervals.icu, or Garmin with automatic deduplication.",
     "pillarAiTitle": "Get a clear plan",
-    "pillarAiBody": "A calm verdict for today plus a built-in AI coach with voice dictation and confirm-before-apply changes.",
-    "waitlist": {
-      "title": "Cloud early access",
-      "subtitle": "Leave your email to try the cloud edition with a built-in AI coach.",
-      "email": "Early-access email",
-      "role": "How do you plan to use Cloud",
-      "roleAthlete": "Athlete — personal AI coach subscription",
-      "roleCoach": "Coach — AI assistant for managing athletes",
-      "note": "Target race or roster size (optional)",
-      "notePlaceholder": "e.g., Spring 70.3, Garmin + Oura, or 12 athletes",
-      "submit": "Join early access",
-      "privacy": "Your request stays on this server.",
-      "success": "Request saved on this server."
-    }
+    "pillarAiBody": "A calm verdict for today plus a built-in AI coach with voice dictation and confirm-before-apply changes."
   },
   "privacy": {
     "title": "Privacy Policy",
@@ -1682,8 +1669,8 @@
     "proposalRejected": "Proposal dismissed.",
     "limitReached": "Today’s free trial limit for the AI coach is used up",
     "limitCardHint": "Choose how you’d like to continue:",
-    "limitSubscribeTitle": "Subscribe to the built-in AI coach",
-    "limitSubscribeBody": "No setup — works right away",
+    "limitSubscribeTitle": "Cloud subscription",
+    "limitSubscribeBody": "Leave your email to hear when subscriptions launch.",
     "waitlistEmail": "Email for the subscription request",
     "waitlistSubmit": "Request a subscription",
     "waitlistSubmitting": "Sending request…",
@@ -1728,6 +1715,9 @@
     "refresh": "Refresh",
     "statUsersTotal": "Total users",
     "statTokensTotal": "Server tokens (total)",
+    "nearLimit": "Used 80% or more today, below limit",
+    "limitReached": "Reached limit today",
+    "subscriptions": "Subscription requests, all time",
     "statRequestsTotal": "Requests (today / total)",
     "statDefaultLimit": "Daily limit",
     "unlimited": "Unlimited",

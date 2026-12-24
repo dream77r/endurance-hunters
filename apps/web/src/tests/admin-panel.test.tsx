@@ -56,6 +56,9 @@ it("lets the server owner save a shared AI key and daily token limit", async () 
             server_tokens_total: 8400,
             server_requests_today: 3,
             server_requests_total: 19,
+            near_limit_today: 2,
+            limit_reached_today: 1,
+            subscription_requests: 4,
             default_daily_limit: 50000,
           },
           models: [
@@ -139,6 +142,9 @@ it("lets the server owner save a shared AI key and daily token limit", async () 
 
   render(<AdminPage hasSession />);
   expect(await screen.findByText("athlete@example.org")).toBeInTheDocument();
+  for (const [key, count] of [["nearLimit", 2], ["limitReached", 1], ["subscriptions", 4]] as const) {
+    expect(screen.getByText(i18n.t(`admin.${key}`)).parentElement).toHaveTextContent(String(count));
+  }
   expect(screen.getByText("Telegram · 019400")).toBeInTheDocument();
   expect(screen.getByText(i18n.t("admin.keyByok"))).toBeInTheDocument();
   expect(screen.getAllByText("deepseek-chat").length).toBeGreaterThanOrEqual(1);

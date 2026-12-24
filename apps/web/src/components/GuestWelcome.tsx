@@ -7,8 +7,6 @@ import { AuthPanel } from "./AuthPanel";
 import { saveSessionToken } from "../authSession";
 import {
   BODY,
-  INPUT,
-  LABEL,
   MUTED,
   PAGE,
   PRIMARY_BUTTON,
@@ -21,18 +19,11 @@ type GuestWelcomeProps = {
 const statusRetryDelays = [1000, 4000, 10000];
 
 export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [loginOpen, setLoginOpen] = useState(false);
   const [publicStatus, setPublicStatus] = useState<PublicStatus | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
-
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"athlete" | "coach">("athlete");
-  const [note, setNote] = useState("");
-  const [waitlistBusy, setWaitlistBusy] = useState(false);
-  const [waitlistDone, setWaitlistDone] = useState(false);
-  const [waitlistError, setWaitlistError] = useState<string | null>(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -77,28 +68,6 @@ export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
       setDemoError(t(`errors.${code}`, { defaultValue: t("errors.default") }));
     } finally {
       setDemoBusy(false);
-    }
-  }
-
-  async function submitWaitlist(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (waitlistBusy) return;
-    setWaitlistBusy(true);
-    setWaitlistError(null);
-    try {
-      const locale = i18n.language.startsWith("en") ? "en" : "ru";
-      await apiRequest<{ joined: boolean; role: string }>("/waitlist", {
-        auth: false,
-        body: { email, role, locale, note: note.trim() || null },
-      });
-      setWaitlistDone(true);
-      setEmail("");
-      setNote("");
-    } catch (caught) {
-      const code = caught instanceof ApiError ? caught.status : 0;
-      setWaitlistError(t(`errors.${code}`, { defaultValue: t("errors.default") }));
-    } finally {
-      setWaitlistBusy(false);
     }
   }
 
@@ -159,65 +128,6 @@ export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
         ))}
       </section>
 
-      <details className="journal-fold mt-4">
-        <summary>{t("guest.waitlist.title")}</summary>
-        <p className={BODY}>{t("guest.waitlist.subtitle")}</p>
-
-        {waitlistDone ? (
-          <p role="status" className="mt-4 text-sm font-semibold text-[var(--eh-salmon-deep)]">
-            {t("guest.waitlist.success")}
-          </p>
-        ) : (
-          <form
-            className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2"
-            onSubmit={(event) => void submitWaitlist(event)}
-          >
-            <label className="grid gap-1">
-              <span className={LABEL}>{t("guest.waitlist.email")}</span>
-              <input
-                type="email"
-                required
-                className={INPUT}
-                placeholder="you@example.com"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </label>
-            <label className="grid gap-1">
-              <span className={LABEL}>{t("guest.waitlist.role")}</span>
-              <select
-                className={INPUT}
-                value={role}
-                onChange={(event) => setRole(event.target.value as "athlete" | "coach")}
-              >
-                <option value="athlete">{t("guest.waitlist.roleAthlete")}</option>
-                <option value="coach">{t("guest.waitlist.roleCoach")}</option>
-              </select>
-            </label>
-            <label className="grid gap-1 sm:col-span-2">
-              <span className={LABEL}>{t("guest.waitlist.note")}</span>
-              <input
-                className={INPUT}
-                maxLength={280}
-                placeholder={t("guest.waitlist.notePlaceholder")}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            </label>
-            <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-              <button type="submit" className={PRIMARY_BUTTON} disabled={waitlistBusy}>
-                {t("guest.waitlist.submit")}
-              </button>
-              <span className={MUTED}>{t("guest.waitlist.privacy")}</span>
-            </div>
-            {waitlistError ? (
-              <p role="alert" className="text-sm text-[var(--eh-error)] sm:col-span-2">
-                {waitlistError}
-              </p>
-            ) : null}
-          </form>
-        )}
-      </details>
       <p className={`mt-4 ${MUTED}`}>
         <Link to="/privacy" className="underline">{t("privacy.link")}</Link>
       </p>

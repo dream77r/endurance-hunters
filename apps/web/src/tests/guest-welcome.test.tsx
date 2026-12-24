@@ -25,9 +25,8 @@ describe("GuestWelcome", () => {
     localStorage.clear();
   });
 
-  it("shows 1-click demo when enabled, stores session token, and submits Cloud v0.2 waitlist", async () => {
+  it("shows 1-click demo when enabled, stores session token, without advertising a waitlist", async () => {
     const onSessionChange = vi.fn();
-    let waitlistBody: Record<string, unknown> | null = null;
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
@@ -40,10 +39,6 @@ describe("GuestWelcome", () => {
           access_token: "demo-jwt-token",
           token_type: "bearer",
         });
-      }
-      if (url.endsWith("/api/v1/waitlist") && init?.method === "POST") {
-        waitlistBody = JSON.parse(String(init.body));
-        return jsonResponse({ joined: true, role: "coach" }, 201);
       }
       return jsonResponse({}, 404);
     });
@@ -68,34 +63,8 @@ describe("GuestWelcome", () => {
     cleanup();
     render(<GuestWelcome />);
 
-    expect(screen.getByLabelText("Early-access email")).not.toBeVisible();
-    fireEvent.click(screen.getByText(i18n.t("guest.waitlist.title")));
-    expect(screen.getByLabelText("Early-access email")).toBeVisible();
-    expect(screen.getByText("Your request stays on this server.")).toBeVisible();
-    fireEvent.change(screen.getByLabelText("Early-access email"), {
-      target: { value: "coach@example.org" },
-    });
-    fireEvent.change(screen.getByLabelText("How do you plan to use Cloud"), {
-      target: { value: "coach" },
-    });
-    fireEvent.change(screen.getByLabelText("Target race or roster size (optional)"), {
-      target: { value: "10 triathletes" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Join early access" }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          "Request saved on this server.",
-        ),
-      ).toBeTruthy();
-    });
-    expect(waitlistBody).toEqual({
-      email: "coach@example.org",
-      role: "coach",
-      locale: "en",
-      note: "10 triathletes",
-    });
+    expect(screen.queryByText("Cloud early access")).toBeNull();
+    expect(screen.queryByLabelText("Early-access email")).toBeNull();
   });
 
   it("opens an empty morning after email sign-in and offers a data source and check-in", async () => {

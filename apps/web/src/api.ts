@@ -665,6 +665,9 @@ export type AiCoachAdminOverviewResponse = {
     server_tokens_total: number;
     server_requests_today: number;
     server_requests_total: number;
+    near_limit_today: number;
+    limit_reached_today: number;
+    subscription_requests: number;
     default_daily_limit: number;
   };
   models: AiCoachAdminModelRow[];
