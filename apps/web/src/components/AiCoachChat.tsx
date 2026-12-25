@@ -87,6 +87,7 @@ export function AiCoachChat({
   const [loadingConfig, setLoadingConfig] = useState(false);
   const [store, setStore] = useState(() => getCoachStoreSnapshot());
   const [draft, setDraft] = useState("");
+  const [pendingSend, setPendingSend] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [localError, setLocalError] = useState<string | null>(null);
   const [decidingId, setDecidingId] = useState<string | null>(null);
@@ -120,7 +121,9 @@ export function AiCoachChat({
     voiceBaseDraftRef.current = null;
     setDraft((current) => {
       const base = current.trimEnd();
-      return (base ? `${base} ${text}` : text).slice(0, 4000);
+      const next = (base ? `${base} ${text}` : text).slice(0, 4000);
+      draftRef.current = next;
+      return next;
     });
   }, []);
   const handlePartialTranscript = useCallback((text: string) => {
@@ -129,6 +132,7 @@ export function AiCoachChat({
     }
     const base = voiceBaseDraftRef.current;
     const next = (base ? `${base} ${text}` : text).slice(0, 4000);
+    draftRef.current = next;
     setDraft(next);
   }, []);
   const voice = useVoiceInput({
@@ -189,36 +193,68 @@ export function AiCoachChat({
   }, [hasSession, t]);
 
   const ready = Boolean(config && (config.configured || config.server_default_available));
+  const voiceBusy = voice.connecting || voice.transcribing || pendingSend;
 
-  async function sendText(text: string) {
+  const dispatchCoachMessage = useCallback(
+    async (trimmed: string) => {
+      if (!trimmed || sending || !hasSession) return;
+      setLocalError(null);
+      draftRef.current = "";
+      setDraft("");
+      await sendCoachMessage({
+        text: trimmed,
+        locale,
+        weekContext,
+        isUserConfigured: Boolean(config?.configured),
+        defaultError: t("errors.default"),
+        rateLimitError: t("errors.429"),
+        timeoutError: t("aiChat.timeoutError"),
+        onSuccess: (response) => {
+          if (response.using_server_key) {
+            setConfig((current) =>
+              current
+                ? {
+                    ...current,
+                    tokens_remaining_today: response.tokens_remaining_today,
+                    tokens_used_today: current.tokens_used_today + response.usage.total_tokens,
+                  }
+                : current,
+            );
+          }
+        },
+      });
+    },
+    [config?.configured, hasSession, locale, sending, t, weekContext],
+  );
+
+  function sendText(text: string) {
     const trimmed = text.trim();
     if (!trimmed || sending || !hasSession) return;
-    voice.stop();
-    setLocalError(null);
-    setDraft("");
-    await sendCoachMessage({
-      text: trimmed,
-      locale,
-      weekContext,
-      isUserConfigured: Boolean(config?.configured),
-      defaultError: t("errors.default"),
-      rateLimitError: t("errors.429"),
-      timeoutError: t("aiChat.timeoutError"),
-      onSuccess: (response) => {
-        if (response.using_server_key) {
-          setConfig((current) =>
-            current
-              ? {
-                  ...current,
-                  tokens_remaining_today: response.tokens_remaining_today,
-                  tokens_used_today: current.tokens_used_today + response.usage.total_tokens,
-                }
-              : current,
-          );
-        }
-      },
-    });
+    if (voice.connecting || voice.transcribing) {
+      setPendingSend(true);
+      return;
+    }
+    if (voice.stop()) {
+      setPendingSend(true);
+      return;
+    }
+    void dispatchCoachMessage(trimmed);
   }
+
+  useEffect(() => {
+    if (!pendingSend || voice.connecting || voice.listening || voice.transcribing) return;
+    setPendingSend(false);
+    if (voice.error) return;
+    const finalText = draftRef.current.trim();
+    if (finalText) void dispatchCoachMessage(finalText);
+  }, [
+    dispatchCoachMessage,
+    pendingSend,
+    voice.connecting,
+    voice.error,
+    voice.listening,
+    voice.transcribing,
+  ]);
 
   useEffect(() => {
     if (!sending || !store.startedAt) {
@@ -738,7 +774,10 @@ export function AiCoachChat({
             aria-label={t("aiChat.placeholder")}
             value={draft}
             disabled={sending}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              draftRef.current = event.target.value;
+              setDraft(event.target.value);
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
@@ -769,9 +808,13 @@ export function AiCoachChat({
         <button
           type="submit"
           className={PRIMARY_BUTTON}
-          disabled={sending || !draft.trim()}
+          disabled={sending || voiceBusy || !draft.trim()}
         >
-          {sending ? t("aiChat.thinking") : t("aiChat.send")}
+          {sending
+            ? t("aiChat.thinking")
+            : pendingSend || voice.transcribing
+              ? t("aiChat.voiceWaitingSend")
+              : t("aiChat.send")}
         </button>
       </form>
     </div>
