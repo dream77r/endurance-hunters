@@ -351,7 +351,7 @@ export function useVoiceInput({
     pcmQueueRef.current = [];
   }, [clearTimers, releaseAudioNodes]);
 
-  const stop = useCallback(() => {
+  const stop = useCallback((): boolean => {
     const ws = wsRef.current;
     if (ws) {
       flushPcmQueue(ws, true);
@@ -359,13 +359,13 @@ export function useVoiceInput({
       setListening(false);
       setConnecting(false);
       setStreaming(false);
-      setTranscribing(true);
       if (ws.readyState === WebSocket.OPEN) {
+        setTranscribing(true);
         try {
           ws.send(new Uint8Array(0));
         } catch {
           finalizeStream();
-          return;
+          return false;
         }
         stopTimeoutRef.current = window.setTimeout(() => {
           const finalText = lastLiveTextRef.current.trim();
@@ -374,34 +374,38 @@ export function useVoiceInput({
           }
           finalizeStream();
         }, 4000);
-        return;
+        return true;
       }
       finalizeStream();
-      return;
+      return false;
     }
 
     const recorder = recorderRef.current;
     if (recorder && recorder.state !== "inactive") {
+      setListening(false);
+      setTranscribing(true);
       try {
         recorder.stop();
       } catch {
         releaseStream();
         recorderRef.current = null;
-        setListening(false);
+        setTranscribing(false);
+        return false;
       }
-      return;
+      return true;
     }
     const recognition = recognitionRef.current;
     recognitionRef.current = null;
     setListening(false);
     setStreaming(false);
-    if (!recognition) return;
+    if (!recognition) return false;
     detachRecognition(recognition);
     try {
       recognition.stop();
     } catch {
       /* Recognition might have already ended in the browser. */
     }
+    return false;
   }, [finalizeStream, flushPcmQueue, releaseStream]);
 
   const startLiveStream = useCallback(async () => {

@@ -166,4 +166,26 @@ it("creates and resumes the audio context inside the click before awaiting the m
     });
   });
   expect(onPartialTranscript).toHaveBeenCalledWith("Болит колено");
+
+  let waitingForFinal = false;
+  act(() => {
+    waitingForFinal = result.current.stop();
+  });
+  expect(waitingForFinal).toBe(true);
+  expect(result.current.listening).toBe(false);
+  expect(result.current.transcribing).toBe(true);
+  expect(socket.sent[socket.sent.length - 1]).toBeInstanceOf(Uint8Array);
+  expect((socket.sent[socket.sent.length - 1] as Uint8Array).byteLength).toBe(0);
+
+  act(() => {
+    socket.onmessage?.({
+      data: JSON.stringify({ type: "commit", text: "после пробежки" }),
+    });
+    socket.onmessage?.({
+      data: JSON.stringify({ type: "done" }),
+    });
+  });
+  expect(onPartialTranscript).toHaveBeenLastCalledWith("Болит колено после пробежки");
+  expect(result.current.transcribing).toBe(false);
+  expect(result.current.stop()).toBe(false);
 });

@@ -512,6 +512,334 @@ it("shows a calm hint when microphone access is denied without crashing the chat
   expect(screen.getByRole("button", { name: i18n.t("aiChat.send") })).toBeInTheDocument();
 });
 
+it("waits for live voice transcription to finish before sending so trailing words are not cut off", async () => {
+  localStorage.setItem("eh_access_token", "test-token");
+  const sentMessages: string[] = [];
+
+  class MockAudioContext {
+    state: AudioContextState = "running";
+    sampleRate = 16000;
+    destination = {};
+    resume = vi.fn(async () => undefined);
+    close = vi.fn(async () => undefined);
+    createMediaStreamSource = vi.fn(() => ({ connect: vi.fn(), disconnect: vi.fn() }));
+    createScriptProcessor = vi.fn(() => ({
+      onaudioprocess: null,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    }));
+  }
+
+  class MockWebSocket {
+    static instances: MockWebSocket[] = [];
+    static OPEN = 1;
+    static CONNECTING = 0;
+    static CLOSED = 3;
+    readyState = MockWebSocket.CONNECTING;
+    binaryType = "";
+    sent: Array<string | ArrayBuffer | Uint8Array> = [];
+    onopen: (() => void) | null = null;
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    constructor(public url: string) {
+      MockWebSocket.instances.push(this);
+    }
+    send = vi.fn((data: string | ArrayBuffer | Uint8Array) => {
+      this.sent.push(data);
+    });
+    close = vi.fn(() => {
+      this.readyState = MockWebSocket.CLOSED;
+    });
+  }
+
+  vi.stubGlobal("AudioContext", MockAudioContext);
+  vi.stubGlobal("WebSocket", MockWebSocket);
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [] })) },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, options: RequestInit = {}) => {
+      if (path.endsWith("/ai/coach/config")) {
+        return Response.json(
+          coachConfig({
+            configured: true,
+            providers: [],
+            provider: "opencode_go",
+            model: "deepseek-1214",
+            key_hint: "...9999",
+            auth_mode: "api_key",
+            server_default_available: false,
+            server_voice_available: true,
+            server_voice_stream_available: true,
+            daily_token_limit: null,
+            tokens_remaining_today: null,
+          }),
+        );
+      }
+      if (path.endsWith("/plans")) return Response.json({ plans: [] });
+      if (path.endsWith("/ai/coach/chat")) {
+        const body = JSON.parse(String(options.body ?? "{}")) as {
+          messages?: Array<{ role: string; content: string }>;
+        };
+        sentMessages.push(body.messages?.[body.messages.length - 1]?.content ?? "");
+        return Response.json({
+          reply: "Принял полный текст",
+          proposals: [],
+          model: "deepseek-1214",
+          using_server_key: false,
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          tokens_remaining_today: null,
+        });
+      }
+      return Response.json({});
+    }),
+  );
+
+  render(<AiCoachChat hasSession />);
+  const input = await screen.findByLabelText(i18n.t("aiChat.placeholder"));
+  const mic = screen.getByRole("button", { name: i18n.t("aiChat.voiceInput") });
+  fireEvent.click(mic);
+
+  await waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
+  const socket = MockWebSocket.instances[0];
+  act(() => {
+    socket.readyState = MockWebSocket.OPEN;
+    socket.onopen?.();
+    socket.onmessage?.({ data: JSON.stringify({ type: "commit", text: "Хочу план на" }) });
+  });
+  expect(input).toHaveValue("Хочу план на");
+
+  // User clicks Send before the recognizer finishes the tail of the utterance.
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("aiChat.send") }));
+
+  // Must NOT send truncated text yet; must flush EOF to the stream and wait.
+  expect(sentMessages).toEqual([]);
+  expect(socket.sent[socket.sent.length - 1]).toBeInstanceOf(Uint8Array);
+  expect(screen.getByText(i18n.t("aiChat.voiceTranscribing"))).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: i18n.t("aiChat.voiceWaitingSend") })).toBeDisabled();
+
+  // Trailing words arrive, followed by stream completion.
+  act(() => {
+    socket.onmessage?.({ data: JSON.stringify({ type: "commit", text: "неделю до марафона" }) });
+    socket.onmessage?.({ data: JSON.stringify({ type: "done" }) });
+  });
+
+  await waitFor(() => {
+    expect(sentMessages).toEqual(["Хочу план на неделю до марафона"]);
+  });
+  expect(await screen.findByText("Принял полный текст")).toBeInTheDocument();
+  expect(input).toHaveValue("");
+  delete (navigator as unknown as Record<string, unknown>).mediaDevices;
+  localStorage.clear();
+});
+
+it("disables Send while voice transcription is finishing after clicking stop", async () => {
+  localStorage.setItem("eh_access_token", "test-token");
+
+  class MockAudioContext {
+    state: AudioContextState = "running";
+    sampleRate = 16000;
+    destination = {};
+    resume = vi.fn(async () => undefined);
+    close = vi.fn(async () => undefined);
+    createMediaStreamSource = vi.fn(() => ({ connect: vi.fn(), disconnect: vi.fn() }));
+    createScriptProcessor = vi.fn(() => ({
+      onaudioprocess: null,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    }));
+  }
+
+  class MockWebSocket {
+    static instances: MockWebSocket[] = [];
+    static OPEN = 1;
+    static CONNECTING = 0;
+    static CLOSED = 3;
+    readyState = MockWebSocket.CONNECTING;
+    binaryType = "";
+    sent: Array<string | ArrayBuffer | Uint8Array> = [];
+    onopen: (() => void) | null = null;
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    constructor(public url: string) {
+      MockWebSocket.instances.push(this);
+    }
+    send = vi.fn((data: string | ArrayBuffer | Uint8Array) => {
+      this.sent.push(data);
+    });
+    close = vi.fn(() => {
+      this.readyState = MockWebSocket.CLOSED;
+    });
+  }
+
+  vi.stubGlobal("AudioContext", MockAudioContext);
+  vi.stubGlobal("WebSocket", MockWebSocket);
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [] })) },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path.endsWith("/ai/coach/config")) {
+        return Response.json(
+          coachConfig({
+            configured: true,
+            providers: [],
+            provider: "opencode_go",
+            model: "deepseek-1214",
+            key_hint: "...9999",
+            auth_mode: "api_key",
+            server_default_available: false,
+            server_voice_available: true,
+            server_voice_stream_available: true,
+            daily_token_limit: null,
+            tokens_remaining_today: null,
+          }),
+        );
+      }
+      if (path.endsWith("/plans")) return Response.json({ plans: [] });
+      return Response.json({});
+    }),
+  );
+
+  render(<AiCoachChat hasSession />);
+  const input = await screen.findByLabelText(i18n.t("aiChat.placeholder"));
+  const mic = screen.getByRole("button", { name: i18n.t("aiChat.voiceInput") });
+  fireEvent.click(mic);
+
+  await waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
+  const socket = MockWebSocket.instances[0];
+  act(() => {
+    socket.readyState = MockWebSocket.OPEN;
+    socket.onopen?.();
+    socket.onmessage?.({ data: JSON.stringify({ type: "commit", text: "Первая часть" }) });
+  });
+
+  // User clicks Stop: stream drains and Send must be disabled until done.
+  fireEvent.click(mic);
+  expect(screen.getByText(i18n.t("aiChat.voiceTranscribing"))).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: i18n.t("aiChat.voiceWaitingSend") })).toBeDisabled();
+
+  act(() => {
+    socket.onmessage?.({ data: JSON.stringify({ type: "commit", text: "вторая часть" }) });
+    socket.onmessage?.({ data: JSON.stringify({ type: "done" }) });
+  });
+
+  expect(input).toHaveValue("Первая часть вторая часть");
+  expect(screen.getByRole("button", { name: i18n.t("aiChat.send") })).toBeEnabled();
+  delete (navigator as unknown as Record<string, unknown>).mediaDevices;
+  localStorage.clear();
+});
+
+it("cancels pending send if live voice transcription reports an error", async () => {
+  localStorage.setItem("eh_access_token", "test-token");
+  const sentMessages: string[] = [];
+
+  class MockAudioContext {
+    state: AudioContextState = "running";
+    sampleRate = 16000;
+    destination = {};
+    resume = vi.fn(async () => undefined);
+    close = vi.fn(async () => undefined);
+    createMediaStreamSource = vi.fn(() => ({ connect: vi.fn(), disconnect: vi.fn() }));
+    createScriptProcessor = vi.fn(() => ({
+      onaudioprocess: null,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    }));
+  }
+
+  class MockWebSocket {
+    static instances: MockWebSocket[] = [];
+    static OPEN = 1;
+    static CONNECTING = 0;
+    static CLOSED = 3;
+    readyState = MockWebSocket.CONNECTING;
+    binaryType = "";
+    sent: Array<string | ArrayBuffer | Uint8Array> = [];
+    onopen: (() => void) | null = null;
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    constructor(public url: string) {
+      MockWebSocket.instances.push(this);
+    }
+    send = vi.fn((data: string | ArrayBuffer | Uint8Array) => {
+      this.sent.push(data);
+    });
+    close = vi.fn(() => {
+      this.readyState = MockWebSocket.CLOSED;
+    });
+  }
+
+  vi.stubGlobal("AudioContext", MockAudioContext);
+  vi.stubGlobal("WebSocket", MockWebSocket);
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [] })) },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, options: RequestInit = {}) => {
+      if (path.endsWith("/ai/coach/config")) {
+        return Response.json(
+          coachConfig({
+            configured: true,
+            providers: [],
+            provider: "opencode_go",
+            model: "deepseek-1214",
+            key_hint: "...9999",
+            auth_mode: "api_key",
+            server_default_available: false,
+            server_voice_available: true,
+            server_voice_stream_available: true,
+            daily_token_limit: null,
+            tokens_remaining_today: null,
+          }),
+        );
+      }
+      if (path.endsWith("/plans")) return Response.json({ plans: [] });
+      if (path.endsWith("/ai/coach/chat")) {
+        const body = JSON.parse(String(options.body ?? "{}")) as {
+          messages?: Array<{ role: string; content: string }>;
+        };
+        sentMessages.push(body.messages?.[body.messages.length - 1]?.content ?? "");
+        return Response.json({});
+      }
+      return Response.json({});
+    }),
+  );
+
+  render(<AiCoachChat hasSession />);
+  const input = await screen.findByLabelText(i18n.t("aiChat.placeholder"));
+  const mic = screen.getByRole("button", { name: i18n.t("aiChat.voiceInput") });
+  fireEvent.click(mic);
+
+  await waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
+  const socket = MockWebSocket.instances[0];
+  act(() => {
+    socket.readyState = MockWebSocket.OPEN;
+    socket.onopen?.();
+    socket.onmessage?.({ data: JSON.stringify({ type: "commit", text: "Обрезанный текст" }) });
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("aiChat.send") }));
+  act(() => {
+    socket.onmessage?.({ data: JSON.stringify({ type: "error", error: "failed" }) });
+  });
+
+  expect(sentMessages).toEqual([]);
+  expect(input).toHaveValue("Обрезанный текст");
+  expect(screen.getByText(i18n.t("aiChat.voiceError"))).toBeInTheDocument();
+  delete (navigator as unknown as Record<string, unknown>).mediaDevices;
+  localStorage.clear();
+});
+
 it("shows onboarding welcome and sport chips on /coach?onboarding=1 and sends a chip message", async () => {
   const calls: Array<{ path: string; body?: unknown }> = [];
   vi.stubGlobal(

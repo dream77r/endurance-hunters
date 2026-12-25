@@ -1683,6 +1683,7 @@
     "cancel": "Cancel",
     "newChat": "New chat",
     "voiceTranscribing": "Transcribing speech…",
+    "voiceWaitingSend": "Finishing…",
     "voiceConnecting": "Connecting live transcription…",
     "voiceStreaming": "Listening — words appear live…",
     "applyProposal": "Apply to plan",
