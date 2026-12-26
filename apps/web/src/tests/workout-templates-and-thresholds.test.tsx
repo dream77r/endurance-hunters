@@ -1,0 +1,255 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterAll, afterEach, expect, it, vi } from "vitest";
+
+import i18n from "../i18n";
+import { TrainingWeek } from "../components/TrainingWeek";
+import { WorkoutTarget } from "../components/WorkoutTarget";
+import { CalendarAndNavigatorPage } from "../pages/CalendarAndNavigatorPage";
+import { MethodologyPage } from "../pages/MethodologyPage";
+import { applyTemplateChannel } from "../workoutTemplates";
+
+afterEach(() => vi.unstubAllGlobals());
+afterAll(async () => {
+  await i18n.changeLanguage("ru");
+});
+
+const SAMPLE_TEMPLATES = [
+  {
+    slug: "easy_run",
+    sport: "running",
+    category: "endurance",
+    min_level: "beginner_lt_1y",
+    title: "Лёгкий бег",
+    summary: "Спокойная аэробная пробежка.",
+    dsl: "30m Z2",
+    duration_sec: 1800,
+    distance_m: null,
+    science_ids: ["seiler_polarized"],
+    threshold_hint: [],
+  },
+  {
+    slug: "bike_vo2_5x3",
+    sport: "cycling",
+    category: "vo2",
+    min_level: "experienced_5y_plus",
+    title: "Вело VO2max 5×3′",
+    summary: "Пять тяжёлых отрезков выше порога.",
+    dsl: "15m Z1\n5x (3m Z5 / 3m Z1)\n10m Z1",
+    duration_sec: 3300,
+    distance_m: null,
+    science_ids: ["seiler_polarized"],
+    threshold_hint: ["cycling_cp_watts", "ftp_watts"],
+  },
+];
+
+it("rewrites Z1-Z5 channels with sport-specific percentages and leaves auto intact", () => {
+  expect(applyTemplateChannel("50m Z2", "cycling", "auto")).toBe("50m Z2");
+  expect(applyTemplateChannel("50m Z2", "cycling", "cp")).toBe("50m 70% CP");
+  expect(applyTemplateChannel("10m Z4", "cycling", "ftp")).toBe("10m 97% FTP");
+  expect(applyTemplateChannel("30m Z2", "running", "pace")).toBe("30m Pace Z2");
+  expect(applyTemplateChannel("30m Z2", "running", "cp")).toBe("30m 84% CP");
+  expect(applyTemplateChannel("30m Z2", "running", "hr")).toBe("30m HR Z2");
+  expect(applyTemplateChannel("45m HR Z2", "running", "hr")).toBe("45m HR Z2");
+  expect(applyTemplateChannel("200meters Z1", "swimming", "css")).toBe("200meters Pace Z1");
+  expect(applyTemplateChannel("200meters Z1", "swimming", "hr")).toBe("200meters HR Z1");
+});
+
+it("warns beginners before scheduling an advanced workout and respects target channel", async () => {
+  let submitted: Record<string, unknown> | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+    if (path.includes("/methodology?")) {
+      return Response.json({
+        locale: "ru",
+        axes: { season_structure: [], intensity_distribution: [], workout_focus: [] },
+        science: [],
+        collections: [],
+        templates: SAMPLE_TEMPLATES,
+      });
+    }
+    if (path.endsWith("/profile")) {
+      return Response.json({
+        id: "u1",
+        auth_method: "email",
+        email: "a@example.com",
+        target_preferences: { running: "auto", cycling: "cp", swimming: "auto" },
+      });
+    }
+    if (path.endsWith("/entries")) {
+      submitted = JSON.parse(String(init?.body));
+      return Response.json({ snapshot_id: "snap" });
+    }
+    if (!path.includes("/week?")) return Response.json([]);
+    return Response.json({
+      owner: "athlete",
+      role: "owner",
+      plan: { id: "p", name: "Base", experience: "beginner_lt_1y" },
+      blocks: [],
+      days: Array.from({ length: 7 }, (_, i) => ({
+        date: "2026-12-0" + (i + 1),
+        planned: [],
+        actual: [],
+      })),
+    });
+  }));
+
+  render(<TrainingWeek athlete="" selectAthlete={() => {}} planId="p" onChanged={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Добавить.*2026-12-04/ }));
+
+  const dialog = screen.getByRole("dialog");
+  // Beginner sees safe template by default, advanced template hidden until toggled.
+  expect(await within(dialog).findByRole("button", { name: /Лёгкий бег/ })).toBeVisible();
+  expect(within(dialog).queryByRole("button", { name: /Вело VO2max/ })).toBeNull();
+
+  // Selecting an advanced-only category shows a clear empty-state prompt instead of blank UI.
+  fireEvent.change(within(dialog).getByLabelText("Тип тренировки"), {
+    target: { value: "vo2" },
+  });
+  expect(await within(dialog).findByText(/рассчитаны на более опытных атлетов/)).toBeVisible();
+
+  // Reveal all levels, pick cycling CP channel, and click advanced workout -> caution dialog first.
+  fireEvent.click(within(dialog).getByLabelText("Показать все уровни"));
+  fireEvent.change(within(dialog).getByLabelText("По чему считать цель"), {
+    target: { value: "cp" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: /Вело VO2max/ }));
+
+  expect(await within(dialog).findByText(/повышает риск перегрузки/)).toBeVisible();
+  expect(submitted).toBeUndefined();
+
+  // Confirming schedules the workout with cycling CP percentages.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Всё равно добавить" }));
+  await waitFor(() =>
+    expect(submitted?.entries).toEqual([
+      {
+        name: "Вело VO2max 5×3′",
+        date: "2026-12-04",
+        sport: "cycling",
+        dsl: "15m 50% CP\n5x (3m 112% CP / 3m 50% CP)\n10m 50% CP",
+      },
+    ]),
+  );
+});
+
+it("supports open targets in the block editor without leaking open into HR/Pace zone selects", () => {
+  const onChange = vi.fn();
+  const { rerender } = render(<WorkoutTarget text="open" label="Цель" sport="cycling" change={onChange} />);
+  expect(screen.getByLabelText("Цель")).toHaveValue("open");
+
+  rerender(<WorkoutTarget text="HR Z2" label="Цель" sport="running" change={onChange} />);
+  const hrZoneSelect = screen.getByLabelText("Зона");
+  expect(within(hrZoneSelect).queryByRole("option", { name: /open/i })).toBeNull();
+  expect(within(hrZoneSelect).getAllByRole("option")).toHaveLength(5);
+
+  rerender(<WorkoutTarget text="Pace Z2" label="Цель" sport="running" change={onChange} />);
+  const paceZoneSelect = screen.getByLabelText("Зона");
+  expect(within(paceZoneSelect).queryByRole("option", { name: /open/i })).toBeNull();
+  expect(within(paceZoneSelect).getAllByRole("option")).toHaveLength(5);
+});
+
+it("shows sport-specific HR thresholds, threshold guide, and saves target preferences", async () => {
+  let patched: Record<string, unknown> | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+    if (path.endsWith("/profile") && init?.method === "PATCH") {
+      patched = JSON.parse(String(init.body));
+      return Response.json({
+        id: "u1",
+        auth_method: "email",
+        email: "a@example.com",
+        target_preferences: { running: "auto", cycling: "cp", swimming: "auto" },
+      });
+    }
+    if (path.endsWith("/profile")) {
+      return Response.json({
+        id: "u1",
+        auth_method: "email",
+        email: "a@example.com",
+        target_preferences: { running: "auto", cycling: "auto", swimming: "auto" },
+      });
+    }
+    if (path.endsWith("/calendar/athletes")) return Response.json([]);
+    if (path.includes("/calendar/week?")) {
+      return Response.json({
+        plan: { id: "season", name: "Base", experience: "amateur_1_3y" },
+        role: "owner",
+        owner: "u1",
+        blocks: [],
+        days: Array.from({ length: 7 }, (_, i) => ({
+          date: "2026-11-" + (16 + i),
+          planned: [],
+          actual: [],
+        })),
+      });
+    }
+    if (path.endsWith("/plans")) {
+      return Response.json({
+        plans: [{ id: "season", name: "Base", start_date: "2026-01-01", end_date: "2026-12-31" }],
+      });
+    }
+    if (path.includes("/methodology/navigator")) {
+      return Response.json({ recommended: {}, cautions: [], science_cards: [], collections: [] });
+    }
+    if (path.includes("/methodology/availability")) return Response.json({ availability: {} });
+    return Response.json({ thresholds: [], workouts: [], proposals: [], collections: [], axes: {}, science: [] });
+  }));
+
+  render(<CalendarAndNavigatorPage hasSession />);
+
+  // Sport-specific HR options exist in the threshold metric selector.
+  const metricSelect = await screen.findByLabelText("Метрика");
+  expect(within(metricSelect).getByRole("option", { name: /Бег: пороговый пульс/ })).toBeInTheDocument();
+  expect(within(metricSelect).getByRole("option", { name: /Вело: макс. пульс/ })).toBeInTheDocument();
+  expect(within(metricSelect).getByRole("option", { name: /Плавание: пороговый пульс/ })).toBeInTheDocument();
+
+  // Threshold guide explains what thresholds are and that they change over time.
+  expect(screen.getByText("Что такое пороги и как их найти?")).toBeInTheDocument();
+  expect(screen.getByText(/Пороги меняются со временем/)).toBeInTheDocument();
+
+  // Changing default cycling target basis calls PATCH /profile.
+  const cyclingPref = screen.getByLabelText("Ориентир по умолчанию · Велосипед");
+  fireEvent.change(cyclingPref, { target: { value: "cp" } });
+  await waitFor(() =>
+    expect(patched).toEqual({ target_preferences: { cycling: "cp" } }),
+  );
+});
+
+it("renders curated templates and human titles in collections on MethodologyPage", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.includes("/methodology/navigator")) {
+      return Response.json({
+        experience: "beginner_lt_1y",
+        goal: "endurance",
+        recommended: {
+          season_structure: "linear",
+          intensity_distribution: "polarized_80_20",
+          workout_focus: "endurance",
+        },
+        summary: "Summary",
+        cautions: [],
+        availability: {},
+        science_cards: [],
+        collections: [],
+      });
+    }
+    if (path.includes("/methodology/availability")) return Response.json({ availability: {} });
+    return Response.json({
+      locale: "ru",
+      axes: { season_structure: [], intensity_distribution: [], workout_focus: [] },
+      science: [],
+      collections: [
+        {
+          slug: "base_builder",
+          title: "Строим базу",
+          description: "База",
+          workouts: ["easy_run"],
+          related_axes: [],
+        },
+      ],
+      templates: SAMPLE_TEMPLATES,
+    });
+  }));
+
+  render(<MethodologyPage />);
+  expect(await screen.findByText("Готовые тренировки")).toBeVisible();
+  expect(await screen.findAllByText("Лёгкий бег")).not.toHaveLength(0);
+  expect(screen.queryByText("easy_run")).toBeNull();
+});

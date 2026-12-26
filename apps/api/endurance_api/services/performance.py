@@ -89,8 +89,16 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
     dated = planning.thresholds_on(db, activity.owner_id, day) if day else None
     pace = dated.threshold_pace_sec_km if dated else None
     ftp_watts = dated.ftp_watts if dated else None
-    threshold_hr_bpm = dated.threshold_hr_bpm if dated else None
-    max_hr_bpm = dated.max_hr_bpm if dated else None
+    threshold_hr_bpm = (
+        (dated.threshold_hr_for(sport) if sport else dated.threshold_hr_bpm)
+        if dated
+        else None
+    )
+    max_hr_bpm = (
+        (dated.max_hr_for(sport) if sport else dated.max_hr_bpm)
+        if dated
+        else None
+    )
     thresholds: Thresholds = {
         "ftp_watts": ftp_watts,
         "css_mps": dated.css_mps if dated else None,

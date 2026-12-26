@@ -19,6 +19,12 @@ export type PublicStatus = {
   passkey_enabled: boolean;
 };
 
+export type TargetPreferences = {
+  running: "auto" | "pace" | "cp" | "hr";
+  cycling: "auto" | "cp" | "ftp" | "hr";
+  swimming: "auto" | "css" | "hr";
+};
+
 export type UserProfile = {
   id: string;
   auth_method: "email" | "telegram";
@@ -26,6 +32,7 @@ export type UserProfile = {
   telegram_subject: string | null;
   telegram_username: string | null;
   display_name: string | null;
+  target_preferences?: TargetPreferences;
 };
 
 export function isUserProfile(value: unknown): value is UserProfile {
@@ -446,6 +453,20 @@ export type Collection = {
   related_axes: string[];
 };
 
+export type WorkoutTemplateItem = {
+  slug: string;
+  sport: "running" | "cycling" | "swimming" | "strength";
+  category: "recovery" | "endurance" | "tempo" | "threshold" | "vo2" | "sprint" | "test";
+  min_level: "beginner_lt_1y" | "amateur_1_3y" | "experienced_5y_plus";
+  title: string;
+  summary: string;
+  dsl: string;
+  duration_sec: number | null;
+  distance_m: number | null;
+  science_ids: string[];
+  threshold_hint: string[];
+};
+
 export type Methodology = {
   locale: string;
   axes: {
@@ -455,6 +476,7 @@ export type Methodology = {
   };
   science: ScienceCard[];
   collections: Collection[];
+  templates?: WorkoutTemplateItem[];
 };
 
 export type Availability = Record<string, Record<string, boolean>>;

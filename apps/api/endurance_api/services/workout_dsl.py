@@ -27,6 +27,9 @@ from typing import Any, Literal, cast
 
 Sport = Literal["running", "cycling", "swimming", "strength"]
 StepKind = Literal["time", "rest", "distance", "repeat"]
+RunningTargetPref = Literal["auto", "pace", "cp", "hr"]
+CyclingTargetPref = Literal["auto", "cp", "ftp", "hr"]
+SwimmingTargetPref = Literal["auto", "css", "hr"]
 _SPORT_ALIASES = {
     "run": "running",
     "running": "running",
@@ -36,7 +39,12 @@ _SPORT_ALIASES = {
     "swimming": "swimming",
     "strength": "strength",
 }
-ZONE_FRACTIONS = {"Z1": 0.55, "Z2": 0.70, "Z3": 0.85, "Z4": 1.0, "Z5": 1.12}
+# Sport-specific zone medians calibrated for cycling power, running pace/CP, swim CSS, and LTHR.
+CYCLING_ZONE_FRACTIONS = {"Z1": 0.50, "Z2": 0.70, "Z3": 0.82, "Z4": 0.97, "Z5": 1.12}
+RUNNING_ZONE_FRACTIONS = {"Z1": 0.70, "Z2": 0.84, "Z3": 0.92, "Z4": 0.98, "Z5": 1.10}
+SWIMMING_ZONE_FRACTIONS = {"Z1": 0.78, "Z2": 0.86, "Z3": 0.92, "Z4": 1.00, "Z5": 1.12}
+HR_ZONE_FRACTIONS = {"Z1": 0.75, "Z2": 0.85, "Z3": 0.91, "Z4": 0.98, "Z5": 1.03}
+ZONE_FRACTIONS = CYCLING_ZONE_FRACTIONS
 _DURATION_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*(s|min|meters|m|h|km)\b\s*(.*)$", re.IGNORECASE)
 _REPEAT_RE = re.compile(r"^(\d+)\s*[xх]\s*\((.*)\)$", re.IGNORECASE)
 _ZONE_RE = re.compile(r"^Z([1-5])$")
@@ -65,16 +73,67 @@ class WorkoutDslError(ValueError):
 
 
 @dataclass(frozen=True)
+class TargetPreferences:
+    running: RunningTargetPref = "auto"
+    cycling: CyclingTargetPref = "auto"
+    swimming: SwimmingTargetPref = "auto"
+
+
+def normalize_target_preferences(raw: Any) -> TargetPreferences:
+    if isinstance(raw, TargetPreferences):
+        return raw
+    data = raw if isinstance(raw, dict) else {}
+    running_val = data.get("running")
+    cycling_val = data.get("cycling")
+    swimming_val = data.get("swimming")
+    running: RunningTargetPref = (
+        running_val if running_val in ("auto", "pace", "cp", "hr") else "auto"
+    )
+    cycling: CyclingTargetPref = (
+        cycling_val if cycling_val in ("auto", "cp", "ftp", "hr") else "auto"
+    )
+    swimming: SwimmingTargetPref = (
+        swimming_val if swimming_val in ("auto", "css", "hr") else "auto"
+    )
+    return TargetPreferences(running=running, cycling=cycling, swimming=swimming)
+
+
+@dataclass(frozen=True)
 class Thresholds:
     ftp_watts: float | None = None
     threshold_hr_bpm: float | None = None
     max_hr_bpm: float | None = None
+    running_threshold_hr_bpm: float | None = None
+    running_max_hr_bpm: float | None = None
+    cycling_threshold_hr_bpm: float | None = None
+    cycling_max_hr_bpm: float | None = None
+    swimming_threshold_hr_bpm: float | None = None
+    swimming_max_hr_bpm: float | None = None
     css_mps: float | None = None
     threshold_pace_sec_km: float | None = None
     running_cp_watts: float | None = None
     cycling_cp_watts: float | None = None
     tte_sec: float | None = None
     weight_kg: float | None = None
+    target_preferences: TargetPreferences = field(default_factory=TargetPreferences)
+
+    def threshold_hr_for(self, sport: Sport) -> float | None:
+        if sport == "running" and self.running_threshold_hr_bpm is not None:
+            return self.running_threshold_hr_bpm
+        if sport == "cycling" and self.cycling_threshold_hr_bpm is not None:
+            return self.cycling_threshold_hr_bpm
+        if sport == "swimming" and self.swimming_threshold_hr_bpm is not None:
+            return self.swimming_threshold_hr_bpm
+        return self.threshold_hr_bpm
+
+    def max_hr_for(self, sport: Sport) -> float | None:
+        if sport == "running" and self.running_max_hr_bpm is not None:
+            return self.running_max_hr_bpm
+        if sport == "cycling" and self.cycling_max_hr_bpm is not None:
+            return self.cycling_max_hr_bpm
+        if sport == "swimming" and self.swimming_max_hr_bpm is not None:
+            return self.swimming_max_hr_bpm
+        return self.max_hr_bpm
 
 
 @dataclass(frozen=True)
@@ -312,8 +371,9 @@ def _resolve_targets(
             continue
         match = _LTHR_PERCENT_RE.match(token)
         if match:
-            if thresholds.threshold_hr_bpm is not None:
-                hr_bpm = thresholds.threshold_hr_bpm * float(match.group(1)) / 100.0
+            lthr = thresholds.threshold_hr_for(sport)
+            if lthr is not None:
+                hr_bpm = lthr * float(match.group(1)) / 100.0
             explicit_channels = True
             continue
         match = _WATTS_RANGE_RE.match(token)
@@ -391,28 +451,72 @@ def _resolve_targets(
     if cp_fraction is not None:
         cp = thresholds.running_cp_watts if sport == "running" else thresholds.cycling_cp_watts
         power_watts = None if cp is None else cp * cp_fraction
-    if hr_zone is not None and thresholds.threshold_hr_bpm is not None:
-        hr_bpm = thresholds.threshold_hr_bpm * ZONE_FRACTIONS[hr_zone]
+    sport_hr = thresholds.threshold_hr_for(sport)
+    if hr_zone is not None and sport_hr is not None:
+        hr_bpm = sport_hr * HR_ZONE_FRACTIONS[hr_zone]
     if pace_zone is not None:
-        fraction = ZONE_FRACTIONS[pace_zone]
         if sport == "running" and thresholds.threshold_pace_sec_km is not None:
-            pace_sec_km = thresholds.threshold_pace_sec_km / fraction
+            pace_sec_km = thresholds.threshold_pace_sec_km / RUNNING_ZONE_FRACTIONS[pace_zone]
         elif sport == "swimming" and thresholds.css_mps is not None and thresholds.css_mps > 0:
-            pace_sec_100m = 100.0 / thresholds.css_mps / fraction
+            pace_sec_100m = 100.0 / thresholds.css_mps / SWIMMING_ZONE_FRACTIONS[pace_zone]
     if css_target:
         if thresholds.css_mps is not None and thresholds.css_mps > 0:
             pace_sec_100m = 100.0 / thresholds.css_mps + (css_offset or 0)
     elif zone is not None and not explicit_channels:
-        fraction = ZONE_FRACTIONS[zone]
-        if sport == "cycling" and thresholds.ftp_watts is not None:
-            power_watts = thresholds.ftp_watts * fraction
-            power_fraction = fraction
-        elif sport == "running" and thresholds.threshold_pace_sec_km is not None:
-            pace_sec_km = thresholds.threshold_pace_sec_km / fraction
-        elif sport == "swimming" and thresholds.css_mps is not None:
-            pace_sec_100m = 100.0 / thresholds.css_mps / fraction
-        elif thresholds.threshold_hr_bpm is not None:
-            hr_bpm = thresholds.threshold_hr_bpm * fraction
+        prefs = thresholds.target_preferences
+        if sport == "cycling":
+            bike_frac = CYCLING_ZONE_FRACTIONS[zone]
+            order = (
+                ("ftp", "cp", "hr")
+                if prefs.cycling == "ftp"
+                else ("hr", "cp", "ftp")
+                if prefs.cycling == "hr"
+                else ("cp", "ftp", "hr")
+            )
+            for channel in order:
+                if channel == "cp" and thresholds.cycling_cp_watts is not None:
+                    power_watts = thresholds.cycling_cp_watts * bike_frac
+                    cp_fraction = bike_frac
+                    break
+                if channel == "ftp" and thresholds.ftp_watts is not None:
+                    power_watts = thresholds.ftp_watts * bike_frac
+                    power_fraction = bike_frac
+                    break
+                if channel == "hr" and sport_hr is not None:
+                    hr_bpm = sport_hr * HR_ZONE_FRACTIONS[zone]
+                    break
+        elif sport == "running":
+            run_frac = RUNNING_ZONE_FRACTIONS[zone]
+            order = (
+                ("cp", "pace", "hr")
+                if prefs.running == "cp"
+                else ("hr", "pace", "cp")
+                if prefs.running == "hr"
+                else ("pace", "cp", "hr")
+            )
+            for channel in order:
+                if channel == "pace" and thresholds.threshold_pace_sec_km is not None:
+                    pace_sec_km = thresholds.threshold_pace_sec_km / run_frac
+                    break
+                if channel == "cp" and thresholds.running_cp_watts is not None:
+                    power_watts = thresholds.running_cp_watts * run_frac
+                    cp_fraction = run_frac
+                    break
+                if channel == "hr" and sport_hr is not None:
+                    hr_bpm = sport_hr * HR_ZONE_FRACTIONS[zone]
+                    break
+        elif sport == "swimming":
+            swim_frac = SWIMMING_ZONE_FRACTIONS[zone]
+            order = ("hr", "css") if prefs.swimming == "hr" else ("css", "hr")
+            for channel in order:
+                if channel == "css" and thresholds.css_mps is not None and thresholds.css_mps > 0:
+                    pace_sec_100m = 100.0 / thresholds.css_mps / swim_frac
+                    break
+                if channel == "hr" and sport_hr is not None:
+                    hr_bpm = sport_hr * HR_ZONE_FRACTIONS[zone]
+                    break
+        elif sport_hr is not None:
+            hr_bpm = sport_hr * HR_ZONE_FRACTIONS[zone]
     return ResolvedTarget(
         zone=zone,
         power_watts=power_watts,

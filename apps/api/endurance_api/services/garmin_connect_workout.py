@@ -157,6 +157,19 @@ def _step_targets(step: WorkoutStep, sport: str) -> dict[str, Any]:
             if target.hr_bpm is not None or target.hr_zone is not None:
                 fields.update(_hr_fields(target, secondary=True))
         return fields
+    if sport == "running" and target.power_watts is not None:
+        if target.power_range_watts is not None:
+            low, high = target.power_range_watts
+        else:
+            low, high = _power_range(target.power_watts)
+        fields = {
+            "targetType": _target_object("power.zone"),
+            "targetValueOne": float(low),
+            "targetValueTwo": float(high),
+        }
+        if target.hr_bpm is not None or target.hr_zone is not None:
+            fields.update(_hr_fields(target, secondary=True))
+        return fields
     if (
         sport in ("running", "swimming")
         and target.pace_zone

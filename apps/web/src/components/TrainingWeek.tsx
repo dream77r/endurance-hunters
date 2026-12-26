@@ -13,7 +13,13 @@ export type ScheduledSession = Session & {
   choice?: { mode: "auto" | "manual" | "unlinked"; revision: string | null; sport: string };
   status: string; dsl: string; version: string };
 type Day = { date: string; garmin_events?: string[]; actual: Session[]; planned: ScheduledSession[]; matches?: { workout_id: string; activity_id: string; manual?: boolean }[] };
-export type Week = { owner: string; role: string; days: Day[]; plan: { id: string; name: string; start?: string; end?: string } | null; blocks: { name: string; start: string; end: string }[] };
+export type Week = {
+  owner: string;
+  role: string;
+  days: Day[];
+  plan: { id: string; name: string; start?: string; end?: string; experience?: string } | null;
+  blocks: { name: string; start: string; end: string }[];
+};
 type Athlete = { id: string; label: string; role: string };
 
 export function TrainingWeek({ athlete, selectAthlete, planId, onChanged, createSeason, initialDate, review, revision = 0, hideRoster = false }: {

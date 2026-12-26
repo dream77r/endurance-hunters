@@ -1,10 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { API_PREFIX, ApiError, apiRequest, type Proposal } from "../api";
+import {
+  API_PREFIX,
+  ApiError,
+  apiRequest,
+  type Methodology,
+  type Proposal,
+  type TargetPreferences,
+  type UserProfile,
+} from "../api";
 import { Link } from "../router";
 import { isDemoSession, readSessionToken } from "../authSession";
 import { formatDuration, isoDayOffset, todayIso } from "../format";
 import { INPUT, SECONDARY_BUTTON } from "../styles";
+import {
+  applyTemplateChannel,
+  exceedsExperience,
+  targetChannelsForSport,
+  type TemplateChannel,
+} from "../workoutTemplates";
 import { GarminPlanDetails } from "./GarminPlanDetails";
 import { SessionFeedback } from "./SessionFeedback";
 import { SessionChange } from "./SessionChange";
@@ -15,7 +29,15 @@ import { WeekDeviceExport } from "./WeekDeviceExport";
 import type { ScheduledSession, Week } from "./TrainingWeek";
 
 type Template = { name: string; sport: string; dsl: string };
-type LibraryItem = Template & { id: string };
+type LibraryItem = Template & {
+  id: string;
+  slug?: string;
+  summary?: string;
+  minLevel?: string;
+  category?: string;
+  durationSec?: number | null;
+  distanceM?: number | null;
+};
 const presets = [
   { id: "easyRun", sport: "running", dsl: "30m Z2" },
   { id: "steadyRide", sport: "cycling", dsl: "50m Z2" },
@@ -28,6 +50,7 @@ type Panel =
   | { kind: "library"; day: string }
   | { kind: "custom"; day: string }
   | { kind: "add"; item: LibraryItem }
+  | { kind: "confirmTemplate"; item: LibraryItem; day: string; channel: TemplateChannel }
   | { kind: "session" | "move" | "copy" | "edit" | "remove"; session: ScheduledSession; day: string }
   | { kind: "actual"; session: Week["days"][number]["actual"][number]; day: string }
   | { kind: "garmin"; title: string; day: string }
@@ -43,8 +66,14 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
 }) {
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<Template>({ name: "", sport: "running", dsl: "30m Z2" });
+  const [curated, setCurated] = useState<LibraryItem[]>([]);
   const [custom, setCustom] = useState<LibraryItem[]>([]);
   const [templatesFailed, setTemplatesFailed] = useState(false);
+  const [templateSport, setTemplateSport] = useState<string>("all");
+  const [templateCategory, setTemplateCategory] = useState<string>("all");
+  const [showAllLevels, setShowAllLevels] = useState(false);
+  const [templateChannel, setTemplateChannel] = useState<TemplateChannel>("auto");
+  const [targetPrefs, setTargetPrefs] = useState<TargetPreferences | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [target, setTarget] = useState("");
   const [message, setMessage] = useState("");
@@ -65,9 +94,12 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   const garminCount = showGarmin ? week.days.reduce((n, day) => n + (day.garmin_events?.length ?? 0), 0) : 0;
   const writable = !isDemoSession() && (week.role === "owner" || week.role === "head" || ["running", "cycling", "swimming", "strength"].includes(week.role));
   const canUse = (item: Template) => week.role === "owner" || week.role === "head" || week.role === item.sport;
-  const stock = presets.map(p => ({ ...p, name: t("planner." + p.id) })).filter(canUse);
+  const fallbackStock: LibraryItem[] = presets.map(p => ({ ...p, name: t("planner." + p.id) })).filter(canUse);
+  const stock = (curated.length > 0 ? curated : fallbackStock).filter(canUse);
   const personal = custom.filter(canUse);
   const items = [...stock, ...personal];
+  const experience = week.plan?.experience ?? "beginner_lt_1y";
+  const locale = (i18n.resolvedLanguage ?? i18n.language ?? "ru").startsWith("en") ? "en" : "ru";
   const sessions = week.days.flatMap(d => d.planned.filter(s => s.status === "planned").map(session => ({ session, day: d.date })));
   const formatDay = (date: string, options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(new Date(date + "T12:00:00Z"));
@@ -88,7 +120,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   const [targetValue, setTargetValue] = useState("");
   const [rangeFrom, setRangeFrom] = useState("");
   const [rangeTo, setRangeTo] = useState("");
-  const zonePercents: Record<string, string> = { Z1: "55%", Z2: "70%", Z3: "85%", Z4: "100%", Z5: "112%" };
+  const zonePercents: Record<string, string> = { Z1: "50%", Z2: "70%", Z3: "82%", Z4: "97%", Z5: "112%" };
   const basisOptionsFor = (s: string): TargetBasis[] => {
     if (s === "cycling") return ["powerZone", "watts", "wattsRange", "ftp", "hrZone", "hr", "hrRange"];
     if (s === "running") return ["powerZone", "paceZone", "paceKm", "paceRangeKm", "hrZone", "hr", "hrRange", "watts", "wattsRange", "ftp"];
@@ -167,6 +199,55 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   const copyRows = weekRows(week);
 
   useEffect(() => {
+    const abort = new AbortController();
+    void apiRequest<Methodology>(`/methodology?locale=${locale}`, { signal: abort.signal, auth: false })
+      .then(data => {
+        if (abort.signal.aborted || !Array.isArray(data?.templates) || data.templates.length === 0) return;
+        setCurated(
+          data.templates.map(item => ({
+            id: item.slug,
+            slug: item.slug,
+            name: item.title,
+            sport: item.sport,
+            dsl: item.dsl,
+            summary: item.summary,
+            minLevel: item.min_level,
+            category: item.category,
+            durationSec: item.duration_sec,
+            distanceM: item.distance_m,
+          })),
+        );
+      })
+      .catch(() => { /* fallback presets remain available */ });
+    return () => abort.abort();
+  }, [locale]);
+  useEffect(() => {
+    if (week.role !== "owner" || isDemoSession()) return;
+    const abort = new AbortController();
+    void apiRequest<UserProfile>("/profile", { signal: abort.signal })
+      .then(data => {
+        if (!abort.signal.aborted && data?.target_preferences) setTargetPrefs(data.target_preferences);
+      })
+      .catch(() => { /* optional target prefs */ });
+    return () => abort.abort();
+  }, [week.role]);
+  useEffect(() => {
+    const openFromUrl = () => {
+      const url = new URL(window.location.href);
+      const slug = url.searchParams.get("template");
+      if (!slug || !writable || curated.length === 0) return;
+      const matched = curated.find(item => item.slug === slug && canUse(item));
+      if (!matched) return;
+      url.searchParams.delete("template");
+      window.history.replaceState(window.history.state, "", url);
+      if (!plan) createSeason?.(today);
+      else open({ kind: "add", item: matched }, firstDate ?? (within(monday) ? monday : plan.start));
+    };
+    openFromUrl();
+    window.addEventListener("popstate", openFromUrl);
+    return () => window.removeEventListener("popstate", openFromUrl);
+  }, [curated, plan, writable]);
+  useEffect(() => {
     if (!writable) return;
     const abort = new AbortController();
     void apiRequest<LibraryItem[]>("/calendar/templates", { signal: abort.signal })
@@ -190,6 +271,10 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   }, [panel]);
   function open(value: Panel, date = monday) {
     if (!panel) opener.current = document.activeElement as HTMLElement;
+    if (value.kind === "add") {
+      const allowed = targetChannelsForSport(value.item.sport);
+      setTemplateChannel(curr => (allowed.includes(curr) ? curr : "auto"));
+    }
     setFailure(""); setMessage(""); setTarget(date); setPanel(value);
   }
   function close() {
@@ -232,6 +317,14 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   function add(item: Template, date: string) {
     insert([{ name: item.name, sport: item.sport, dsl: item.dsl, date }], date);
   }
+  function pickTemplate(item: LibraryItem, day: string, channel: TemplateChannel = templateChannel) {
+    const dsl = applyTemplateChannel(item.dsl, item.sport, channel);
+    if (exceedsExperience(item.minLevel, experience)) {
+      open({ kind: "confirmTemplate", item, day, channel }, day);
+      return;
+    }
+    add({ name: item.name, sport: item.sport, dsl }, day);
+  }
   function move(session: ScheduledSession, from: string, day: string) {
     if (from === day) return;
     void run(async () => {
@@ -251,24 +344,62 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
     const source = drag.current;
     drag.current = null; setHover("");
     if (!source || !within(day) || pending) return;
-    if ("item" in source) add(source.item, day);
+    if ("item" in source) pickTemplate(source.item, day, "auto");
     else move(source.session, source.day, day);
   }
+  const availableSports = [...new Set(items.map(item => item.sport))];
+  const activeSport = availableSports.includes(templateSport) ? templateSport : "all";
+  const sidebarStock = stock.filter(item => showAllLevels || !exceedsExperience(item.minLevel, experience));
+  const hasSidebarAdvanced = stock.some(item => exceedsExperience(item.minLevel, experience));
+  const availableCategories = [...new Set(
+    stock
+      .filter(item => activeSport === "all" || item.sport === activeSport)
+      .map(item => item.category)
+      .filter((c): c is string => !!c),
+  )];
+  const activeCategory = availableCategories.includes(templateCategory) ? templateCategory : "all";
+  const filteredStock = stock.filter(item =>
+    (activeSport === "all" || item.sport === activeSport)
+    && (activeCategory === "all" || item.category === activeCategory)
+    && (showAllLevels || !exceedsExperience(item.minLevel, experience)),
+  );
+  const filteredPersonal = personal.filter(item =>
+    (activeSport === "all" || item.sport === activeSport) && activeCategory === "all",
+  );
+  const hasAdvancedTemplates = stock.some(item =>
+    (activeSport === "all" || item.sport === activeSport)
+    && (activeCategory === "all" || item.category === activeCategory)
+    && exceedsExperience(item.minLevel, experience),
+  );
+  const activeChannelOptions: TemplateChannel[] = activeSport === "all"
+    ? ["auto", "pace", "cp", "ftp", "css", "hr"]
+    : targetChannelsForSport(activeSport);
   function templateButton(item: LibraryItem, day?: string) {
     const minutes = /^(\d+)m (Z[1-5])$/.exec(item.dsl);
-    const description = minutes ? minutes[1] + " " + t("unit.minute") + " · " + minutes[2] :
-      item.id === "swim" ? t("planner.swimSet") : item.dsl;
+    const description = item.durationSec
+      ? duration(item.durationSec)
+      : item.distanceM
+        ? `${Math.round(item.distanceM)} ${t("planner.meters")}`
+        : minutes ? minutes[1] + " " + t("unit.minute") + " · " + minutes[2] :
+          item.id === "swim" ? t("planner.swimSet") : item.dsl;
+    const aboveLevel = exceedsExperience(item.minLevel, experience);
     return <button key={item.id} type="button" className="wk-card" data-sport={item.sport}
       disabled={pending} draggable={!day && !!plan} onDragStart={e => dragStart(e, { item })}
       onDragEnd={() => { drag.current = null; setHover(""); }}
-      onClick={() => day ? add(item, day) : open({ kind: "add", item }, within(monday) ? monday : plan?.start)}>
-      <strong>{item.name}</strong><small>{t("sport." + item.sport)} · {description}</small>
+      onClick={() => day ? pickTemplate(item, day) : open({ kind: "add", item }, within(monday) ? monday : plan?.start)}>
+      <strong>{item.name}</strong>
+      <small>{t("sport." + item.sport)} · {description}</small>
+      {item.summary && <small className="block line-clamp-2 !text-[var(--eh-ink-2)]">{item.summary}</small>}
+      {aboveLevel && item.minLevel && <small className="block !text-[var(--eh-warn)]">
+        {t("planner.levelWarning", { level: t("experience." + item.minLevel) })}
+      </small>}
     </button>;
   }
   const panelTitle = !panel ? "" : panel.kind === "week" ? t("planner.copyWeek")
     : panel.kind === "garmin" ? panel.title
     : panel.kind === "coach" ? t("coach.title")
     : panel.kind === "quick" ? t("planner.quick")
+    : panel.kind === "confirmTemplate" ? panel.item.name
     : (panel.kind === "library" || panel.kind === "custom") ? t("planner.addDay", { date: formatDay(panel.day, { day: "numeric", month: "long" }) })
     : panel.kind === "add" ? panel.item.name : panel.session.name ?? t("calendar.session");
   function matchEditor(session: ScheduledSession, date: string) {
@@ -491,7 +622,11 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
     {!plan && <p className="wk-hint">{t(garminCount ? "garminFeed.localSeason" : "planner.noSeason")} {writable && week.role === "owner" && createSeason && <button className="underline" onClick={() => createSeason(week.days.some(d => d.date === today) ? today : monday)}>{t("calendar.createTitle")}</button>}</p>}
     <div className="wk-layout" data-library={!!plan && writable && libraryOpen}>
       {plan && writable && libraryOpen && <aside className="wk-library"><h4>{t("planner.library")}</h4>
-        <div>{stock.map(item => templateButton(item))}</div>
+        {hasSidebarAdvanced && <label className="mb-2 !flex !flex-row items-center gap-1.5 text-xs">
+          <input type="checkbox" checked={showAllLevels} onChange={e => setShowAllLevels(e.target.checked)} />
+          {t("planner.showAllLevels")}
+        </label>}
+        <div>{sidebarStock.map(item => templateButton(item))}</div>
         {personal.length > 0 && <><h4>{t("planner.personal")}</h4><div>{personal.map(item => templateButton(item))}</div></>}{templatesFailed && <small>{t("planner.templatesError")}</small>}</aside>}
       <ol className="wk-days">{week.days.map(day => <li key={day.date} data-day={day.date} data-today={day.date === today} data-over={hover === day.date}
         onDragOver={e => { if (drag.current && within(day.date) && !pending) { e.preventDefault(); setHover(day.date); } }}
@@ -579,7 +714,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
             {["Z1", "Z2", "Z3", "Z4", "Z5"].map(z => (
               <option key={z} value={z}>
                 {targetBasis === "powerZone" && sport === "cycling"
-                  ? `${t("planner." + z)} · ${z} (${zonePercents[z]} FTP)`
+                  ? `${t("planner." + z)} · ${z} (${zonePercents[z]} CP/FTP)`
                   : `${t("planner." + z)} · ${z}`}
               </option>
             ))}
@@ -621,7 +756,83 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
       </form>}
       {panel.kind === "library" && <>
         <p className="wk-hint">{t("planner.presetHint")}</p>
-        <div className="wk-choices">{items.map(item => templateButton(item, panel.day))}</div></>}
+        <div className="mb-3 flex flex-wrap items-end gap-2">
+          {availableSports.length > 1 && <label className="text-xs">{t("workout.sport")}
+            <select className={INPUT} aria-label={t("workout.sport")} value={activeSport} onChange={e => {
+              const nextSport = e.target.value;
+              setTemplateSport(nextSport);
+              setTemplateCategory("all");
+              const nextChannels = nextSport === "all" ? ["auto", "pace", "cp", "ftp", "css", "hr"] : targetChannelsForSport(nextSport);
+              if (!nextChannels.includes(templateChannel)) setTemplateChannel("auto");
+            }}>
+              <option value="all">{t("planner.allSports")}</option>
+              {availableSports.map(s => <option key={s} value={s}>{t("sport." + s)}</option>)}
+            </select>
+          </label>}
+          {availableCategories.length > 1 && <label className="text-xs">{t("planner.templateCategoryLabel")}
+            <select className={INPUT} aria-label={t("planner.templateCategoryLabel")} value={activeCategory}
+              onChange={e => setTemplateCategory(e.target.value)}>
+              <option value="all">{t("templateCategory.all")}</option>
+              {availableCategories.map(cat => <option key={cat} value={cat}>{t("templateCategory." + cat)}</option>)}
+            </select>
+          </label>}
+          <label className="text-xs">{t("planner.targetChannelLabel")}
+            <select className={INPUT} aria-label={t("planner.targetChannelLabel")} value={templateChannel}
+              onChange={e => setTemplateChannel(e.target.value as TemplateChannel)}>
+              {activeChannelOptions.map(ch => <option key={ch} value={ch}>
+                {ch === "auto" && targetPrefs ? t("targetChannel.autoSaved") : t("targetChannel." + ch)}
+              </option>)}
+            </select>
+          </label>
+          {hasAdvancedTemplates && <label className="!flex !flex-row items-center gap-1.5 pb-2 text-xs">
+            <input type="checkbox" checked={showAllLevels} onChange={e => setShowAllLevels(e.target.checked)} />
+            {t("planner.showAllLevels")}
+          </label>}
+        </div>
+        {filteredStock.length === 0 && filteredPersonal.length === 0 ? (
+          <div className="my-3 space-y-2 rounded-xl bg-[var(--eh-subtle)] p-3 text-xs">
+            <p className="text-[var(--eh-ink-2)]">
+              {t(hasAdvancedTemplates ? "planner.advancedOnlyCategory" : "planner.noTemplatesInFilter")}
+            </p>
+            {hasAdvancedTemplates && !showAllLevels && (
+              <button type="button" className={SECONDARY_BUTTON} onClick={() => setShowAllLevels(true)}>
+                {t("planner.showAllLevels")}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="wk-choices">
+            {filteredStock.map(item => templateButton(item, panel.day))}
+            {filteredPersonal.map(item => templateButton(item, panel.day))}
+          </div>
+        )}
+        <p className="mt-3 text-xs"><Link className="journal-link" to="/calendar?tool=thresholds" onClick={close}>
+          {t("thresholds.openSettings")}
+        </Link></p>
+      </>}
+      {panel.kind === "confirmTemplate" && <div className="space-y-3">
+        <p className="text-sm text-[var(--eh-warn)]">
+          {t("planner.beginnerCaution", {
+            level: t("experience." + (panel.item.minLevel ?? "experienced_5y_plus")),
+          })}
+        </p>
+        {panel.item.summary && <p className="wk-hint">{panel.item.summary}</p>}
+        <p className="wk-dsl">{applyTemplateChannel(panel.item.dsl, panel.item.sport, panel.channel)}</p>
+        <div className="wk-actions">
+          <button type="button" disabled={pending} className={SECONDARY_BUTTON}
+            onClick={() => open({ kind: "library", day: panel.day }, panel.day)}>
+            {t("planner.chooseAnother")}
+          </button>
+          <button type="button" disabled={pending} className="wk-primary"
+            onClick={() => add({
+              name: panel.item.name,
+              sport: panel.item.sport,
+              dsl: applyTemplateChannel(panel.item.dsl, panel.item.sport, panel.channel),
+            }, panel.day)}>
+            {t("planner.addAnyway")}
+          </button>
+        </div>
+      </div>}
       {panel.kind === "custom" && <form onSubmit={e => { e.preventDefault(); if (draft.name.trim()) add(draft, panel.day); }}>
         <label>{t("workout.name")}<input className={INPUT} required maxLength={120} value={draft.name}
           onChange={e => setDraft({ ...draft, name: e.target.value })}/></label>
@@ -674,12 +885,33 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
         e.preventDefault();
         if (panel.kind === "move") move(panel.session, panel.day, target);
         else if (panel.kind === "copy") insert([{ source: panel.session.id, version: panel.session.version, date: target }], target);
-        else if (panel.kind === "add") add(panel.item, target);
-      }}><label>{t("calendar.sessionDate")}
-        <input required type="date" className={INPUT} min={plan?.start} max={plan?.end} value={target}
-          onChange={e => setTarget(e.target.value)} /></label>
+        else if (panel.kind === "add") {
+          const dsl = applyTemplateChannel(panel.item.dsl, panel.item.sport, templateChannel);
+          add({ name: panel.item.name, sport: panel.item.sport, dsl }, target);
+        }
+      }}>
+        {panel.kind === "add" && panel.item.summary && <p className="wk-hint">{panel.item.summary}</p>}
+        {panel.kind === "add" && exceedsExperience(panel.item.minLevel, experience) && (
+          <p className="mb-2 text-xs text-[var(--eh-warn)]">
+            {t("planner.beginnerCaution", {
+              level: t("experience." + (panel.item.minLevel ?? "experienced_5y_plus")),
+            })}
+          </p>
+        )}
+        <label>{t("calendar.sessionDate")}
+          <input required type="date" className={INPUT} min={plan?.start} max={plan?.end} value={target}
+            onChange={e => setTarget(e.target.value)} /></label>
+        {panel.kind === "add" && <label className="mt-2 block">{t("planner.targetChannelLabel")}
+          <select className={INPUT} value={templateChannel} onChange={e => setTemplateChannel(e.target.value as TemplateChannel)}>
+            {targetChannelsForSport(panel.item.sport).map(ch => <option key={ch} value={ch}>
+              {ch === "auto" && targetPrefs ? t("targetChannel.autoSaved") : t("targetChannel." + ch)}
+            </option>)}
+          </select>
+        </label>}
         <button className="wk-primary" disabled={pending || !target || !within(target) || (panel.kind === "move" && panel.day === target)}>
-          {t("planner." + panel.kind)}</button></form>}
+          {panel.kind === "add" && exceedsExperience(panel.item.minLevel, experience)
+            ? t("planner.addAnyway")
+            : t("planner." + panel.kind)}</button></form>}
       {failure && <p role="alert">{failure}</p>}
     </dialog>}
   </>;
