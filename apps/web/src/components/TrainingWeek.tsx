@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ShareCardModal } from "./ShareCardModal";
 import { WeekPlanner, type UndoAction } from "./WeekPlanner";
 import { apiRequest, type Proposal } from "../api";
+import { isDemoSession } from "../authSession";
 import { isoDayOffset, todayIso } from "../format";
 import { INPUT, LABEL, MUTED, SECONDARY_BUTTON, SECTION_TITLE } from "../styles";
 
@@ -28,6 +30,8 @@ export function TrainingWeek({ athlete, selectAthlete, planId, onChanged, create
   const [pending, setPending] = useState(false);
   const [athletes, setAthletes] = useState<Athlete[]>([]);
   const [rosterError, setRosterError] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const demo = isDemoSession();
   useEffect(() => {
     if (hideRoster) return;
     const abort = new AbortController();
@@ -63,7 +67,12 @@ export function TrainingWeek({ athlete, selectAthlete, planId, onChanged, create
       </label>}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className={SECTION_TITLE}>{week ? dateLabel(week.days[0].date)+" – "+dateLabel(week.days[6].date) : t("calendar.week")}</h3>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
+          {!athlete && !demo && (
+            <button type="button" disabled={pending} className={SECONDARY_BUTTON} onClick={() => setShareOpen(true)}>
+              {t("stats.shareWeek")}
+            </button>
+          )}
           <button type="button" disabled={pending} className={SECONDARY_BUTTON} aria-label={t("calendar.prevWeek")} onClick={() => setDay(isoDayOffset(day, -7))}>←</button>
           <button type="button" disabled={pending} className={SECONDARY_BUTTON} onClick={() => setDay(todayIso())}>{t("calendar.thisWeek")}</button>
           <button type="button" disabled={pending} className={SECONDARY_BUTTON} aria-label={t("calendar.nextWeek")} onClick={() => setDay(isoDayOffset(day, 7))}>→</button>
@@ -73,6 +82,14 @@ export function TrainingWeek({ athlete, selectAthlete, planId, onChanged, create
         : week ? <WeekPlanner review={athlete ? undefined : review} key={week.owner + (week.plan?.id ?? "") + week.days[0].date} week={week} refresh={() => { setRefresh(n => n+1); onChanged(); }}
           navigate={setDay} createSeason={createSeason} undo={undo?.path.startsWith(`/calendar/${week.owner}/plans/${week.plan?.id}/`) ? undo : null}
           setUndo={setUndo} pending={pending} setPending={setPending} /> : <p className={MUTED}>{t("common.loading")}</p>}
+      {shareOpen && (
+        <ShareCardModal
+          activities={[]}
+          initialMode="week"
+          initialDate={day}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
     </section>
   );
 }

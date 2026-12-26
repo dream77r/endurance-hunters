@@ -68,10 +68,13 @@ class WorkoutDslError(ValueError):
 class Thresholds:
     ftp_watts: float | None = None
     threshold_hr_bpm: float | None = None
+    max_hr_bpm: float | None = None
     css_mps: float | None = None
     threshold_pace_sec_km: float | None = None
     running_cp_watts: float | None = None
     cycling_cp_watts: float | None = None
+    tte_sec: float | None = None
+    weight_kg: float | None = None
 
 
 @dataclass(frozen=True)
