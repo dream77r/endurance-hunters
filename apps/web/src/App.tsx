@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { apiRequest, isUserProfile, type Navigator, type UserProfile } from "./api";
 import { AuthPanel } from "./components/AuthPanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { FeedbackModal } from "./components/FeedbackModal";
 import { GitHubLink } from "./components/GitHubLink";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { OnboardingTour, TOUR_DONE_KEY } from "./components/OnboardingTour";
@@ -59,6 +60,13 @@ const icons: Record<string, string> = {
   settings: "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 0 0-4 0",
 };
 
+const menuIcons: Record<string, string> = {
+  library: "M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2V4Zm20 0h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7V4Z",
+  pro: "M3 17l6-6 4 4 8-8m0 0h-5m5 0v5",
+  tips: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.3-11.5a2.5 2.5 0 0 1 4.8.8c0 1.7-2.5 2-2.5 3.4m0 3.3h.01",
+  feedback: "M8 7a4 4 0 0 1 8 0v1h-8V7Zm-1 4h10v4a5 5 0 0 1-10 0v-4ZM4 9l3 2m13-2-3 2M3 14h4m10 0h4M5 19l2.5-2M19 19l-2.5-2M9 4 7.5 2.5M15 4l1.5-1.5",
+};
+
 export default function App() {
   const { t } = useTranslation();
   const route = useRoute();
@@ -75,6 +83,7 @@ export default function App() {
   });
   const [tourRequested, setTourRequested] = useState(false);
   const [tourRun, setTourRun] = useState(0);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   function handleSessionChange(authenticated: boolean) {
     setHasSession(authenticated);
@@ -157,10 +166,11 @@ export default function App() {
       {NAV.filter(item => (hasSession || (item.key !== "pro" && item.key !== "stats")) && (!primary || Boolean(icons[item.key]) === daily))
         .map(item => {
           const active = route.name === item.route || (item.key === "stats" && route.name === "pro");
+          const iconPath = daily ? icons[item.key] : (menuIcons[item.key] ?? icons[item.key]);
           return (
         <li key={item.key}>
           <Link to={item.to} data-nav-key={item.key} aria-current={active ? "page" : undefined}>
-            {daily && <svg aria-hidden="true" viewBox="0 0 24 24"><path d={icons[item.key]} /></svg>}
+            {iconPath && <svg aria-hidden="true" viewBox="0 0 24 24"><path d={iconPath} /></svg>}
             {t(daily && item.key === "pro" ? "pro.title" : daily && item.key === "clubs" ? "social.clubsTitle" : `nav.${item.key}`)}
           </Link>
         </li>
@@ -210,9 +220,21 @@ export default function App() {
                     setTourRun((value) => value + 1);
                   }}
                 >
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d={menuIcons.tips} /></svg>
                   {t("tour.showTips")}
                 </button>
               )}
+              <button
+                type="button"
+                className="journal-tips-button"
+                onClick={() => {
+                  if (menu.current) menu.current.open = false;
+                  setFeedbackOpen(true);
+                }}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d={menuIcons.feedback} /></svg>
+                {t("feedback.menuButton")}
+              </button>
               {primary && profile && (
                 <div className="journal-profile-section">
                   <Link
@@ -284,6 +306,12 @@ export default function App() {
         </Suspense>
       </ErrorBoundary>
       {showTour && <OnboardingTour key={tourRun} onDone={closeTour} />}
+      <FeedbackModal
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        hasSession={hasSession}
+        defaultEmail={profile?.email}
+      />
     </div>
   );
 }

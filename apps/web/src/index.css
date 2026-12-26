@@ -321,7 +321,7 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
   border:1px solid var(--eh-border);border-radius:16px;box-shadow:0 14px 36px rgb(34 35 43 / 0.12);
   width:min(19rem,calc(100% - 2rem));max-height:70dvh;overflow:auto;
 }
-.journal-menu a {display:flex;align-items:center;padding:.65rem .5rem;min-height:44px;border-radius:10px}
+.journal-menu a {display:flex;align-items:center;gap:.6rem;padding:.65rem .5rem;min-height:44px;border-radius:10px}
 .journal-menu a:hover,.journal-menu a[aria-current] {background:var(--eh-blush);color:var(--eh-salmon-deep);font-weight:600}
 .journal-profile {
   display:flex;gap:.5rem;padding:.5rem 0 .25rem;align-items:center;justify-content:space-between;
@@ -951,7 +951,7 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
 
 /* Calm onboarding tour & contextual help tips (B1 Salmon without green) */
 .journal-tips-button {
-  display: flex;align-items: center;width: 100%;min-height: 44px;padding: .65rem .5rem;
+  display: flex;align-items: center;gap: .6rem;width: 100%;min-height: 44px;padding: .65rem .5rem;
   border: 0;border-radius: 10px;background: transparent;font: inherit;color: var(--eh-ink);
   text-align: left;transition: background-color .15s,color .15s;
 }

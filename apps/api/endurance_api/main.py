@@ -31,6 +31,7 @@ from endurance_api.routers import (
     athlete_facts,
     calendar,
     card_discussion,
+    feedback,
     integrations,
     oauth,
     planning,
@@ -41,7 +42,7 @@ from endurance_api.routers import (
     state_window,
     tokens,
 )
-from endurance_api.services import worker_queue
+from endurance_api.services import feedback_notify, worker_queue
 from endurance_api.services.garmin_details import run_detail_due
 from endurance_api.services.garmin_schedule import (
     run_activity_due,
@@ -72,6 +73,8 @@ PRIVATE_PREFIXES = (
     "/api/v1/achievements",
     "/api/v1/coaches/",
     "/api/v1/waitlist",
+    "/api/v1/feedback",
+    "/api/v1/admin/feedback",
 )
 
 _PUBLIC_SHOWCASE = re.compile(r"^/api/v1/coaches/[^/]+/showcase$")
@@ -179,6 +182,7 @@ def create_app(
     app.state.wearables_transport = None
     app.state.send_verification = partial(email.send_verification, config)
     app.state.send_otp_email = partial(email.send_otp_email, config)
+    app.state.notify_feedback = feedback_notify.notify_feedback
     app.state.telegram_keys = telegram.TelegramJWKClient(telegram.JWKS_URI, timeout=5)
     for router in (email.router, passkeys.router, telegram.router):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(signing_key)])
@@ -198,6 +202,7 @@ def create_app(
     app.include_router(public_beta.router, prefix="/api/v1")
     app.include_router(card_discussion.router, prefix="/api/v1")
     app.include_router(ai_coach.router, prefix="/api/v1")
+    app.include_router(feedback.router, prefix="/api/v1")
 
     @app.middleware("http")
     async def cache_control(request: Request, call_next: RequestResponseEndpoint) -> Response:
