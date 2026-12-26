@@ -892,3 +892,46 @@ export type AvailabilityConfirmation = AvailabilitySelection & Pick<Availability
   request_id: string; confirmed: true;
 };
 export type AvailabilityReceipt = { request_id: string; preview: AvailabilityPreview; undone: boolean };
+
+export type FeedbackKind = "bug" | "idea";
+export type FeedbackStatus = "new" | "in_progress" | "resolved" | "dismissed";
+
+export type FeedbackCreatedResponse = {
+  id: string;
+  kind: FeedbackKind;
+  status: FeedbackStatus;
+  has_screenshot: boolean;
+  created_at: string;
+};
+
+export type FeedbackItem = {
+  id: string;
+  kind: FeedbackKind;
+  status: FeedbackStatus;
+  message: string;
+  page_url: string;
+  user_agent: string;
+  viewport: string;
+  locale: string;
+  contact_email: string | null;
+  user_id: string | null;
+  user_email: string | null;
+  user_display_name: string | null;
+  has_screenshot: boolean;
+  admin_note: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type FeedbackCounts = {
+  total: number;
+  new: number;
+  in_progress: number;
+  resolved: number;
+  dismissed: number;
+};
+
+export type AdminFeedbackListResponse = {
+  items: FeedbackItem[];
+  counts: FeedbackCounts;
+};

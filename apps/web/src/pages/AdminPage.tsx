@@ -8,6 +8,7 @@ import {
   type AiCoachAdminOverviewResponse,
   type AiCoachProvider,
 } from "../api";
+import { AdminFeedbackSection } from "../components/AdminFeedbackSection";
 import { Link } from "../router";
 import {
   CARD,
@@ -577,6 +578,8 @@ export function AdminPage({ hasSession }: { hasSession: boolean }) {
               </button>
             </form>
           </section>
+
+          <AdminFeedbackSection />
         </>
       ) : null}
     </main>
