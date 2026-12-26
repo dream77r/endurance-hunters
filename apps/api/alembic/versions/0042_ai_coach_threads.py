@@ -67,7 +67,8 @@ def upgrade() -> None:
     op.execute(
         """
         ALTER TABLE ai_coach_messages
-            ADD COLUMN IF NOT EXISTS thread_id uuid NULL REFERENCES ai_coach_threads(id) ON DELETE CASCADE
+            ADD COLUMN IF NOT EXISTS thread_id uuid NULL
+            REFERENCES ai_coach_threads(id) ON DELETE CASCADE
         """
     )
 
