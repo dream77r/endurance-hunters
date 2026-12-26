@@ -19,7 +19,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from endurance_api.core.config import Settings
@@ -27,8 +27,10 @@ from endurance_api.mcp_server.tools import TOOLS, Guide, History, Window, visibl
 from endurance_api.models.activity import Activity, ActivitySegmentLap
 from endurance_api.models.ai_coach import (
     AiCoachConfig,
+    AiCoachMessage,
     AiCoachModelUsage,
     AiCoachServerSettings,
+    AiCoachThread,
     AiCoachTokenUsage,
 )
 from endurance_api.routers.state_window import state_window_out
@@ -94,6 +96,18 @@ class UpdateAthleteFactArgs(BaseModel):
     content: str = Field(min_length=1, max_length=500)
 
 
+class SearchCoachHistoryArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=1, max_length=200)
+    limit: int = Field(default=10, ge=1, le=20)
+    include_archived: bool = True
+
+
+_HISTORY_TOKEN_RE = re.compile(r"[\w%]+", re.UNICODE)
+_HISTORY_CONTENT_MAX = 600
+
+
 BUILTIN_COACH_TOOLS: dict[str, tuple[str, dict[str, Any]]] = {
     "create_season_plan": (
         "Create a season plan (12 weeks by default) and return its plan id. "
@@ -113,6 +127,12 @@ BUILTIN_COACH_TOOLS: dict[str, tuple[str, dict[str, Any]]] = {
         "Replace an existing athlete fact when the athlete corrects or refines it. "
         "old_content must repeat the current text from athlete_facts.",
         UpdateAthleteFactArgs.model_json_schema(),
+    ),
+    "search_coach_history": (
+        "Search the athlete's previous AI coach chat threads (including archived threads "
+        "by default) for earlier discussions, goals, advice, or decisions not visible "
+        "in the current chat window.",
+        SearchCoachHistoryArgs.model_json_schema(),
     ),
 }
 
@@ -514,6 +534,87 @@ def _fact_payload(row: Any) -> dict[str, Any]:
     }
 
 
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _search_coach_history(
+    db: Session,
+    owner: UUID,
+    arguments: dict[str, Any],
+) -> dict[str, Any]:
+    args = SearchCoachHistoryArgs.model_validate(arguments)
+    tokens: list[str] = []
+    for raw in _HISTORY_TOKEN_RE.findall(args.query.lower()):
+        cleaned = raw.strip("_")
+        if len(cleaned) >= 2 and cleaned not in tokens:
+            tokens.append(cleaned)
+        if len(tokens) >= 6:
+            break
+
+    if not tokens:
+        return {"query": args.query, "matches": []}
+
+    filters = [
+        AiCoachMessage.owner_id == owner,
+        AiCoachThread.owner_id == owner,
+        or_(
+            *(
+                AiCoachMessage.content.ilike(f"%{_escape_like(tok)}%", escape="\\")
+                for tok in tokens
+            )
+        ),
+    ]
+    if not args.include_archived:
+        filters.append(AiCoachThread.archived_at.is_(None))
+
+    rows = db.execute(
+        select(
+            AiCoachMessage.thread_id,
+            AiCoachThread.title,
+            AiCoachThread.archived_at,
+            AiCoachMessage.role,
+            AiCoachMessage.content,
+            AiCoachMessage.created_at,
+        )
+        .join(AiCoachThread, AiCoachThread.id == AiCoachMessage.thread_id)
+        .where(*filters)
+        .order_by(AiCoachMessage.created_at.desc())
+        .limit(max(args.limit * 5, 50))
+    ).all()
+
+    scored: list[tuple[int, float, dict[str, Any]]] = []
+    for thread_id, thread_title, archived_at, role, content, created_at in rows:
+        lower = content.lower()
+        hits = sum(1 for tok in tokens if tok in lower)
+        if hits == 0:
+            continue
+        snippet = content
+        if len(snippet) > _HISTORY_CONTENT_MAX:
+            snippet = snippet[: _HISTORY_CONTENT_MAX - 1].rstrip() + "…"
+        ts = created_at.timestamp() if created_at is not None else 0.0
+        scored.append(
+            (
+                hits,
+                ts,
+                {
+                    "thread_id": str(thread_id),
+                    "thread_title": thread_title,
+                    "archived": archived_at is not None,
+                    "role": role,
+                    "content": snippet,
+                    "created_at": created_at.isoformat() if created_at is not None else None,
+                },
+            )
+        )
+
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return {
+        "query": args.query,
+        "matches": [item[2] for item in scored[: args.limit]],
+    }
+
+
 def run_coach_tool(
     db: Session,
     owner: UUID,
@@ -542,6 +643,11 @@ def run_coach_tool(
         try:
             return _update_athlete_fact(db, owner, arguments)
         except (ValidationError, ValueError) as exc:
+            return {"error": str(exc)}
+    if name == "search_coach_history":
+        try:
+            return _search_coach_history(db, owner, arguments)
+        except ValidationError as exc:
             return {"error": str(exc)}
     if name not in TOOLS:
         return {"error": f"Unknown tool: {name}"}
@@ -684,6 +790,9 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
             "Endurance Hunters, и возвращай разговор к тренировкам. "
             "Опирайся на контекст ниже; вызывай get_training_history, get_state_window "
             "или get_methodology_guide только если для ответа реально не хватает деталей. "
+            "Если атлет спрашивает о прошлых беседах, прошлых советах или договорённостях, "
+            "которых нет в текущем чате, вызывай search_coach_history (она ищет по всем "
+            "его диалогам, включая архивные). "
             "Не выдумывай тренировки или показатели. "
             "СНАЧАЛА ОБСУЖДАЙ ПЛАН ТЕКСТОМ: на просьбу составить или изменить тренировки "
             "сначала кратко опиши предложение обычным текстом (дни, виды спорта, длительность, "
@@ -729,7 +838,10 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
             "return the conversation to training. "
             "Use the athlete context below first; call get_training_history, "
             "get_state_window, or get_methodology_guide only when you need more detail "
-            "than what is already provided. Never invent workouts or metrics. "
+            "than what is already provided. When the athlete refers to earlier chats, "
+            "past advice, or previous decisions not visible in this thread, call "
+            "search_coach_history (it searches all of the athlete's threads, including "
+            "archived ones). Never invent workouts or metrics. "
             "ALWAYS DISCUSS THE PLAN IN TEXT FIRST: when asked to build or change workouts, "
             "first outline the draft in plain text (days, sports, duration, zones; if "
             "thresholds are missing from context, note they can be set in Calendar → Thresholds) "
