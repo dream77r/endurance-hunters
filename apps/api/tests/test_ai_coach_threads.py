@@ -1,4 +1,4 @@
-"""Integration tests for persistent AI coach threads, soft-archive, and migration 0039."""
+"""Integration tests for persistent AI coach threads, soft-archive, and migration 0042."""
 
 from __future__ import annotations
 
@@ -217,22 +217,22 @@ def test_ai_coach_create_thread_endpoint(client, signup, monkeypatch: pytest.Mon
     assert archived.json()["archived_at"]
 
 
-def test_ai_coach_threads_migration_0039_backfills_and_roundtrips(database):
-    name = "eh_mig39_" + uuid4().hex
+def test_ai_coach_threads_migration_0042_backfills_and_roundtrips(database):
+    name = "eh_mig42_" + uuid4().hex
     admin = create_engine(database.url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     with admin.connect() as db:
         db.execute(text(f'CREATE DATABASE "{name}"'))
     engine = create_engine(database.url.set(database=name), hide_parameters=True)
     url = engine.url.render_as_string(hide_password=False)
     try:
-        run_alembic(url, "upgrade", "0038")
+        run_alembic(url, "upgrade", "0041")
         assert "ai_coach_threads" not in tables(engine)
         t0 = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
         with engine.begin() as db:
             owner = db.scalar(
                 text(
                     "INSERT INTO users(email,password_hash) "
-                    "VALUES ('mig39@example.org','test') RETURNING id"
+                    "VALUES ('mig42@example.org','test') RETURNING id"
                 )
             )
             db.execute(
@@ -250,7 +250,7 @@ def test_ai_coach_threads_migration_0039_backfills_and_roundtrips(database):
                 {"id": uuid4(), "owner": owner, "ts": t0 + timedelta(seconds=5)},
             )
 
-        run_alembic(url, "upgrade", "0039")
+        run_alembic(url, "upgrade", "0042")
         assert "ai_coach_threads" in tables(engine)
         with engine.begin() as db:
             thread_row = db.execute(
@@ -267,13 +267,20 @@ def test_ai_coach_threads_migration_0039_backfills_and_roundtrips(database):
                 {"tid": thread_row.id},
             )
             assert linked == 2
-            db.execute(text("DELETE FROM users WHERE email = 'mig39@example.org'"))
+            db.execute(text("DELETE FROM users WHERE email = 'mig42@example.org'"))
             assert db.scalar(text("SELECT count(*) FROM ai_coach_threads")) == 0
             assert db.scalar(text("SELECT count(*) FROM ai_coach_messages")) == 0
 
-        run_alembic(url, "downgrade", "0038")
+        run_alembic(url, "downgrade", "0041")
         assert "ai_coach_threads" not in tables(engine)
-        run_alembic(url, "upgrade", "0039")
+        run_alembic(url, "upgrade", "0042")
+        assert "ai_coach_threads" in tables(engine)
+
+        # Idempotency check: upgrading to 0042 when tables/columns already exist
+        # (matching production where ai_coach_threads was pre-created) must succeed.
+        with engine.begin() as db:
+            db.execute(text("UPDATE alembic_version SET version_num = '0041'"))
+        run_alembic(url, "upgrade", "0042")
         assert "ai_coach_threads" in tables(engine)
     finally:
         engine.dispose()

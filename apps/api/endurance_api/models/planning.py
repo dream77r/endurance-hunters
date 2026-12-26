@@ -110,6 +110,8 @@ class ThresholdVersion(Base):
     metric: Mapped[str] = mapped_column(Text)
     value: Mapped[float] = mapped_column(Double)
     effective_from: Mapped[date] = mapped_column(Date)
+    source: Mapped[str | None] = mapped_column(Text)
+    basis: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
 
 

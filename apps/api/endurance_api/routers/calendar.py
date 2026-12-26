@@ -276,8 +276,13 @@ def week(
     )
     dates = [monday + timedelta(days=n) for n in range(7)]
     return {
-        "plan": {"id": plan.id, "name": plan.name, "start": plan.start_date,
-                 "end": plan.end_date} if plan else None,
+        "plan": {
+            "id": plan.id,
+            "name": plan.name,
+            "start": plan.start_date,
+            "end": plan.end_date,
+            "experience": plan.experience,
+        } if plan else None,
         "role": role,
         "owner": owner,
         "blocks": blocks,

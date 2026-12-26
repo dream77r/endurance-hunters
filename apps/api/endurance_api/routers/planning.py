@@ -40,8 +40,21 @@ Sport = Literal["running", "cycling", "swimming", "strength"]
 ExportFormat = Literal["fit", "zwo", "erg", "mrc", "ics"]
 Device = Literal["garmin", "wahoo", "coros", "suunto", "apple_watch"]
 Metric = Literal[
-    "ftp_watts", "threshold_hr_bpm", "css_mps", "threshold_pace_sec_km",
-    "running_cp_watts", "cycling_cp_watts",
+    "ftp_watts",
+    "threshold_hr_bpm",
+    "max_hr_bpm",
+    "running_threshold_hr_bpm",
+    "running_max_hr_bpm",
+    "cycling_threshold_hr_bpm",
+    "cycling_max_hr_bpm",
+    "swimming_threshold_hr_bpm",
+    "swimming_max_hr_bpm",
+    "css_mps",
+    "threshold_pace_sec_km",
+    "running_cp_watts",
+    "cycling_cp_watts",
+    "tte_sec",
+    "weight_kg",
 ]
 
 class PlanIn(BaseModel):
@@ -75,6 +88,9 @@ class ThresholdIn(BaseModel):
     value: float = Field(gt=0, le=100000)
     effective_from: date
     recalculate_future: bool = True
+    source: Literal["manual", "confirmed_estimate"] | None = None
+    basis: str | None = Field(default=None, max_length=200)
+    upsert: bool = False
 
 
 class DevicePreviewIn(BaseModel):
@@ -121,12 +137,24 @@ def _plan_or_404(db: Session, owner: UUID, plan_id: UUID):
 
 @router.get("/methodology")
 def methodology(locale: Locale = "ru") -> dict[str, object]:
-    """Three independent axes, science cards and curated collections."""
+    """Three independent axes, science cards, collections, and workout templates."""
     return {
         "locale": locale,
         "axes": methodology_catalog.axis_catalog(locale),
         "science": methodology_catalog.science_catalog(locale),
         "collections": methodology_catalog.collection_catalog(locale),
+        "templates": methodology_catalog.template_catalog(locale),
+    }
+
+
+@router.get("/methodology/templates")
+def methodology_templates(
+    locale: Locale = "ru", sport: Sport | None = None
+) -> dict[str, object]:
+    """Curated bilingual workout templates optionally filtered by sport."""
+    return {
+        "locale": locale,
+        "templates": methodology_catalog.template_catalog(locale, sport=sport),
     }
 
 
@@ -319,6 +347,9 @@ def create_threshold(
             value=body.value,
             effective_from=body.effective_from,
             recalculate_future=body.recalculate_future,
+            source=body.source,
+            basis=body.basis,
+            upsert=body.upsert,
         )
     except service.ThresholdConflict as exc:
         raise HTTPException(409, "Threshold version already exists") from exc

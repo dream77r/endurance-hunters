@@ -11,13 +11,16 @@ import {
   type Plan,
   type PreviewDevice,
   type Proposal,
+  type TargetPreferences,
   type ThresholdVersion,
+  type UserProfile,
   type Workout,
 } from "../api";
-import { readSessionToken } from "../authSession";
+import { isDemoSession, readSessionToken } from "../authSession";
 import { formatDuration, formatPace, isoDayOffset, journalDate, todayIso } from "../format";
 import { Link } from "../router";
 import { TrainingWeek } from "../components/TrainingWeek";
+import { ThresholdsGuide } from "../components/ThresholdsGuide";
 import { HelpTip } from "../components/HelpTip";
 import { MethodologyCatalogue } from "./MethodologyPage";
 import {
@@ -61,14 +64,47 @@ function autoMethodology(goal: string, experience: string) {
     workout_focus: (GOALS as readonly string[]).includes(goal) ? goal : "endurance",
   };
 }
-const METRICS = [
-  "ftp_watts",
-  "running_cp_watts",
-  "cycling_cp_watts",
-  "threshold_hr_bpm",
-  "css_mps",
-  "threshold_pace_sec_km",
+const METRIC_GROUPS = [
+  {
+    groupKey: "sport.running",
+    items: [
+      "threshold_pace_sec_km",
+      "running_cp_watts",
+      "running_threshold_hr_bpm",
+      "running_max_hr_bpm",
+    ],
+  },
+  {
+    groupKey: "sport.cycling",
+    items: [
+      "cycling_cp_watts",
+      "ftp_watts",
+      "cycling_threshold_hr_bpm",
+      "cycling_max_hr_bpm",
+    ],
+  },
+  {
+    groupKey: "sport.swimming",
+    items: [
+      "css_mps",
+      "swimming_threshold_hr_bpm",
+      "swimming_max_hr_bpm",
+    ],
+  },
+  {
+    groupKey: "thresholds.groupGeneral",
+    items: [
+      "threshold_hr_bpm",
+      "max_hr_bpm",
+    ],
+  },
 ] as const;
+
+const DEFAULT_TARGET_PREFS: TargetPreferences = {
+  running: "auto",
+  cycling: "auto",
+  swimming: "auto",
+};
 
 const QUICK_BLOCKS = [
   { key: "workout.quickZ2", dsl: "15m Z2" },
@@ -110,6 +146,8 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
   const [methodologyManual, setMethodologyManual] = useState(false);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [thresholds, setThresholds] = useState<ThresholdVersion[]>([]);
+  const [targetPrefs, setTargetPrefs] = useState<TargetPreferences>(DEFAULT_TARGET_PREFS);
+  const [savingPrefs, setSavingPrefs] = useState(false);
   const [confirmedProposal, setConfirmedProposal] = useState<Proposal | null>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -201,9 +239,14 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
     }
   }
   useEffect(() => {
-    if (hasSession && new URLSearchParams(location.search).get("tool") === "thresholds") {
-      openTool("thresholds");
-    }
+    const syncTool = () => {
+      if (hasSession && new URLSearchParams(window.location.search).get("tool") === "thresholds") {
+        openTool("thresholds");
+      }
+    };
+    syncTool();
+    window.addEventListener("popstate", syncTool);
+    return () => window.removeEventListener("popstate", syncTool);
   }, [hasSession]);
 
   function fail(caught: unknown) {
@@ -266,6 +309,15 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
     void apiRequest<{ thresholds: ThresholdVersion[] }>("/thresholds", { signal: abort.signal })
       .then((data) => { if (!abort.signal.aborted) setThresholds(data.thresholds); })
       .catch((caught) => { if (!abort.signal.aborted) fail(caught); });
+    if (!isDemoSession()) {
+      void apiRequest<UserProfile>("/profile", { signal: abort.signal })
+        .then((data) => {
+          if (!abort.signal.aborted && data?.target_preferences) {
+            setTargetPrefs({ ...DEFAULT_TARGET_PREFS, ...data.target_preferences });
+          }
+        })
+        .catch(() => { /* optional profile preference fetch */ });
+    }
     void apiRequest<{ proposals: Proposal[] }>("/ai/proposals", { signal: abort.signal })
       .then((data) => { if (!abort.signal.aborted) setProposals(current => current.length ? current : data.proposals); })
       .catch((caught) => { if (!abort.signal.aborted) fail(caught); });
@@ -275,6 +327,36 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
   useEffect(() => {
     void loadWorkouts(planId);
   }, [planId, loadWorkouts]);
+
+  async function updateTargetPref<K extends keyof TargetPreferences>(
+    sport: K,
+    value: TargetPreferences[K],
+  ) {
+    if (!hasSession || isDemoSession() || savingPrefs) return;
+    const prev = targetPrefs;
+    const next = { ...targetPrefs, [sport]: value };
+    setTargetPrefs(next);
+    setSavingPrefs(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await apiRequest<UserProfile>("/profile", {
+        method: "PATCH",
+        body: { target_preferences: { [sport]: value } },
+      });
+      if (updated?.target_preferences) {
+        setTargetPrefs({ ...DEFAULT_TARGET_PREFS, ...updated.target_preferences });
+      }
+      setNotice(t("thresholds.prefsSaved"));
+      setWeekRevision((r) => r + 1);
+      await loadWorkouts(planId);
+    } catch (caught) {
+      setTargetPrefs(prev);
+      fail(caught);
+    } finally {
+      setSavingPrefs(false);
+    }
+  }
 
   function updateGoal(goal: string) {
     setPlanForm((current) =>
@@ -992,10 +1074,14 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
                 setThresholdForm({ ...thresholdForm, metric: event.target.value })
               }
             >
-              {METRICS.map((item) => (
-                <option key={item} value={item}>
-                  {t(`metric.${item}`)}
-                </option>
+              {METRIC_GROUPS.map((group) => (
+                <optgroup key={group.groupKey} label={t(group.groupKey)}>
+                  {group.items.map((item) => (
+                    <option key={item} value={item}>
+                      {t(`metric.${item}`)}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select></label>
             <label>{t("thresholds.value")}
@@ -1023,6 +1109,65 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
               {t("thresholds.add")}
             </button>
           </form>
+          {hasSession && !isDemoSession() ? (
+            <div className="mt-4 border-t border-[var(--eh-border)] pt-3">
+              <p className={LABEL}>{t("thresholds.targetPrefsTitle")}</p>
+              <p className={`mt-1 text-xs ${MUTED}`}>{t("thresholds.targetPrefsHint")}</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <label className="text-xs">
+                  {t("sport.running")}
+                  <select
+                    className={INPUT}
+                    aria-label={`${t("thresholds.targetPrefsTitle")} · ${t("sport.running")}`}
+                    disabled={savingPrefs}
+                    value={targetPrefs.running}
+                    onChange={(event) =>
+                      void updateTargetPref("running", event.target.value as TargetPreferences["running"])
+                    }
+                  >
+                    <option value="auto">{t("targetChannel.auto")}</option>
+                    <option value="pace">{t("targetChannel.pace")}</option>
+                    <option value="cp">{t("targetChannel.cp")}</option>
+                    <option value="hr">{t("targetChannel.hr")}</option>
+                  </select>
+                </label>
+                <label className="text-xs">
+                  {t("sport.cycling")}
+                  <select
+                    className={INPUT}
+                    aria-label={`${t("thresholds.targetPrefsTitle")} · ${t("sport.cycling")}`}
+                    disabled={savingPrefs}
+                    value={targetPrefs.cycling}
+                    onChange={(event) =>
+                      void updateTargetPref("cycling", event.target.value as TargetPreferences["cycling"])
+                    }
+                  >
+                    <option value="auto">{t("targetChannel.auto")}</option>
+                    <option value="cp">{t("targetChannel.cp")}</option>
+                    <option value="ftp">{t("targetChannel.ftp")}</option>
+                    <option value="hr">{t("targetChannel.hr")}</option>
+                  </select>
+                </label>
+                <label className="text-xs">
+                  {t("sport.swimming")}
+                  <select
+                    className={INPUT}
+                    aria-label={`${t("thresholds.targetPrefsTitle")} · ${t("sport.swimming")}`}
+                    disabled={savingPrefs}
+                    value={targetPrefs.swimming}
+                    onChange={(event) =>
+                      void updateTargetPref("swimming", event.target.value as TargetPreferences["swimming"])
+                    }
+                  >
+                    <option value="auto">{t("targetChannel.auto")}</option>
+                    <option value="css">{t("targetChannel.css")}</option>
+                    <option value="hr">{t("targetChannel.hr")}</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          ) : null}
+          <ThresholdsGuide />
         </div>
 
         <div className={CARD}>
@@ -1243,7 +1388,10 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
       </section>
 
       <section className="mt-10">
-        <MethodologyCatalogue compact initialExperience={planForm.experience} />
+        <MethodologyCatalogue
+          compact
+          initialExperience={plans.find((p) => p.id === planId)?.experience ?? planForm.experience}
+        />
       </section>
       </div>
       </details>}

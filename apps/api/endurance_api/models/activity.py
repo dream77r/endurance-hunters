@@ -1,11 +1,12 @@
 """Activity intake model: originals, activities, stages and source provenance."""
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Double,
     FetchedValue,
@@ -65,6 +66,10 @@ class Activity(Base):
     rpe: Mapped[int | None] = mapped_column(SmallInteger)
     interval_rpe: Mapped[list[dict[str, object]] | None] = mapped_column(JSONB)
     auto_share_blocked: Mapped[bool] = mapped_column(Boolean, server_default=FetchedValue())
+    exclude_from_analytics: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=FetchedValue()
+    )
+    analytics_threshold_date: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
 
 

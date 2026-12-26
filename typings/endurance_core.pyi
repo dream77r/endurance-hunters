@@ -120,10 +120,34 @@ class Metrics(TypedDict):
     trimp: float | None
     hrtss: float | None
     mmp_watts: tuple[float | None, ...]
+    mmp_extended_watts: tuple[float | None, ...]
     mmpace_sec_km: tuple[float | None, ...]
+    power_zones_sec: tuple[int, ...] | None
+    hr_zones_sec: tuple[int, ...] | None
     w_bal_j: list[float | None] | None
     decoupling_pct: float | None
     durability_pct: float | None
+
+class EfPoint(TypedDict):
+    day_offset: int
+    ef: float
+
+class EfTrend(TypedDict):
+    window_4w_median: float | None
+    window_12w_median: float | None
+    band_low: float | None
+    band_high: float | None
+    delta_pct: float | None
+    sample_count_4w: int
+    sample_count_12w: int
+    verdict: Literal["rising", "flat", "falling", "insufficient_data"]
+
+class FtpTteEstimate(TypedDict):
+    estimated_ftp_watts: float | None
+    estimated_tte_sec: int | None
+    basis: Literal["peak20m", "peak60m", "cp_model", "manual_only", "none"]
+    basis_window_sec: int | None
+    basis_peak_watts: float | None
 
 class PmcDay(TypedDict):
     ctl: float | None
@@ -155,3 +179,16 @@ def compute_pmc_series(
     loads: Channel, initial_ctl: float = ..., initial_atl: float = ...
 ) -> list[PmcDay]: ...
 def detect_intervals(samples: Channel, threshold: float) -> list[Interval]: ...
+def compute_mmp_curve(samples: Channel, windows_sec: Sequence[int]) -> list[float | None]: ...
+def compute_power_zones_7(
+    power_watts: Channel, ftp_watts: float | None
+) -> list[int] | None: ...
+def compute_hr_zones_5(
+    heart_rate_bpm: Channel, max_hr_bpm: float | None, threshold_hr_bpm: float | None
+) -> list[int] | None: ...
+def compute_ef_trend(points: Sequence[EfPoint]) -> EfTrend: ...
+def estimate_ftp_tte(
+    windows_sec: Sequence[int],
+    mmp_watts: Sequence[float | None],
+    confirmed_ftp_watts: float | None = ...,
+) -> FtpTteEstimate: ...

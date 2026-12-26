@@ -11,8 +11,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0039"
-down_revision = "0038"
+revision = "0042"
+down_revision = "0041"
 branch_labels = None
 depends_on = None
 
@@ -50,7 +50,7 @@ def _backfill_plan(rows: Iterable[Any]) -> list[dict[str, Any]]:
 def upgrade() -> None:
     op.execute(
         """
-        CREATE TABLE ai_coach_threads (
+        CREATE TABLE IF NOT EXISTS ai_coach_threads (
             id uuid PRIMARY KEY,
             owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             title varchar(120) NOT NULL DEFAULT '',
@@ -61,13 +61,13 @@ def upgrade() -> None:
         """
     )
     op.execute(
-        "CREATE INDEX idx_ai_coach_threads_owner_active_updated "
+        "CREATE INDEX IF NOT EXISTS idx_ai_coach_threads_owner_active_updated "
         "ON ai_coach_threads (owner_id, archived_at, updated_at DESC)"
     )
     op.execute(
         """
         ALTER TABLE ai_coach_messages
-            ADD COLUMN thread_id uuid NULL REFERENCES ai_coach_threads(id) ON DELETE CASCADE
+            ADD COLUMN IF NOT EXISTS thread_id uuid NULL REFERENCES ai_coach_threads(id) ON DELETE CASCADE
         """
     )
 
@@ -99,7 +99,7 @@ def upgrade() -> None:
 
     op.execute("ALTER TABLE ai_coach_messages ALTER COLUMN thread_id SET NOT NULL")
     op.execute(
-        "CREATE INDEX idx_ai_coach_messages_thread_created "
+        "CREATE INDEX IF NOT EXISTS idx_ai_coach_messages_thread_created "
         "ON ai_coach_messages (thread_id, created_at, id)"
     )
 

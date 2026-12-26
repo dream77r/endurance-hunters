@@ -6,6 +6,7 @@ function readTarget(text: string) {
   if (parts.length > 2) return null;
   const [main, pulse] = parts;
   if (pulse !== undefined && !/^\d*$/.test(pulse)) return null;
+  if (/^open$/i.test(main)) return { mode: "open", value: "", pulse };
   if (/^Z[1-5]$/.test(main)) return { mode: main, value: "", pulse };
   const hrZone = /^HR\s*Z([1-5])$/i.exec(main);
   if (hrZone) return { mode: "hrZone", value: "Z" + hrZone[1], pulse };
@@ -45,7 +46,8 @@ export function WorkoutTarget({ text, label, sport, change }: {
   const target = readTarget(text);
   if (!target) return <label>{label}<input className={INPUT} value={text} onChange={e => change(e.target.value)} /></label>;
   const { mode, value, pulse } = target;
-  const common = ["Z1", "Z2", "Z3", "Z4", "Z5"];
+  const zones = ["Z1", "Z2", "Z3", "Z4", "Z5"];
+  const common = [...zones, "open"];
   const modes = sport === "swimming"
     ? ["100m", "paceRange100m", "paceZone", "CSS", "hr", "hrRange", "hrZone"]
     : sport === "cycling"
@@ -55,6 +57,7 @@ export function WorkoutTarget({ text, label, sport, change }: {
         : ["hr", "hrRange", "hrZone", "FTP"];
   const options = [...new Set([...modes, ...common, mode])];
   function name(key: string): string {
+    if (key === "open") return t("planner.openTarget");
     if (key === "FTP" || key === "CP") return t(key === "FTP" ? "planner.percentOfFtp" : "planner.percentOfCp");
     if (key === "wattsRange") return t("planner.wattsRange");
     if (key === "hrRange") return t("planner.hrRange");
@@ -75,12 +78,14 @@ export function WorkoutTarget({ text, label, sport, change }: {
     if (kind === "hr" || kind === "hrRange") main = "HR "+val;
     if (kind === "hrZone") main = "HR "+(val || "Z2");
     const isHr = kind === "hr" || kind === "hrRange" || kind === "hrZone";
-    change(hr === undefined || isHr ? main : main+" + HR "+hr);
+    const isOpen = kind === "open";
+    change(hr === undefined || isHr || isOpen ? main : main+" + HR "+hr);
   }
   const pace = mode === "km" || mode === "100m";
   const paceRange = mode === "paceRangeKm" || mode === "paceRange100m";
   const isZone = mode === "hrZone" || mode === "paceZone";
   const isHrMode = mode === "hr" || mode === "hrRange" || mode === "hrZone";
+  const isOpenMode = mode === "open";
   const pulseField = (val: string, onChange: (v: string) => void) => <label className="text-xs">{name("hr")}
     <input type="number" className={INPUT+" max-w-24"} min={1} required value={val} onChange={e=>onChange(e.target.value)} />
   </label>;
@@ -120,7 +125,7 @@ export function WorkoutTarget({ text, label, sport, change }: {
     </label>}
     {isZone && <label className="text-xs">{t("planner.zone")}
       <select className={INPUT} value={value || "Z2"} onChange={e=>update(mode,e.target.value,pulse)}>
-        {common.map(z => <option key={z} value={z}>{t("planner."+z)} · {z}</option>)}
+        {zones.map(z => <option key={z} value={z}>{t("planner."+z)} · {z}</option>)}
       </select>
     </label>}
     {["FTP","CP","watts"].includes(mode) && <label className="text-xs">{name(mode)}
@@ -139,11 +144,11 @@ export function WorkoutTarget({ text, label, sport, change }: {
         onChange={e=>update(mode,e.target.value,pulse)} />
     </label>}
     {mode === "hr" && pulseField(value, val=>update(mode,val,undefined))}
-    {pulse !== undefined && !isHrMode && <>
+    {pulse !== undefined && !isHrMode && !isOpenMode && <>
       {pulseField(pulse,val=>update(mode,value,val))}
       <button type="button" className={SECONDARY_BUTTON} onClick={()=>update(mode,value,undefined)}>{t("planner.removeHr")}</button>
     </>}
-    {pulse === undefined && !isHrMode && (sport === "running" || sport === "cycling") &&
+    {pulse === undefined && !isHrMode && !isOpenMode && (sport === "running" || sport === "cycling") &&
       <button type="button" className={SECONDARY_BUTTON} onClick={()=>update(mode,value,"")}>{t("planner.addHr")}</button>}
   </>;
 }
