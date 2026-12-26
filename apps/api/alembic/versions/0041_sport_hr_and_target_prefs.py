@@ -2,8 +2,8 @@
 
 from alembic import op
 
-revision = "0040"
-down_revision = "0039"
+revision = "0041"
+down_revision = "0040"
 branch_labels = None
 depends_on = None
 
@@ -28,7 +28,8 @@ def _replace_metric_check(metrics: str) -> None:
 def upgrade() -> None:
     _replace_metric_check(_EXTENDED)
     op.execute(
-        "ALTER TABLE users ADD COLUMN target_preferences jsonb NOT NULL DEFAULT '{}'::jsonb"
+        "ALTER TABLE users "
+        "ADD COLUMN IF NOT EXISTS target_preferences jsonb NOT NULL DEFAULT '{}'::jsonb"
     )
 
 
