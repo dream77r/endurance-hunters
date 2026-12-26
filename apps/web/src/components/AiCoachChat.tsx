@@ -20,11 +20,14 @@ import {
   SUBTLE_CARD,
 } from "../styles";
 import {
+  archiveCoachThread,
   cancelCoachMessage,
-  clearCoachHistory,
   getCoachStoreSnapshot,
   loadCoachHistory,
+  loadOlderCoachMessages,
+  selectCoachThread,
   sendCoachMessage,
+  startNewCoachThread,
   subscribeCoachStore,
   updateProposalStatusInStore,
 } from "./aiCoachStore";
@@ -97,8 +100,12 @@ export function AiCoachChat({
   const [waitlistBusy, setWaitlistBusy] = useState(false);
   const [waitlistDone, setWaitlistDone] = useState(false);
   const [waitlistError, setWaitlistError] = useState<string | null>(null);
+  const [threadsOpen, setThreadsOpen] = useState(false);
+  const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
 
   const turns = store.turns;
+  const threads = store.threads;
   const sending = store.sending;
   const error = localError ?? store.error;
   const limitReached = store.limitReached;
@@ -377,12 +384,30 @@ export function AiCoachChat({
           ) : null}
           <HelpTip text={t("helpTip.coach")} />
         </span>
-        <span className="flex items-center gap-3">
+        <span className="flex flex-wrap items-center gap-3">
+          {threads.length > 0 ? (
+            <button
+              type="button"
+              className="underline"
+              aria-expanded={threadsOpen}
+              onClick={() => {
+                setConfirmArchiveId(null);
+                setThreadsOpen((open) => !open);
+              }}
+            >
+              {t("aiChat.threadsButton", { count: threads.length })}
+            </button>
+          ) : null}
           {turns.length > 0 ? (
             <button
               type="button"
               className="underline"
-              onClick={() => void clearCoachHistory()}
+              onClick={() => {
+                setLocalError(null);
+                setThreadsOpen(false);
+                setConfirmArchiveId(null);
+                startNewCoachThread();
+              }}
             >
               {t("aiChat.newChat")}
             </button>
@@ -392,6 +417,120 @@ export function AiCoachChat({
           </Link>
         </span>
       </div>
+
+      {threadsOpen ? (
+        <section
+          aria-label={t("aiChat.threadsTitle")}
+          className={`${SUBTLE_CARD} space-y-2 text-xs`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-[var(--eh-ink)]">{t("aiChat.threadsTitle")}</strong>
+            <span className="text-[var(--eh-ink-3)]">{t("aiChat.threadsHint")}</span>
+          </div>
+          {threads.length === 0 ? (
+            <p className={MUTED}>{t("aiChat.threadsEmpty")}</p>
+          ) : (
+            <ul className="max-h-60 space-y-1.5 overflow-y-auto">
+              {threads.map((thread) => {
+                const isActive = thread.id === store.activeThreadId;
+                const isConfirming = confirmArchiveId === thread.id;
+                const label = thread.title || thread.last_message_preview || t("aiChat.threadsUntitled");
+                const updatedDate = thread.updated_at ? thread.updated_at.slice(0, 10) : "";
+                return (
+                  <li
+                    key={thread.id}
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+                      isActive
+                        ? "border-[var(--eh-blush-border)] bg-[var(--eh-blush)]"
+                        : "border-[var(--eh-border)] bg-[var(--eh-bg)]"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      className="min-w-0 flex-1 text-left"
+                      aria-current={isActive ? "true" : undefined}
+                      disabled={sending}
+                      onClick={() => {
+                        setLocalError(null);
+                        setConfirmArchiveId(null);
+                        setThreadsOpen(false);
+                        void selectCoachThread(thread.id);
+                      }}
+                    >
+                      <span className="block truncate font-semibold text-[var(--eh-ink)]">
+                        {label}
+                      </span>
+                      <span className="block text-[11px] text-[var(--eh-ink-3)]">
+                        {updatedDate ? journalDate(updatedDate, locale) : t("common.noData")}
+                        {" · "}
+                        {t("aiChat.threadsCount", { count: thread.message_count })}
+                      </span>
+                    </button>
+                    {isConfirming ? (
+                      <span className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          className="font-semibold text-[var(--eh-error)] underline"
+                          disabled={archivingId === thread.id}
+                          onClick={() => {
+                            setArchivingId(thread.id);
+                            setLocalError(null);
+                            void archiveCoachThread(thread.id)
+                              .then((ok) => {
+                                if (!ok) setLocalError(t("aiChat.archiveThreadError"));
+                              })
+                              .finally(() => {
+                                setArchivingId(null);
+                                setConfirmArchiveId(null);
+                              });
+                          }}
+                        >
+                          {t("aiChat.archiveThreadConfirm")}
+                        </button>
+                        <button
+                          type="button"
+                          className="text-[var(--eh-ink-2)] underline"
+                          onClick={() => setConfirmArchiveId(null)}
+                        >
+                          {t("aiChat.archiveThreadCancel")}
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="shrink-0 text-[var(--eh-ink-3)] underline hover:text-[var(--eh-ink)]"
+                        disabled={sending || archivingId === thread.id}
+                        onClick={() => setConfirmArchiveId(thread.id)}
+                      >
+                        {t("aiChat.archiveThread")}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      {store.loadError ? (
+        <div
+          role="alert"
+          className={`${QUIET_PANEL} flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--eh-error)]`}
+        >
+          <p>{t("aiChat.loadHistoryError")}</p>
+          <button
+            type="button"
+            className={SECONDARY_BUTTON}
+            onClick={() => {
+              const sessionKey = readSessionToken() ?? "session";
+              void loadCoachHistory(sessionKey, true);
+            }}
+          >
+            {t("aiChat.retryLoadHistory")}
+          </button>
+        </div>
+      ) : null}
 
       {turns.length === 0 ? (
         <div className={`${SUBTLE_CARD} space-y-2`}>
@@ -414,6 +553,18 @@ export function AiCoachChat({
         </div>
       ) : (
         <div className="space-y-3">
+          {store.hasMore ? (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                className={SECONDARY_BUTTON}
+                disabled={store.loadingMore}
+                onClick={() => void loadOlderCoachMessages()}
+              >
+                {t("aiChat.loadOlderMessages")}
+              </button>
+            </div>
+          ) : null}
           {turns.map((turn) => {
             const visibleContent =
               turn.role === "assistant" ? stripLeakedToolMarkup(turn.content) : turn.content;
