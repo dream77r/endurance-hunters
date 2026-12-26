@@ -45,6 +45,7 @@ const NAV: Array<{ to: string; key: string; route: Route["name"] }> = [
   { to: "/", key: "today", route: "today" },
   { to: "/calendar", key: "calendar", route: "calendar" },
   { to: "/coach", key: "coach", route: "ai_coach" },
+  { to: "/stats", key: "stats", route: "stats" },
   { to: "/library", key: "library", route: "library" },
   { to: "/pro", key: "pro", route: "pro" },
   { to: "/settings", key: "settings", route: "settings" },
@@ -54,6 +55,7 @@ const icons: Record<string, string> = {
   today: "M3 17h18M6 20h12M7 14a5 5 0 0 1 10 0M12 3v3M4 6l2 2m14-2-2 2M2 12h2m16 0h2",
   calendar: "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M8 15h2",
   coach: "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 3v-3H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm4 5h8m-8 3h5",
+  stats: "M5 19v-7m7 7V5m7 14v-10M3 19h18",
   settings: "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 0 0-4 0",
 };
 
@@ -152,15 +154,18 @@ export default function App() {
   );
   const links = (daily: boolean) => (
     <ul>
-      {NAV.filter(item => (hasSession || item.key !== "pro") && (!primary || Boolean(icons[item.key]) === daily))
-        .map(item => (
+      {NAV.filter(item => (hasSession || (item.key !== "pro" && item.key !== "stats")) && (!primary || Boolean(icons[item.key]) === daily))
+        .map(item => {
+          const active = route.name === item.route || (item.key === "stats" && route.name === "pro");
+          return (
         <li key={item.key}>
-          <Link to={item.to} data-nav-key={item.key} aria-current={route.name === item.route ? "page" : undefined}>
+          <Link to={item.to} data-nav-key={item.key} aria-current={active ? "page" : undefined}>
             {daily && <svg aria-hidden="true" viewBox="0 0 24 24"><path d={icons[item.key]} /></svg>}
             {t(daily && item.key === "pro" ? "pro.title" : daily && item.key === "clubs" ? "social.clubsTitle" : `nav.${item.key}`)}
           </Link>
         </li>
-      ))}
+          );
+        })}
     </ul>
   );
   return (
@@ -252,8 +257,12 @@ export default function App() {
             } : undefined} />
           ) : route.name === "clubs" ? (
             <SocialClubsPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
-          ) : route.name === "pro" ? (
-            <ProAnalyticsPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
+          ) : route.name === "stats" || route.name === "pro" ? (
+            <ProAnalyticsPage
+              key={hasSession ? "athlete" : "guest"}
+              hasSession={hasSession}
+              initialTab={route.name === "stats" ? "summary" : "analytics"}
+            />
           ) : route.name === "settings" ? (
             <SettingsIntegrationsPage
               key={hasSession ? "athlete" : "guest"}

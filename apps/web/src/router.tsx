@@ -9,6 +9,7 @@ export type Route =
   | { name: "today" }
   | { name: "calendar" }
   | { name: "ai_coach" }
+  | { name: "stats" }
   | { name: "library" }
   | { name: "clubs" }
   | { name: "pro" }
@@ -28,6 +29,8 @@ export function parseRoute(pathname: string): Route {
       return { name: "calendar" };
     case "/coach":
       return { name: "ai_coach" };
+    case "/stats":
+      return { name: "stats" };
     case "/library":
       return { name: "library" };
     case "/clubs":

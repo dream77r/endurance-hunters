@@ -113,6 +113,8 @@ class Thresholds:
     threshold_pace_sec_km: float | None = None
     running_cp_watts: float | None = None
     cycling_cp_watts: float | None = None
+    tte_sec: float | None = None
+    weight_kg: float | None = None
     target_preferences: TargetPreferences = field(default_factory=TargetPreferences)
 
     def threshold_hr_for(self, sport: Sport) -> float | None:

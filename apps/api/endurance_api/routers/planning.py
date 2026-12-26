@@ -53,6 +53,8 @@ Metric = Literal[
     "threshold_pace_sec_km",
     "running_cp_watts",
     "cycling_cp_watts",
+    "tte_sec",
+    "weight_kg",
 ]
 
 class PlanIn(BaseModel):
@@ -86,6 +88,9 @@ class ThresholdIn(BaseModel):
     value: float = Field(gt=0, le=100000)
     effective_from: date
     recalculate_future: bool = True
+    source: Literal["manual", "confirmed_estimate"] | None = None
+    basis: str | None = Field(default=None, max_length=200)
+    upsert: bool = False
 
 
 class DevicePreviewIn(BaseModel):
@@ -342,6 +347,9 @@ def create_threshold(
             value=body.value,
             effective_from=body.effective_from,
             recalculate_future=body.recalculate_future,
+            source=body.source,
+            basis=body.basis,
+            upsert=body.upsert,
         )
     except service.ThresholdConflict as exc:
         raise HTTPException(409, "Threshold version already exists") from exc

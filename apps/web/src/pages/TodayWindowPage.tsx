@@ -628,10 +628,15 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                 ))}
               </div>
             )}
-            {!demo && windowData && shareActivities.length > 0 && (
-              <button type="button" className="today-card-link mt-2" onClick={() => setShareOpen(true)}>
-                {t("shareCard.openButton")}
-              </button>
+            {!demo && windowData && (
+              <div className="mt-2 flex flex-wrap items-center gap-4">
+                <button type="button" className="today-card-link" onClick={() => setShareOpen(true)}>
+                  {t("shareCard.openButton")}
+                </button>
+                <Link className="today-card-link" to="/stats">
+                  {t("stats.openFromToday")}
+                </Link>
+              </div>
             )}
 
             {sessions?.length === 0 && !garminEvents.length && (
@@ -904,9 +909,11 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
           {!windowData && <button className={SECONDARY_BUTTON + " ml-2"} onClick={() => void load()}>{t("morning.refresh")}</button>}
         </div>
       ) : null}
-      {shareOpen && shareActivities.length > 0 && (
+      {shareOpen && (
         <ShareCardModal
           activities={shareActivities}
+          initialMode={shareActivities.length > 0 ? "workout" : "week"}
+          initialDate={day}
           onClose={() => setShareOpen(false)}
         />
       )}

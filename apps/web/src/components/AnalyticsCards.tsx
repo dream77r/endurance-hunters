@@ -10,8 +10,9 @@ import {
   type PowerProfileModel,
   type WeekOverviewModel,
 } from "../analyticsCards";
-import type { PowerPeaks, ThresholdVersion } from "../api";
+import type { FtpTteSummary, PowerPeaks, ThresholdVersion } from "../api";
 import { journalDate } from "../format";
+import { formatPowerValue, PowerUnitToggle, type PowerUnit } from "./ProAnalyticsPanels";
 
 const ZONE_LABEL_KEYS: Record<LoadGuideModel["zone"], string> = {
   warmup: "pro.zoneWarmup",
@@ -329,6 +330,7 @@ type MetricRow = {
   value: string;
   unit: string;
   effective: string;
+  secondLabel: string;
   points: number[];
   tone: string;
 };
@@ -343,6 +345,9 @@ function buildMetricRows(
   onDate: string,
   locale: string,
   t: (key: string, options?: Record<string, unknown>) => string,
+  unit: PowerUnit,
+  weightKg: number | null,
+  ftpEstimate?: FtpTteSummary | null,
 ): MetricRow[] {
   const latest = latestThresholds(thresholds, onDate);
   const rows: MetricRow[] = [];
@@ -351,31 +356,77 @@ function buildMetricRows(
     badge: string,
     label: string,
     value: string,
-    unit: string,
+    unitLabel: string,
+    secondTop: string,
+    secondBottom: string,
     tone: string,
   ) => {
-    const row = latest[metric];
-    if (!row) return;
     rows.push({
       id: metric,
       badge,
       label,
       value,
-      unit,
-      effective: journalDate(row.effective_from, locale),
+      unit: unitLabel,
+      effective: secondTop,
+      secondLabel: secondBottom,
       points: thresholdHistory(thresholds, metric, onDate),
       tone,
     });
   };
   const ftp = latest.ftp_watts;
-  if (ftp) add("ftp_watts", "FTP", t("pro.metricFtp"), String(Math.round(ftp.value)), t("pro.watt"), "ftp");
+  if (ftp) {
+    const formatted = formatPowerValue(ftp.value, unit, weightKg, locale);
+    const tteSec = latest.tte_sec?.value ?? ftpEstimate?.estimated_tte_sec ?? null;
+    add(
+      "ftp_watts",
+      "FTP",
+      t("pro.metricFtp"),
+      formatted ?? t("common.noData"),
+      unit === "wkg" ? t("pro.unitWkg") : t("pro.watt"),
+      tteSec ? `${Math.round(tteSec / 60)} ${t("unit.minute")}` : journalDate(ftp.effective_from, locale),
+      tteSec ? t("pro.metricTte") : t("pro.metricEffective"),
+      "ftp",
+    );
+  }
   const lthr = latest.threshold_hr_bpm;
-  if (lthr) add("threshold_hr_bpm", "HR", t("pro.metricLthr"), String(Math.round(lthr.value)), t("unit.bpm"), "hr");
+  const maxHr = latest.max_hr_bpm;
+  if (lthr) {
+    add(
+      "threshold_hr_bpm",
+      "HR",
+      t("pro.metricLthr"),
+      String(Math.round(lthr.value)),
+      t("unit.bpm"),
+      maxHr ? `${Math.round(maxHr.value)} ${t("unit.bpm")}` : journalDate(lthr.effective_from, locale),
+      maxHr ? t("pro.metricHrmax") : t("pro.metricEffective"),
+      "hr",
+    );
+  }
   const pace = latest.threshold_pace_sec_km;
-  if (pace) add("threshold_pace_sec_km", "PACE", t("pro.metricPace"), formatPaceSeconds(pace.value), t("unit.perKm"), "pace");
+  if (pace) {
+    add(
+      "threshold_pace_sec_km",
+      "PACE",
+      t("pro.metricPace"),
+      formatPaceSeconds(pace.value),
+      t("unit.perKm"),
+      journalDate(pace.effective_from, locale),
+      t("pro.metricEffective"),
+      "pace",
+    );
+  }
   const css = latest.css_mps;
   if (css && css.value > 0) {
-    add("css_mps", "CSS", t("pro.metricCss"), formatPaceSeconds(100 / css.value), t("pro.per100m"), "css");
+    add(
+      "css_mps",
+      "CSS",
+      t("pro.metricCss"),
+      formatPaceSeconds(100 / css.value),
+      t("pro.per100m"),
+      journalDate(css.effective_from, locale),
+      t("pro.metricEffective"),
+      "css",
+    );
   }
   return rows;
 }
@@ -384,13 +435,26 @@ export function KeyMetricsCard({
   thresholds,
   onDate,
   locale,
+  unit: controlledUnit,
+  onUnitChange,
+  weightKg: externalWeightKg,
+  ftpEstimate,
 }: {
   thresholds: ThresholdVersion[];
   onDate: string;
   locale: string;
+  unit?: PowerUnit;
+  onUnitChange?: (next: PowerUnit) => void;
+  weightKg?: number | null;
+  ftpEstimate?: FtpTteSummary | null;
 }) {
   const { t } = useTranslation();
-  const rows = buildMetricRows(thresholds, onDate, locale, t);
+  const [internalUnit, setInternalUnit] = useState<PowerUnit>("w");
+  const unit = controlledUnit ?? internalUnit;
+  const setUnit = onUnitChange ?? setInternalUnit;
+  const latest = latestThresholds(thresholds, onDate);
+  const weightKg = externalWeightKg ?? latest.weight_kg?.value ?? null;
+  const rows = buildMetricRows(thresholds, onDate, locale, t, unit, weightKg, ftpEstimate);
   return (
     <section className="analytics-card pro-metrics-card" aria-label={t("pro.metricsTitle")}>
       <div className="analytics-card-head">
@@ -398,7 +462,13 @@ export function KeyMetricsCard({
           <div className="analytics-eyebrow">{t("pro.metricsTitle")}</div>
           <div className="analytics-title analytics-title-sm">{t("pro.metricsSubtitle")}</div>
         </div>
+        {rows.some((r) => r.id === "ftp_watts") && (
+          <PowerUnitToggle unit={unit} onChange={setUnit} />
+        )}
       </div>
+      {unit === "wkg" && !weightKg && rows.some((r) => r.id === "ftp_watts") && (
+        <p className="analytics-note">{t("pro.wkgNeedsWeight")}</p>
+      )}
       {rows.length > 0 ? (
         <div className="analytics-metric-list">
           {rows.map((row) => (
@@ -411,7 +481,7 @@ export function KeyMetricsCard({
               </span>
               <span className="analytics-metric-second">
                 <b>{row.effective}</b>
-                {t("pro.metricEffective")}
+                {row.secondLabel}
               </span>
               <Sparkline values={row.points} tone={row.tone} />
             </div>
@@ -461,9 +531,13 @@ function valuesArray(count: number, value: number): number[] {
 export function PowerProfileCard({
   peaks,
   locale,
+  unit = "w",
+  weightKg = null,
 }: {
   peaks: PowerPeaks | null;
   locale: string;
+  unit?: PowerUnit;
+  weightKg?: number | null;
 }) {
   const { t } = useTranslation();
   const model = buildPowerProfile(peaks);
@@ -502,6 +576,15 @@ export function PowerProfileCard({
     };
   });
   const localeText = (value: number) => value.toFixed(1).replace(".", locale.startsWith("ru") ? "," : ".");
+  const effectiveWeight = weightKg ?? peaks?.weight_kg ?? null;
+  const activeUnitLabel = unit === "wkg" && effectiveWeight ? t("pro.unitWkg") : t("pro.watt");
+  const formatPeak = (watts: number) => {
+    if (unit === "wkg" && effectiveWeight && effectiveWeight > 0) {
+      const formatted = formatPowerValue(watts, "wkg", effectiveWeight, locale);
+      return `${formatted} ${t("pro.unitWkg")}`;
+    }
+    return `${Math.round(watts)} ${t("pro.watt")}`;
+  };
   return (
     <section className="analytics-card pro-profile-card" aria-label={t("pro.profileTitle")}>
       <div className="analytics-card-head">
@@ -551,7 +634,11 @@ export function PowerProfileCard({
         <div className="analytics-profile-side">
           <div className="analytics-type-detail">
             <strong>{windowLabel(active.windowSec, t)}</strong>
-            <p>{t("pro.profilePeak", { watts: Math.round(active.watts) })}</p>
+            <p>
+              {unit === "wkg" && effectiveWeight
+                ? `${formatPeak(active.watts)}`
+                : t("pro.profilePeak", { watts: Math.round(active.watts) })}
+            </p>
             <div className="analytics-pts">
               <span>{t("pro.profileShare")} <b>{localeText(active.relative)}</b> / 10</span>
             </div>
@@ -565,7 +652,7 @@ export function PowerProfileCard({
                 aria-pressed={index === activeIndex}
                 onClick={() => setSelected(index)}
               >
-                {windowLabel(axis.windowSec, t)} · {Math.round(axis.watts)} {t("pro.watt")}
+                {windowLabel(axis.windowSec, t)} · {unit === "wkg" && effectiveWeight ? formatPeak(axis.watts) : `${Math.round(axis.watts)} ${activeUnitLabel}`}
               </button>
             ))}
           </div>

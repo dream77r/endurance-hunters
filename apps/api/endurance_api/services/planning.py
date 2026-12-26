@@ -159,6 +159,7 @@ def thresholds_on(
     raw_prefs = db.scalar(
         select(User.target_preferences).where(User.id == owner_id)
     )
+
     def _val(key: str) -> float | None:
         return None if key not in rows else rows[key].value
 
@@ -176,6 +177,8 @@ def thresholds_on(
         swimming_max_hr_bpm=_val("swimming_max_hr_bpm"),
         css_mps=_val("css_mps"),
         threshold_pace_sec_km=_val("threshold_pace_sec_km"),
+        tte_sec=_val("tte_sec"),
+        weight_kg=_val("weight_kg"),
         target_preferences=workout_dsl.normalize_target_preferences(raw_prefs),
     )
 
@@ -723,24 +726,35 @@ def create_threshold(
     value: float,
     effective_from: date,
     recalculate_future: bool = True,
+    source: str | None = None,
+    basis: str | None = None,
+    upsert: bool = False,
 ) -> tuple[ThresholdVersion, int]:
     lock_athlete(db, owner_id)
     existing = db.scalar(
-        select(ThresholdVersion.id).where(
+        select(ThresholdVersion).where(
             ThresholdVersion.owner_id == owner_id,
             ThresholdVersion.metric == metric,
             ThresholdVersion.effective_from == effective_from,
         )
     )
     if existing is not None:
-        raise ThresholdConflict()
-    row = ThresholdVersion(
-        owner_id=owner_id,
-        metric=metric,
-        value=value,
-        effective_from=effective_from,
-    )
-    db.add(row)
+        if not upsert:
+            raise ThresholdConflict()
+        existing.value = value
+        existing.source = source
+        existing.basis = basis
+        row = existing
+    else:
+        row = ThresholdVersion(
+            owner_id=owner_id,
+            metric=metric,
+            value=value,
+            effective_from=effective_from,
+            source=source,
+            basis=basis,
+        )
+        db.add(row)
     db.flush()
     recalculated = 0
     if recalculate_future:
@@ -862,6 +876,8 @@ def threshold_dict(row: ThresholdVersion) -> dict[str, object]:
         "metric": row.metric,
         "value": row.value,
         "effective_from": row.effective_from.isoformat(),
+        "source": row.source,
+        "basis": row.basis,
         "created_at": row.created_at.isoformat(),
     }
 
