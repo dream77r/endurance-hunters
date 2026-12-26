@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -42,6 +43,8 @@ from endurance_api.models.api_tokens import PlanProposal
 from endurance_api.models.user import User
 from endurance_api.services import ai_coach_llm as llm
 from endurance_api.services.methodology_catalog import Locale
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ai/coach", tags=["ai-coach"])
 
@@ -594,14 +597,20 @@ async def transcribe_voice_stream(websocket: WebSocket):
             upstream_url,
             max_size=4 * 1024 * 1024,
             open_timeout=10,
+            ping_interval=20,
+            ping_timeout=45,
         ) as upstream:
+            eof_sent = False
 
             async def client_to_upstream() -> None:
+                nonlocal eof_sent
                 while True:
                     msg = await websocket.receive()
                     if msg.get("type") == "websocket.disconnect":
-                        with contextlib.suppress(Exception):
-                            await upstream.send(b"")
+                        if not eof_sent:
+                            eof_sent = True
+                            with contextlib.suppress(Exception):
+                                await upstream.send(b"")
                         return
                     data = msg.get("bytes")
                     if data is not None:
@@ -610,6 +619,8 @@ async def transcribe_voice_stream(websocket: WebSocket):
                                 json.dumps({"type": "error", "error": "Audio chunk too large"})
                             )
                             return
+                        if len(data) == 0:
+                            eof_sent = True
                         await upstream.send(data)
                         continue
                     text = msg.get("text")
@@ -639,6 +650,7 @@ async def transcribe_voice_stream(websocket: WebSocket):
     except WebSocketDisconnect:
         return
     except Exception as exc:
+        logger.warning("Voice stream error: %s", exc)
         with contextlib.suppress(Exception):
             await websocket.send_text(
                 json.dumps({"type": "error", "error": f"Voice stream error: {exc}"})

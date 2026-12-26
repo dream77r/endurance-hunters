@@ -928,6 +928,7 @@ export function AiCoachChat({
             onChange={(event) => {
               draftRef.current = event.target.value;
               setDraft(event.target.value);
+              if (voice.error) voice.clearError();
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
