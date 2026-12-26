@@ -149,6 +149,8 @@ export type Activity = {
   interval_rpe: IntervalRpe[] | null;
   auto_share_blocked: boolean;
   auto_share_reason: string | null;
+  exclude_from_analytics?: boolean;
+  analytics_threshold_date?: string | null;
   has_relative_stream: boolean;
   merged_into_id: string | null;
   merged_activity_ids: string[];
@@ -234,6 +236,41 @@ export type StateWindow = {
   missing: string[];
 };
 
+export type PeriodRecoverySummary = {
+  start: string;
+  end: string;
+  days_total: number;
+  sleep_minutes_avg: number | null;
+  sleep_minutes_median?: number | null;
+  sleep_minutes_min?: number | null;
+  sleep_minutes_max?: number | null;
+  sleep_days: number;
+  hrv_ms_avg: number | null;
+  hrv_ms_median?: number | null;
+  hrv_ms_min?: number | null;
+  hrv_ms_max?: number | null;
+  hrv_metric: string | null;
+  hrv_days: number;
+  resting_hr_avg: number | null;
+  resting_hr_median?: number | null;
+  resting_hr_min?: number | null;
+  resting_hr_max?: number | null;
+  resting_hr_days: number;
+  stress_avg: number | null;
+  stress_median?: number | null;
+  stress_min?: number | null;
+  stress_max?: number | null;
+  stress_days: number;
+  sleep_score_avg: number | null;
+  sleep_score_days: number;
+  body_battery_avg: number | null;
+  body_battery_days: number;
+  planned_duration_sec?: number | null;
+  planned_distance_m?: number | null;
+  planned_sessions?: number;
+  completed_planned_sessions?: number;
+};
+
 export type Plan = {
   id: string;
   name: string;
@@ -269,6 +306,8 @@ export type ThresholdVersion = {
   metric: string;
   value: number;
   effective_from: string;
+  source?: string | null;
+  basis?: string | null;
   created_at: string;
   recalculated_workouts?: number;
 };
@@ -309,8 +348,78 @@ export type PowerPeaks = {
   days: number;
   windows_sec: number[];
   power_watts: Array<number | null>;
+  extended_windows_sec?: number[];
+  extended_power_watts?: Array<number | null>;
+  peak_activity_ids?: Array<string | null>;
+  weight_kg?: number | null;
   activities: number;
   samples: number;
+};
+
+export type WeeklyZoneRow = {
+  week_start: string;
+  power_zones_sec: number[] | null;
+  hr_zones_sec: number[] | null;
+  activities: number;
+};
+
+export type WeeklyZonesSummary = {
+  days: number;
+  end: string;
+  activities: number;
+  power_zones_sec: number[] | null;
+  hr_zones_sec: number[] | null;
+  weeks: WeeklyZoneRow[];
+};
+
+export type EfTrendPoint = {
+  activity_id: string;
+  date: string;
+  name: string | null;
+  ef: number;
+  np_watts: number;
+  average_hr_bpm: number;
+  duration_sec: number | null;
+};
+
+export type EfTrendSummary = {
+  days: number;
+  end: string;
+  is_estimate: boolean;
+  assumptions: string[];
+  points: EfTrendPoint[];
+  window_4w_median: number | null;
+  window_12w_median: number | null;
+  band_low: number | null;
+  band_high: number | null;
+  delta_pct: number | null;
+  sample_count_4w: number;
+  sample_count_12w: number;
+  verdict: "rising" | "flat" | "falling" | "insufficient_data";
+};
+
+export type FtpTteSummary = {
+  days: number;
+  end: string;
+  is_estimate: boolean;
+  assumptions: string[];
+  confirmed_ftp_watts: number | null;
+  confirmed_ftp_effective_from: string | null;
+  confirmed_ftp_source: string | null;
+  confirmed_ftp_basis: string | null;
+  confirmed_tte_sec: number | null;
+  confirmed_tte_effective_from: string | null;
+  estimated_ftp_watts: number | null;
+  estimated_tte_sec: number | null;
+  basis: "peak20m" | "peak60m" | "cp_model" | "manual_only" | "none";
+  basis_window_sec: number | null;
+  basis_peak_watts: number | null;
+  basis_activity_id: string | null;
+  basis_activity_name: string | null;
+  basis_activity_date: string | null;
+  weight_kg: number | null;
+  ftp_history: ThresholdVersion[];
+  tte_history: ThresholdVersion[];
 };
 
 export type AxisOption = {

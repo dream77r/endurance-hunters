@@ -162,12 +162,15 @@ def thresholds_on(
         threshold_hr_bpm=(
             None if "threshold_hr_bpm" not in rows else rows["threshold_hr_bpm"].value
         ),
+        max_hr_bpm=None if "max_hr_bpm" not in rows else rows["max_hr_bpm"].value,
         css_mps=None if "css_mps" not in rows else rows["css_mps"].value,
         threshold_pace_sec_km=(
             None
             if "threshold_pace_sec_km" not in rows
             else rows["threshold_pace_sec_km"].value
         ),
+        tte_sec=None if "tte_sec" not in rows else rows["tte_sec"].value,
+        weight_kg=None if "weight_kg" not in rows else rows["weight_kg"].value,
     )
 
 
@@ -699,24 +702,35 @@ def create_threshold(
     value: float,
     effective_from: date,
     recalculate_future: bool = True,
+    source: str | None = None,
+    basis: str | None = None,
+    upsert: bool = False,
 ) -> tuple[ThresholdVersion, int]:
     lock_athlete(db, owner_id)
     existing = db.scalar(
-        select(ThresholdVersion.id).where(
+        select(ThresholdVersion).where(
             ThresholdVersion.owner_id == owner_id,
             ThresholdVersion.metric == metric,
             ThresholdVersion.effective_from == effective_from,
         )
     )
     if existing is not None:
-        raise ThresholdConflict()
-    row = ThresholdVersion(
-        owner_id=owner_id,
-        metric=metric,
-        value=value,
-        effective_from=effective_from,
-    )
-    db.add(row)
+        if not upsert:
+            raise ThresholdConflict()
+        existing.value = value
+        existing.source = source
+        existing.basis = basis
+        row = existing
+    else:
+        row = ThresholdVersion(
+            owner_id=owner_id,
+            metric=metric,
+            value=value,
+            effective_from=effective_from,
+            source=source,
+            basis=basis,
+        )
+        db.add(row)
     db.flush()
     recalculated = 0
     if recalculate_future:
@@ -838,6 +852,8 @@ def threshold_dict(row: ThresholdVersion) -> dict[str, object]:
         "metric": row.metric,
         "value": row.value,
         "effective_from": row.effective_from.isoformat(),
+        "source": row.source,
+        "basis": row.basis,
         "created_at": row.created_at.isoformat(),
     }
 

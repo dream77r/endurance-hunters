@@ -24,6 +24,7 @@ import statistics
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone, tzinfo
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -35,6 +36,7 @@ from endurance_api.models.wellness import (
     DeviceSourcePriority,
     SubjectiveCheckin,
 )
+from endurance_api.services import workout_matching
 
 METRICS = (
     "sleep_duration_minutes",
@@ -165,6 +167,54 @@ class MeasurementSource:
     local_date: date
     provider: str
     recorded_at: datetime | None
+
+
+SUMMARY_METRICS = (
+    "sleep_duration_minutes",
+    "hrv_rmssd_ms",
+    "hrv_sdnn_ms",
+    "resting_heart_rate_bpm",
+    "daytime_stress",
+    "sleep_score",
+    "body_battery_at_wake",
+)
+MAX_SUMMARY_DAYS = 366
+
+
+@dataclass(frozen=True)
+class PeriodRecoverySummary:
+    start: date
+    end: date
+    days_total: int
+    sleep_minutes_avg: float | None
+    sleep_minutes_median: float | None
+    sleep_minutes_min: float | None
+    sleep_minutes_max: float | None
+    sleep_days: int
+    hrv_ms_avg: float | None
+    hrv_ms_median: float | None
+    hrv_ms_min: float | None
+    hrv_ms_max: float | None
+    hrv_metric: str | None
+    hrv_days: int
+    resting_hr_avg: float | None
+    resting_hr_median: float | None
+    resting_hr_min: float | None
+    resting_hr_max: float | None
+    resting_hr_days: int
+    stress_avg: float | None
+    stress_median: float | None
+    stress_min: float | None
+    stress_max: float | None
+    stress_days: int
+    sleep_score_avg: float | None
+    sleep_score_days: int
+    body_battery_avg: float | None
+    body_battery_days: int
+    planned_duration_sec: float | None
+    planned_distance_m: float | None
+    planned_sessions: int
+    completed_planned_sessions: int
 
 
 def morning_freshness(
@@ -653,4 +703,159 @@ def build_state_window(
         load_day=load_day,
         load_week=load_week,
         missing=[metric for metric in METRICS if metrics[metric] is None],
+    )
+
+
+def period_recovery_summary(
+    db: Session,
+    owner_id: UUID,
+    start: date,
+    end: date,
+    *,
+    tz_name: str = "UTC",
+) -> PeriodRecoverySummary:
+    """Average wellness metrics and planned volume over an inclusive local-date window.
+
+    Uses the saved provider priority order per (day, metric) so metrics are
+    never summed across providers. Never mixes RMSSD and SDNN in one average.
+    Missing metrics stay ``None``.
+    """
+    if start > end:
+        raise ValueError("start must be on or before end")
+    days_total = (end - start).days + 1
+    if days_total > MAX_SUMMARY_DAYS:
+        raise ValueError("period exceeds maximum span")
+    try:
+        zone = ZoneInfo(tz_name or "UTC")
+    except ZoneInfoNotFoundError as exc:
+        raise ValueError("invalid timezone") from exc
+
+    order = ordered_providers(db, owner_id)
+    rank = {provider: idx for idx, provider in enumerate(order)}
+    rows = db.scalars(
+        select(DailyWellnessLog).where(
+            DailyWellnessLog.owner_id == owner_id,
+            DailyWellnessLog.local_date >= start,
+            DailyWellnessLog.local_date <= end,
+            DailyWellnessLog.metric.in_(SUMMARY_METRICS),
+        )
+    ).all()
+
+    chosen: dict[tuple[date, str], DailyWellnessLog] = {}
+    for row in rows:
+        key = (row.local_date, row.metric)
+        prev = chosen.get(key)
+        row_key = (rank.get(row.provider, len(rank)), row.provider)
+        if prev is None:
+            chosen[key] = row
+        else:
+            prev_key = (rank.get(prev.provider, len(rank)), prev.provider)
+            if row_key < prev_key:
+                chosen[key] = row
+
+    by_metric: dict[str, list[float]] = {m: [] for m in SUMMARY_METRICS}
+    for (_, metric), row in chosen.items():
+        by_metric[metric].append(row.value)
+
+    def _stats(
+        values: list[float],
+    ) -> tuple[float | None, float | None, float | None, float | None, int]:
+        if not values:
+            return None, None, None, None, 0
+        return (
+            round(sum(values) / len(values), 1),
+            round(float(statistics.median(values)), 1),
+            round(min(values), 1),
+            round(max(values), 1),
+            len(values),
+        )
+
+    sleep_avg, sleep_med, sleep_min, sleep_max, sleep_days = _stats(
+        by_metric["sleep_duration_minutes"]
+    )
+    if by_metric["hrv_rmssd_ms"]:
+        hrv_metric: str | None = "hrv_rmssd_ms"
+        hrv_avg, hrv_med, hrv_min, hrv_max, hrv_days = _stats(
+            by_metric["hrv_rmssd_ms"]
+        )
+    elif by_metric["hrv_sdnn_ms"]:
+        hrv_metric = "hrv_sdnn_ms"
+        hrv_avg, hrv_med, hrv_min, hrv_max, hrv_days = _stats(
+            by_metric["hrv_sdnn_ms"]
+        )
+    else:
+        hrv_metric = None
+        hrv_avg = hrv_med = hrv_min = hrv_max = None
+        hrv_days = 0
+
+    rhr_avg, rhr_med, rhr_min, rhr_max, rhr_days = _stats(
+        by_metric["resting_heart_rate_bpm"]
+    )
+    stress_avg, stress_med, stress_min, stress_max, stress_days = _stats(
+        by_metric["daytime_stress"]
+    )
+    sleep_score_avg, _, _, _, sleep_score_days = _stats(by_metric["sleep_score"])
+    battery_avg, _, _, _, battery_days = _stats(by_metric["body_battery_at_wake"])
+
+    planned_workouts = list(
+        db.scalars(workout_matching.plan_query(owner_id, start, end))
+    )
+    planned_dur_vals = [
+        float(w.duration_sec)
+        for w in planned_workouts
+        if w.duration_sec is not None and w.duration_sec > 0
+    ]
+    planned_dist_vals = [
+        float(w.distance_m)
+        for w in planned_workouts
+        if w.distance_m is not None and w.distance_m > 0
+    ]
+    planned_duration_sec = round(sum(planned_dur_vals), 1) if planned_dur_vals else None
+    planned_distance_m = round(sum(planned_dist_vals), 1) if planned_dist_vals else None
+    planned_sessions = len(planned_workouts)
+    completed_planned_sessions = 0
+    if planned_workouts:
+        period_activities = list(
+            db.scalars(workout_matching.activity_query(owner_id, start, end, zone))
+        )
+        choices = workout_matching.load_choices(db, owner_id, planned_workouts)
+        completed_planned_sessions = len(
+            workout_matching.completed_ids(
+                planned_workouts, period_activities, zone, choices
+            )
+        )
+
+    return PeriodRecoverySummary(
+        start=start,
+        end=end,
+        days_total=days_total,
+        sleep_minutes_avg=sleep_avg,
+        sleep_minutes_median=sleep_med,
+        sleep_minutes_min=sleep_min,
+        sleep_minutes_max=sleep_max,
+        sleep_days=sleep_days,
+        hrv_ms_avg=hrv_avg,
+        hrv_ms_median=hrv_med,
+        hrv_ms_min=hrv_min,
+        hrv_ms_max=hrv_max,
+        hrv_metric=hrv_metric,
+        hrv_days=hrv_days,
+        resting_hr_avg=rhr_avg,
+        resting_hr_median=rhr_med,
+        resting_hr_min=rhr_min,
+        resting_hr_max=rhr_max,
+        resting_hr_days=rhr_days,
+        stress_avg=stress_avg,
+        stress_median=stress_med,
+        stress_min=stress_min,
+        stress_max=stress_max,
+        stress_days=stress_days,
+        sleep_score_avg=sleep_score_avg,
+        sleep_score_days=sleep_score_days,
+        body_battery_avg=battery_avg,
+        body_battery_days=battery_days,
+        planned_duration_sec=planned_duration_sec,
+        planned_distance_m=planned_distance_m,
+        planned_sessions=planned_sessions,
+        completed_planned_sessions=completed_planned_sessions,
     )

@@ -345,6 +345,26 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
         <small>{t(day.matches && !paired.has(a.id) && !matchedWithGarmin ? "calendar.unmatchedActivity" : "calendar.actual")} · {duration(a.duration_sec)}</small>
       </button>
     );
+    const factFooter = (a: typeof day.actual[number], planTitle: string) => {
+      const factTitle = a.name || t("sport." + ({ run: "running", bike: "cycling", swim: "swimming" }[a.sport] ?? a.sport));
+      const sameTitle = factTitle.trim().toLowerCase() === planTitle.trim().toLowerCase();
+      return (
+        <button
+          key={a.id}
+          type="button"
+          className="wk-match-fact"
+          onClick={() => open({ kind: "actual", session: a, day: day.date })}
+        >
+          <span className="wk-match-check" aria-hidden="true">✓</span>
+          <span className="wk-match-fact-text">
+            <span>{sameTitle ? t("calendar.actual") : factTitle}</span>
+            {" · "}
+            <span>{duration(a.duration_sec)}</span>
+          </span>
+          {!sameTitle && <span className="sr-only"> {t("calendar.actual")}</span>}
+        </button>
+      );
+    };
     const unmatchedActuals = day.actual.filter(a => !paired.has(a.id));
     const garminUsed = new Set<string>();
     const garminCards = showGarmin ? (day.garmin_events ?? []).map((title, index) => {
@@ -356,24 +376,26 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
       </button>;
       return fact ? <div key={`garmin-${index}-${fact.id}`} className="wk-match" role="group"
         aria-label={`${t("garminFeed.source")} · ${t("calendar.actual")}`}>
-        {card}{actualCard(fact, true)}
+        {card}{factFooter(fact, title)}
       </div> : <div key={`garmin-${index}`}>{card}</div>;
     }) : null;
     return <div>{day.planned.map(s => {
       const link = links.get(s.id);
       const label = t(link?.manual ? "calendar.manualMatch" : "calendar.autoMatch");
       const fact = day.actual.find(a => a.id === link?.activity_id);
+      const planTitle = s.name || t("sport." + s.sport);
       const status = s.status === "skipped" ? "calendar.restDay"
+        : fact ? "calendar.planned"
         : s.status === "completed" ? "calendar.markedDone"
         : day.matches && !fact ? "calendar.unmatchedPlan" : "calendar.planned";
-      const contents = <><strong>{s.name || t("sport." + s.sport)}</strong>
+      const contents = <><strong>{planTitle}</strong>
         <small>{t(status)} · {duration(s.duration_sec)}</small></>;
       const card = !writable ? <div className="wk-card" data-sport={s.sport}>{contents}</div>
         : <button className="wk-card" data-sport={s.sport} draggable={!pending && s.status === "planned"} disabled={pending}
           onDragStart={e => dragStart(e, { session: s, day: day.date })} onDragEnd={() => { drag.current = null; setHover(""); }}
           onClick={() => open({ kind: "session", session: s, day: day.date })}>{contents}</button>;
       return fact ? <div key={s.id} className="wk-match" role="group" aria-label={label}>
-        {card}<small>{label}</small>{actualCard(fact)}
+        {card}{factFooter(fact, planTitle)}
       </div> : <div key={s.id}>{card}</div>;
     })}
     {garminCards}
