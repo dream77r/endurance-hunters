@@ -351,33 +351,33 @@ export function useVoiceInput({
     pcmQueueRef.current = [];
   }, [clearTimers, releaseAudioNodes]);
 
+  const failStream = useCallback(() => {
+    setError("aiChat.voiceError");
+    finalizeStream();
+  }, [finalizeStream]);
+
   const stop = useCallback((): boolean => {
     const ws = wsRef.current;
     if (ws) {
-      flushPcmQueue(ws, true);
-      releaseStream();
-      setListening(false);
-      setConnecting(false);
-      setStreaming(false);
-      if (ws.readyState === WebSocket.OPEN) {
+      // Only "done" confirms the full transcript. Even synchronous failures
+      // must go through the pending-send error check in the chat.
+      if (ws.readyState !== WebSocket.OPEN) {
+        failStream();
+      } else {
+        releaseStream();
+        setListening(false);
+        setConnecting(false);
+        setStreaming(false);
         setTranscribing(true);
         try {
+          flushPcmQueue(ws, true);
           ws.send(new Uint8Array(0));
+          stopTimeoutRef.current = window.setTimeout(failStream, 4000);
         } catch {
-          finalizeStream();
-          return false;
+          failStream();
         }
-        stopTimeoutRef.current = window.setTimeout(() => {
-          const finalText = lastLiveTextRef.current.trim();
-          if (finalText && !onPartialRef.current) {
-            onTranscriptRef.current(finalText);
-          }
-          finalizeStream();
-        }, 4000);
-        return true;
       }
-      finalizeStream();
-      return false;
+      return true;
     }
 
     const recorder = recorderRef.current;
@@ -406,7 +406,7 @@ export function useVoiceInput({
       /* Recognition might have already ended in the browser. */
     }
     return false;
-  }, [finalizeStream, flushPcmQueue, releaseStream]);
+  }, [failStream, flushPcmQueue, releaseStream]);
 
   const startLiveStream = useCallback(async () => {
     setError(null);
@@ -525,26 +525,14 @@ export function useVoiceInput({
         }
         finalizeStream();
       } else if (payload.type === "error") {
-        setError("aiChat.voiceError");
-        finalizeStream();
+        failStream();
       }
     };
 
-    ws.onerror = () => {
-      if (wsRef.current !== ws) return;
-      setError("aiChat.voiceError");
-      finalizeStream();
+    ws.onerror = ws.onclose = () => {
+      if (wsRef.current === ws) failStream();
     };
-
-    ws.onclose = () => {
-      if (wsRef.current !== ws) return;
-      const finalText = lastLiveTextRef.current.trim();
-      if (finalText && !onPartialRef.current) {
-        onTranscriptRef.current(finalText);
-      }
-      finalizeStream();
-    };
-  }, [ensureAudioContext, finalizeStream, flushPcmQueue, locale, releaseAudioNodes]);
+  }, [ensureAudioContext, failStream, finalizeStream, flushPcmQueue, locale, releaseAudioNodes]);
 
   const startLevelMeter = useCallback((stream: MediaStream) => {
     const ctx = ensureAudioContext();

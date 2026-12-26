@@ -736,7 +736,8 @@ it("disables Send while voice transcription is finishing after clicking stop", a
   localStorage.clear();
 });
 
-it("cancels pending send if live voice transcription reports an error", async () => {
+const streamFailures = ["error", "timeout", "close", "closed", "send failure"];
+it.each(streamFailures)("keeps the draft on voice stream %s before done", async (failure) => {
   localStorage.setItem("eh_access_token", "test-token");
   const sentMessages: string[] = [];
 
@@ -809,7 +810,7 @@ it("cancels pending send if live voice transcription reports an error", async ()
           messages?: Array<{ role: string; content: string }>;
         };
         sentMessages.push(body.messages?.[body.messages.length - 1]?.content ?? "");
-        return Response.json({});
+        return Response.json({ reply: "Unexpected send", proposals: [] });
       }
       return Response.json({});
     }),
@@ -828,13 +829,29 @@ it("cancels pending send if live voice transcription reports an error", async ()
     socket.onmessage?.({ data: JSON.stringify({ type: "commit", text: "Обрезанный текст" }) });
   });
 
-  fireEvent.click(screen.getByRole("button", { name: i18n.t("aiChat.send") }));
-  act(() => {
-    socket.onmessage?.({ data: JSON.stringify({ type: "error", error: "failed" }) });
-  });
+  if (failure === "closed") socket.readyState = MockWebSocket.CLOSED;
+  if (failure === "send failure") {
+    socket.send.mockImplementationOnce(() => {
+      throw new Error("EOF failed");
+    });
+  }
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("aiChat.send") }));
+    act(() => {
+      if (failure === "timeout") vi.advanceTimersByTime(4000);
+      if (failure === "close") socket.onclose?.();
+      if (failure === "error") {
+        socket.onmessage?.({ data: JSON.stringify({ type: "error", error: "failed" }) });
+      }
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 
   expect(sentMessages).toEqual([]);
   expect(input).toHaveValue("Обрезанный текст");
+  expect(screen.getByRole("button", { name: i18n.t("aiChat.send") })).toBeEnabled();
   expect(screen.getByText(i18n.t("aiChat.voiceError"))).toBeInTheDocument();
   delete (navigator as unknown as Record<string, unknown>).mediaDevices;
   localStorage.clear();
