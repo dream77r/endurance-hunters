@@ -90,6 +90,9 @@ class Settings:
     session_ttl_days: int = 30
     voice_transcribe_url: str = ""
     voice_transcribe_stream_url: str = ""
+    feedback_telegram_bot_token: str = field(default="", repr=False)
+    feedback_telegram_chat_id: str = ""
+    feedback_notify_email: str = ""
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -150,4 +153,7 @@ class Settings:
             session_ttl_days=min(365, max(1, int(os.getenv("SESSION_TTL_DAYS", "30")))),
             voice_transcribe_url=os.getenv("VOICE_TRANSCRIBE_URL", "").strip(),
             voice_transcribe_stream_url=os.getenv("VOICE_TRANSCRIBE_STREAM_URL", "").strip(),
+            feedback_telegram_bot_token=os.getenv("FEEDBACK_TELEGRAM_BOT_TOKEN", "").strip(),
+            feedback_telegram_chat_id=os.getenv("FEEDBACK_TELEGRAM_CHAT_ID", "").strip(),
+            feedback_notify_email=os.getenv("FEEDBACK_NOTIFY_EMAIL", "").strip(),
         )
