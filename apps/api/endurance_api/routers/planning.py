@@ -12,7 +12,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from endurance_api.core.db import DB
@@ -66,6 +66,11 @@ class PlanIn(BaseModel):
     workout_focus: WorkoutFocus
     start_date: date
     end_date: date
+
+
+class PlanPatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    experience: Experience
 
 
 class WorkoutIn(BaseModel):
@@ -232,6 +237,19 @@ def read_plans(actor: Actor, db: DB) -> dict[str, object]:
 @router.get("/plans/{plan_id}")
 def read_plan(plan_id: UUID, actor: Actor, db: DB) -> dict[str, object]:
     return service.plan_dict(_plan_or_404(db, actor, plan_id))
+
+
+@router.patch("/plans/{plan_id}")
+def update_plan(
+    plan_id: UUID, body: PlanPatchIn, actor: Actor, db: DB, locale: Locale = "ru"
+) -> dict[str, object]:
+    try:
+        plan = service.update_plan(db, actor, plan_id, experience=body.experience)
+    except LookupError as exc:
+        raise HTTPException(404, "Plan not found") from exc
+    except service.GuardrailBlocked as exc:
+        raise _blocked(exc.violations, locale) from exc
+    return service.plan_dict(plan)
 
 
 @router.post("/plans/{plan_id}/workouts", status_code=201)

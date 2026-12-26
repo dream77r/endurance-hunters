@@ -864,6 +864,8 @@
     "name": "Name",
     "goal": "Goal",
     "experience": "Experience",
+    "planExperience": "Plan experience",
+    "experienceUpdated": "Plan experience updated.",
     "season": "Season structure",
     "distribution": "Intensity distribution",
     "focus": "Workout focus",

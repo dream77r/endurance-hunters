@@ -135,6 +135,32 @@ def create_plan(
     return plan
 
 
+def update_plan(
+    db: Session,
+    owner_id: UUID,
+    plan_id: UUID,
+    *,
+    experience: Experience,
+) -> MacroCycle:
+    """Update a season plan's experience level in place, preserving id and dates."""
+    lock_athlete(db, owner_id)
+    plan = get_plan(db, owner_id, plan_id)
+    if plan is None:
+        raise LookupError("Plan not found")
+    violations = guardrails.authoring_violations(
+        experience,
+        cast(SeasonStructure, plan.season_structure),
+        cast(IntensityDistribution, plan.intensity_distribution),
+    )
+    if violations:
+        raise GuardrailBlocked(violations)
+    if plan.experience != experience:
+        plan.experience = experience
+        plan.updated_at = datetime.now(UTC)
+        db.flush()
+    return plan
+
+
 def _threshold_rows(
     db: Session, owner_id: UUID, on_date: date
 ) -> dict[str, ThresholdVersion]:

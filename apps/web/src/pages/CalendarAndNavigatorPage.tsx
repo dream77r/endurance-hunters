@@ -143,6 +143,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
   const [plansStatus, setPlansStatus] = useState<"loading" | "loaded" | "error">("loading");
   const [creatingFirst, setCreatingFirst] = useState(false);
   const [planId, setPlanId] = useState("");
+  const [updatingExperience, setUpdatingExperience] = useState(false);
   const [methodologyManual, setMethodologyManual] = useState(false);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [thresholds, setThresholds] = useState<ThresholdVersion[]>([]);
@@ -396,6 +397,28 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
     }
   }
 
+  async function updatePlanExperience(experience: string) {
+    if (!planId || updatingExperience) return;
+    setUpdatingExperience(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await apiRequest<Plan>(withLocale(`/plans/${planId}`), {
+        method: "PATCH",
+        body: { experience },
+      });
+      setPlans((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setWeekRevision((n) => n + 1);
+      setNotice(t("calendar.experienceUpdated"));
+    } catch (caught) {
+      fail(caught);
+    } finally {
+      setUpdatingExperience(false);
+    }
+  }
+
   async function previewDevice(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     draftRequest.current?.abort();
@@ -622,6 +645,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
   }
 
   const emptyProfile = hasSession && !athlete && plansStatus === "loaded" && plans.length === 0;
+  const activePlan = plans.find((p) => p.id === planId) ?? null;
   const showSeasonForm = plans.length > 0 || Boolean(suggestion) || creatingFirst;
   const beginnerSelected = planForm.experience === "beginner_lt_1y";
 
@@ -680,6 +704,24 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
           <option value="">{t("common.none")}</option>
           {plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>}
+        {activePlan && (
+          <label className="flex items-center gap-2 text-sm">
+            <span className={LABEL}>{t("calendar.experience")}</span>
+            <select
+              className={INPUT + " w-auto max-w-[14rem]"}
+              aria-label={t("calendar.planExperience")}
+              value={activePlan.experience}
+              disabled={updatingExperience}
+              onChange={(event) => void updatePlanExperience(event.target.value)}
+            >
+              {EXPERIENCES.map((item) => (
+                <option key={item} value={item}>
+                  {t(`experience.${item}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <details ref={seasonForm} className="calendar-season group min-w-0">
           <summary className="cursor-pointer text-sm">{t("calendar.createTitle")}</summary>
           <form className="season-draft" onSubmit={createPlan}>

@@ -864,6 +864,8 @@
     "name": "Название",
     "goal": "Цель",
     "experience": "Стаж",
+    "planExperience": "Стаж плана",
+    "experienceUpdated": "Стаж плана обновлён.",
     "season": "Структура сезона",
     "distribution": "Распределение интенсивности",
     "focus": "Фокус тренировок",
