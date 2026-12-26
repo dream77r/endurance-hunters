@@ -1171,3 +1171,118 @@ def test_system_prompt_requires_text_agreement_before_propose_plan_diff(
     assert "ONLY after the athlete explicitly confirms" in en_prompt
     assert "immediately propose the first week" not in en_prompt
     assert "immediately propose" not in llm.BUILTIN_COACH_TOOLS["create_season_plan"][0]
+
+
+def test_run_coach_tool_catches_guardrail_blocked_for_propose_plan_diff(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from endurance_api.services import guardrails
+
+    owner = uuid4()
+    db = _FakeDb()
+    monkeypatch.setattr(llm.ai_proposals.PROPOSAL, "validate_python", lambda args: args)
+
+    def _load_jump(*_a: Any, **_kw: Any):
+        violation = guardrails.weekly_load_violation(105.0, 490.0)
+        assert violation is not None
+        raise llm.planning.GuardrailBlocked([violation])
+
+    monkeypatch.setattr(llm.ai_proposals, "propose_for_owner", _load_jump)
+    blocked = llm.run_coach_tool(db, owner, "propose_plan_diff", {}, [])  # type: ignore[arg-type]
+    assert "Guardrail blocked" in blocked["error"]
+    assert "override=true" in blocked["error"]
+    assert "override_reason" in blocked["error"]
+    assert blocked["violations"][0]["code"] == "weekly_load_jump_over_12_percent"
+
+    def _beginner(*_a: Any, **_kw: Any):
+        violations = guardrails.authoring_violations(
+            "beginner_lt_1y", "block", "norwegian_threshold"
+        )
+        raise llm.planning.GuardrailBlocked(violations)
+
+    monkeypatch.setattr(llm.ai_proposals, "propose_for_owner", _beginner)
+    blocked_exp = llm.run_coach_tool(db, owner, "propose_plan_diff", {}, [])  # type: ignore[arg-type]
+    assert "Guardrail blocked" in blocked_exp["error"]
+    assert "update_season_plan" in blocked_exp["error"]
+    assert {item["code"] for item in blocked_exp["violations"]} == {
+        "block_periodization_requires_experience",
+        "norwegian_threshold_requires_experience",
+    }
+
+
+def test_run_openai_loop_localizes_step_exhaustion_reply(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    import httpx
+
+    owner = uuid4()
+    step = 0
+
+    class FakeClient:
+        def __init__(self, **_kw: Any) -> None:
+            pass
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *_a: Any) -> None:
+            pass
+
+        def post(self, *_args: Any, **_kwargs: Any) -> httpx.Response:
+            nonlocal step
+            step += 1
+            return httpx.Response(
+                200,
+                json={
+                    "usage": {"prompt_tokens": 20, "completion_tokens": 10},
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": "",
+                                "tool_calls": [
+                                    {
+                                        "id": f"call-{step}",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "propose_plan_diff",
+                                            "arguments": "{}",
+                                        },
+                                    }
+                                ],
+                            }
+                        }
+                    ],
+                },
+            )
+
+    def fake_tool(
+        _db: Any,
+        _owner: UUID,
+        _name: str,
+        _args: dict[str, Any],
+        created: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        proposal = {"id": "p-1", "summary": "plan_week", "status": "pending"}
+        created.append(proposal)
+        return proposal
+
+    monkeypatch.setattr(llm.httpx, "Client", FakeClient)
+    monkeypatch.setattr(llm, "run_coach_tool", fake_tool)
+
+    result = llm._run_openai_loop(
+        None,  # type: ignore[arg-type]
+        owner,
+        base_url="https://opencode.ai/zen/go/v1",
+        api_key="sk-test",
+        model="deepseek-v4.1-flash",
+        system="sys",
+        messages=[{"role": "user", "content": "Собери неделю"}],
+        provider_id="opencode_go",
+        locale="ru",
+    )
+
+    assert len(result.proposals) == llm.COACH_MAX_STEPS
+    assert result.reply != "Done."
+    assert "черновик" in result.reply.lower()
+

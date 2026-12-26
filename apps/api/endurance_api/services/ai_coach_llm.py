@@ -6,6 +6,7 @@ import base64
 import hashlib
 import ipaddress
 import json
+import logging
 import re
 import time
 from dataclasses import dataclass
@@ -49,6 +50,8 @@ from endurance_api.services.methodology_catalog import (
     SeasonStructure,
     WorkoutFocus,
 )
+
+logger = logging.getLogger(__name__)
 
 ProviderId = Literal[
     "opencode_go",
@@ -778,8 +781,44 @@ def run_coach_tool(
             encoded = jsonable_encoder(proposal)
             created_proposals.append(encoded)
             return encoded
+    except planning.GuardrailBlocked as exc:
+        violations = [violation.for_locale("en") for violation in exc.violations]
+        codes = {item["code"] for item in violations}
+        hint = ""
+        if name == "propose_plan_diff":
+            if codes & {"weekly_load_jump_over_12_percent", "override_reason_required"}:
+                hint = (
+                    " Either reduce total weekly volume or, if the athlete explicitly "
+                    "approved this volume (for example when the previous week had few "
+                    "planned workouts), resubmit the same full plan with override=true "
+                    "and a concise non-empty override_reason."
+                )
+            elif codes & {
+                "norwegian_threshold_requires_experience",
+                "block_periodization_requires_experience",
+            }:
+                hint = (
+                    " If the athlete has more experience, call update_season_plan "
+                    "first before proposing this change."
+                )
+        logger.warning(
+            "AI coach tool %s blocked by guardrails for owner=%s: %s",
+            name,
+            owner,
+            sorted(codes),
+        )
+        return {
+            "error": f"Guardrail blocked.{hint}",
+            "violations": violations,
+        }
     except (ValidationError, HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+        logger.warning(
+            "AI coach tool %s failed for owner=%s: %s",
+            name,
+            owner,
+            str(detail)[:300],
+        )
         hint = (
             " Use simple workout_dsl like '90m Z2', '15m Z1 + 3x(10m Z4 + 5m Z1) + 10m Z1', "
             "'45m 150-170W' for an exact power range, or '2000m Z2'."
@@ -1225,6 +1264,15 @@ def _run_openai_loop(
                 dsml_leaked = True
                 cleaned_content, parsed_dsml = _extract_dsml_tool_calls(content)
                 content = cleaned_content
+                logger.warning(
+                    "AI coach DSML markup leaked (provider=%s, model=%s, step=%d, "
+                    "parsed_calls=%d, has_proposals=%s)",
+                    provider_id,
+                    model,
+                    step,
+                    len(parsed_dsml),
+                    bool(proposals),
+                )
                 if parsed_dsml and step < COACH_MAX_STEPS - 1:
                     tool_calls = parsed_dsml
 
@@ -1260,7 +1308,14 @@ def _run_openai_loop(
                     }
                 )
         else:
-            reply = reply or "Done."
+            logger.warning(
+                "AI coach reached COACH_MAX_STEPS=%d (provider=%s, model=%s, has_proposals=%s)",
+                COACH_MAX_STEPS,
+                provider_id,
+                model,
+                bool(proposals),
+            )
+            reply = reply or _dsml_fallback_reply(locale, has_proposals=bool(proposals))
 
     return ChatResult(
         reply=reply,
