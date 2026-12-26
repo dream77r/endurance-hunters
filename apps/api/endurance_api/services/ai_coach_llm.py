@@ -538,6 +538,49 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+_STEM_SUFFIXES = (
+    "ями",
+    "ами",
+    "ого",
+    "его",
+    "ому",
+    "ему",
+    "ими",
+    "ыми",
+    "ией",
+    "ием",
+    "ою",
+    "ею",
+    "ей",
+    "ой",
+    "ем",
+    "ом",
+    "ам",
+    "ям",
+    "ах",
+    "ях",
+    "а",
+    "я",
+    "о",
+    "е",
+    "у",
+    "ю",
+    "ы",
+    "и",
+    "ь",
+    "s",
+)
+
+
+def _search_stem(token: str) -> str:
+    if len(token) < 5:
+        return token
+    for suffix in _STEM_SUFFIXES:
+        if token.endswith(suffix) and len(token) - len(suffix) >= 4:
+            return token[: -len(suffix)]
+    return token
+
+
 def _search_coach_history(
     db: Session,
     owner: UUID,
@@ -555,13 +598,19 @@ def _search_coach_history(
     if not tokens:
         return {"query": args.query, "matches": []}
 
+    stems: list[str] = []
+    for tok in tokens:
+        stem = _search_stem(tok)
+        if stem not in stems:
+            stems.append(stem)
+
     filters = [
         AiCoachMessage.owner_id == owner,
         AiCoachThread.owner_id == owner,
         or_(
             *(
-                AiCoachMessage.content.ilike(f"%{_escape_like(tok)}%", escape="\\")
-                for tok in tokens
+                AiCoachMessage.content.ilike(f"%{_escape_like(stem)}%", escape="\\")
+                for stem in stems
             )
         ),
     ]
@@ -586,7 +635,7 @@ def _search_coach_history(
     scored: list[tuple[int, float, dict[str, Any]]] = []
     for thread_id, thread_title, archived_at, role, content, created_at in rows:
         lower = content.lower()
-        hits = sum(1 for tok in tokens if tok in lower)
+        hits = sum(1 for stem in stems if stem in lower)
         if hits == 0:
             continue
         snippet = content
