@@ -5,6 +5,7 @@ import {
   ApiError,
   apiRequest,
   detailMessage,
+  type AiCoachConfigResponse,
   type FeedbackCreatedResponse,
   type FeedbackKind,
 } from "../api";
@@ -15,6 +16,7 @@ import {
   loadImageFileToCanvas,
   type ScreenRect,
 } from "./feedbackCapture";
+import { useVoiceInput } from "./useVoiceInput";
 
 type ModalMode = "form" | "select-region" | "annotate" | "sent";
 type DrawTool = "pen" | "rect" | "arrow";
@@ -62,6 +64,7 @@ const ICONS = {
   retake: "M4 4v5h5M20 20v-5h-5M5.5 14A7 7 0 0 0 18 16.5M18.5 10A7 7 0 0 0 6 7.5",
   check: "M5 13l4 4L19 7",
   send: "M21 3 10 14m11-11-7 18-4-7-7-4 18-7Z",
+  mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 1 0 6 0V6a3 3 0 0 0-3-3Zm-6 9a6 6 0 0 0 12 0m-6 6v3m-3 0h6",
 };
 
 const MIN_SELECTION_PX = 20;
@@ -144,6 +147,68 @@ export function FeedbackModal({
   const [capturing, setCapturing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [serverVoice, setServerVoice] = useState<{
+    available: boolean;
+    stream: boolean;
+  }>({ available: false, stream: false });
+
+  const messageRef = useRef(message);
+  const voiceBaseMessageRef = useRef<string | null>(null);
+  useEffect(() => {
+    messageRef.current = message;
+  }, [message]);
+
+  const appendTranscript = useCallback((text: string) => {
+    voiceBaseMessageRef.current = null;
+    setMessage((current) => {
+      const base = current.trimEnd();
+      const next = (base ? `${base} ${text}` : text).slice(0, 4000);
+      messageRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const handlePartialTranscript = useCallback((text: string) => {
+    if (voiceBaseMessageRef.current === null) {
+      voiceBaseMessageRef.current = messageRef.current.trimEnd();
+    }
+    const base = voiceBaseMessageRef.current;
+    const next = (base ? `${base} ${text}` : text).slice(0, 4000);
+    messageRef.current = next;
+    setMessage(next);
+  }, []);
+
+  const voiceLocale = (i18n.resolvedLanguage ?? "ru").startsWith("en") ? "en" : "ru";
+  const voice = useVoiceInput({
+    locale: voiceLocale,
+    onTranscript: appendTranscript,
+    onPartialTranscript: handlePartialTranscript,
+    serverVoiceAvailable: serverVoice.available,
+    serverVoiceStreamAvailable: serverVoice.stream,
+  });
+
+  useEffect(() => {
+    if (!voice.listening && !voice.connecting && !voice.transcribing) {
+      voiceBaseMessageRef.current = null;
+    }
+  }, [voice.connecting, voice.listening, voice.transcribing]);
+
+  useEffect(() => {
+    if (!open || !hasSession) return;
+    const abort = new AbortController();
+    apiRequest<AiCoachConfigResponse>("/ai/coach/config", { signal: abort.signal })
+      .then((cfg) => {
+        if (abort.signal.aborted || !cfg) return;
+        setServerVoice({
+          available: Boolean(cfg.server_voice_available),
+          stream: Boolean(cfg.server_voice_stream_available),
+        });
+      })
+      .catch(() => {
+        /* Fallback to browser speech recognition when available. */
+      });
+    return () => abort.abort();
+  }, [open, hasSession]);
 
   // Selection overlay state
   const [dragStart, setDragStart] = useState<Point | null>(null);
@@ -236,6 +301,7 @@ export function FeedbackModal({
   }
 
   function handleClose() {
+    voice.stop();
     resetAll();
     onClose();
   }
@@ -698,11 +764,74 @@ export function FeedbackModal({
               })}
             </div>
 
-            <label className="grid gap-1.5">
-              <span className={LABEL}>
-                {kind === "bug" ? t("feedback.messageLabelBug") : t("feedback.messageLabelIdea")}
-              </span>
+            <div className="grid gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="eh-feedback-message" className={LABEL}>
+                  {kind === "bug" ? t("feedback.messageLabelBug") : t("feedback.messageLabelIdea")}
+                </label>
+                {voice.supported ? (
+                  <button
+                    type="button"
+                    aria-label={t("aiChat.voiceInput")}
+                    aria-pressed={voice.listening}
+                    title={t(voice.listening ? "aiChat.voiceStop" : "aiChat.voiceInput")}
+                    disabled={submitting}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                      voice.listening || voice.connecting
+                        ? "border-[var(--eh-blush-border)] bg-[var(--eh-blush)] text-[var(--eh-salmon-deep)]"
+                        : voice.transcribing
+                          ? "animate-pulse border-[var(--eh-border-strong)] bg-[var(--eh-subtle)] text-[var(--eh-salmon)]"
+                          : "border-[var(--eh-border)] bg-[var(--eh-subtle)] text-[var(--eh-ink-2)] hover:text-[var(--eh-ink)]"
+                    }`}
+                    onClick={voice.toggle}
+                  >
+                    <Icon d={ICONS.mic} className="h-3.5 w-3.5 shrink-0" />
+                    {t(voice.listening || voice.connecting ? "aiChat.voiceStop" : "aiChat.voiceInput")}
+                  </button>
+                ) : null}
+              </div>
+
+              {voice.connecting ? (
+                <p role="status" className="flex items-center gap-2 text-xs font-semibold text-[var(--eh-ink-2)]">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--eh-salmon)]" aria-hidden="true" />
+                  {t("aiChat.voiceConnecting")}
+                </p>
+              ) : voice.listening ? (
+                <p role="status" className="flex items-center gap-2 text-xs font-semibold text-[var(--eh-salmon-deep)]">
+                  <span className="inline-flex h-4 items-center gap-0.5" aria-hidden="true">
+                    {[0.55, 0.9, 1.0, 0.75, 0.5].map((weight, idx) => {
+                      const pct = Math.round(25 + Math.min(1, voice.level * weight) * 75);
+                      return (
+                        <span
+                          key={idx}
+                          className={`w-1 rounded-full bg-[var(--eh-salmon)] transition-all duration-100 ${
+                            voice.level < 0.05 ? "animate-pulse" : ""
+                          }`}
+                          style={{ height: `${pct}%` }}
+                        />
+                      );
+                    })}
+                  </span>
+                  {t(voice.streaming ? "aiChat.voiceStreaming" : "aiChat.listening")}
+                </p>
+              ) : voice.transcribing ? (
+                <p role="status" className="flex items-center gap-2 text-xs font-semibold text-[var(--eh-ink-2)]">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--eh-salmon)]" aria-hidden="true" />
+                  {t("aiChat.voiceTranscribing")}
+                </p>
+              ) : null}
+
+              {voice.error ? (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-[var(--eh-blush-border)] bg-[var(--eh-blush)] px-3 py-2 text-xs leading-relaxed text-[var(--eh-error)]"
+                >
+                  {t(voice.error)}
+                </p>
+              ) : null}
+
               <textarea
+                id="eh-feedback-message"
                 rows={4}
                 required
                 maxLength={4000}
@@ -713,9 +842,13 @@ export function FeedbackModal({
                     : t("feedback.messagePlaceholderIdea")
                 }
                 value={message}
-                onChange={(event) => setMessage(event.target.value)}
+                onChange={(event) => {
+                  messageRef.current = event.target.value;
+                  setMessage(event.target.value);
+                  if (voice.error) voice.clearError();
+                }}
               />
-            </label>
+            </div>
 
             <div className="space-y-2">
               <span className={LABEL}>{t("feedback.screenshotLabel")}</span>
@@ -823,7 +956,7 @@ export function FeedbackModal({
               <button
                 type="submit"
                 className={`${PRIMARY_BUTTON} gap-1.5`}
-                disabled={submitting || message.trim().length < 3}
+                disabled={submitting || voice.transcribing || message.trim().length < 3}
               >
                 <Icon d={ICONS.send} />
                 {submitting ? t("feedback.sending") : t("feedback.submit")}

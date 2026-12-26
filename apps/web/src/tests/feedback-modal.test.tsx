@@ -15,8 +15,15 @@ describe("FeedbackModal", () => {
   });
 
   it("submits a feature idea without a screenshot", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === "/api/v1/ai/coach/config") {
+        return new Response(
+          JSON.stringify({ server_voice_available: true, server_voice_stream_available: true }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
         JSON.stringify({
           id: "00000000-0000-0000-0000-000000000001",
           kind: "idea",
@@ -25,8 +32,8 @@ describe("FeedbackModal", () => {
           created_at: "2026-12-26T18:00:00Z",
         }),
         { status: 201, headers: { "content-type": "application/json" } },
-      ),
-    );
+      );
+    });
 
     render(<FeedbackModal open={true} onClose={() => {}} hasSession={true} />);
 
@@ -40,13 +47,35 @@ describe("FeedbackModal", () => {
       expect(screen.getByText(i18n.t("feedback.sentTitle"))).toBeInTheDocument();
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/v1/feedback");
+    const postCall = fetchMock.mock.calls.find(([url]) => url === "/api/v1/feedback");
+    expect(postCall).toBeDefined();
+    const [, init] = postCall!;
     expect(init?.method).toBe("POST");
     const sentForm = init?.body as FormData;
     expect(sentForm.get("kind")).toBe("idea");
     expect(sentForm.get("message")).toBe("Сделать сравнение двух недель на одном экране");
+  });
+
+  it("shows voice dictation button when server voice is available", async () => {
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn() },
+    });
+    vi.stubGlobal("MediaRecorder", class {});
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({ server_voice_available: true, server_voice_stream_available: true }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    render(<FeedbackModal open={true} onClose={() => {}} hasSession={true} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: i18n.t("aiChat.voiceInput") }),
+      ).toBeInTheDocument();
+    });
   });
 
   it("opens region selector, captures full screen, annotates, and submits screenshot", async () => {
@@ -80,8 +109,15 @@ describe("FeedbackModal", () => {
 
     try {
       const captureMock = vi.fn().mockResolvedValue(fakeCanvas);
-      const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(
+      const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === "/api/v1/ai/coach/config") {
+          return new Response(
+            JSON.stringify({ server_voice_available: false, server_voice_stream_available: false }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(
           JSON.stringify({
             id: "00000000-0000-0000-0000-000000000002",
             kind: "bug",
@@ -90,8 +126,8 @@ describe("FeedbackModal", () => {
             created_at: "2026-12-26T18:00:00Z",
           }),
           { status: 201, headers: { "content-type": "application/json" } },
-        ),
-      );
+        );
+      });
 
       render(
         <FeedbackModal
@@ -129,7 +165,9 @@ describe("FeedbackModal", () => {
         expect(screen.getByText(i18n.t("feedback.sentTitle"))).toBeInTheDocument();
       });
 
-      const [, init] = fetchMock.mock.calls[0];
+      const postCall = fetchMock.mock.calls.find(([url]) => url === "/api/v1/feedback");
+      expect(postCall).toBeDefined();
+      const [, init] = postCall!;
       const sentForm = init?.body as FormData;
       expect(sentForm.get("kind")).toBe("bug");
       expect(sentForm.get("screenshot")).toBeInstanceOf(File);
