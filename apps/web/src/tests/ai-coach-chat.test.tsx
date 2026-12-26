@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, expect, it, vi } from "vitest";
 
 import { AiCoachChat } from "../components/AiCoachChat";
+import { STREAM_FINISH_IDLE_TIMEOUT_MS } from "../components/useVoiceInput";
 import { resetCoachStore } from "../components/aiCoachStore";
 import i18n from "../i18n";
 import { AiCoachPage } from "../pages/AiCoachPage";
@@ -839,7 +840,7 @@ it.each(streamFailures)("keeps the draft on voice stream %s before done", async 
   try {
     fireEvent.click(screen.getByRole("button", { name: i18n.t("aiChat.send") }));
     act(() => {
-      if (failure === "timeout") vi.advanceTimersByTime(4000);
+      if (failure === "timeout") vi.advanceTimersByTime(STREAM_FINISH_IDLE_TIMEOUT_MS);
       if (failure === "close") socket.onclose?.();
       if (failure === "error") {
         socket.onmessage?.({ data: JSON.stringify({ type: "error", error: "failed" }) });

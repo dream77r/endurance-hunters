@@ -7,6 +7,8 @@ export type VoiceInputLocale = "ru" | "en";
 
 const TARGET_SAMPLE_RATE = 16000;
 const STREAM_CHUNK_SAMPLES = 5120; // 320 ms @ 16 kHz (matches tinyasr chunk_ms)
+export const STREAM_FINISH_IDLE_TIMEOUT_MS = 20_000;
+export const STREAM_FINISH_MAX_TIMEOUT_MS = 90_000;
 
 type SpeechAlternativeLike = { transcript?: string };
 type SpeechResultLike = {
@@ -193,6 +195,8 @@ export function useVoiceInput({
   const lastLiveTextRef = useRef("");
   const levelRafRef = useRef<number | null>(null);
   const stopTimeoutRef = useRef<number | null>(null);
+  const stopMaxTimeoutRef = useRef<number | null>(null);
+  const stoppingRef = useRef(false);
   const onTranscriptRef = useRef(onTranscript);
   const onPartialRef = useRef(onPartialTranscript);
 
@@ -212,6 +216,10 @@ export function useVoiceInput({
     if (stopTimeoutRef.current !== null) {
       window.clearTimeout(stopTimeoutRef.current);
       stopTimeoutRef.current = null;
+    }
+    if (stopMaxTimeoutRef.current !== null) {
+      window.clearTimeout(stopMaxTimeoutRef.current);
+      stopMaxTimeoutRef.current = null;
     }
   }, []);
 
@@ -315,6 +323,7 @@ export function useVoiceInput({
   }, []);
 
   const finalizeStream = useCallback(() => {
+    stoppingRef.current = false;
     clearTimers();
     releaseAudioNodes();
     const stream = streamRef.current;
@@ -356,6 +365,13 @@ export function useVoiceInput({
     finalizeStream();
   }, [finalizeStream]);
 
+  const armStopIdleTimeout = useCallback(() => {
+    if (stopTimeoutRef.current !== null) {
+      window.clearTimeout(stopTimeoutRef.current);
+    }
+    stopTimeoutRef.current = window.setTimeout(failStream, STREAM_FINISH_IDLE_TIMEOUT_MS);
+  }, [failStream]);
+
   const stop = useCallback((): boolean => {
     const ws = wsRef.current;
     if (ws) {
@@ -365,6 +381,7 @@ export function useVoiceInput({
         failStream();
       } else {
         releaseStream();
+        stoppingRef.current = true;
         setListening(false);
         setConnecting(false);
         setStreaming(false);
@@ -372,7 +389,8 @@ export function useVoiceInput({
         try {
           flushPcmQueue(ws, true);
           ws.send(new Uint8Array(0));
-          stopTimeoutRef.current = window.setTimeout(failStream, 4000);
+          armStopIdleTimeout();
+          stopMaxTimeoutRef.current = window.setTimeout(failStream, STREAM_FINISH_MAX_TIMEOUT_MS);
         } catch {
           failStream();
         }
@@ -406,11 +424,12 @@ export function useVoiceInput({
       /* Recognition might have already ended in the browser. */
     }
     return false;
-  }, [failStream, flushPcmQueue, releaseStream]);
+  }, [armStopIdleTimeout, failStream, flushPcmQueue, releaseStream]);
 
   const startLiveStream = useCallback(async () => {
     setError(null);
     setConnecting(true);
+    stoppingRef.current = false;
     committedRef.current = "";
     lastLiveTextRef.current = "";
     pcmQueueRef.current = [];
@@ -498,6 +517,7 @@ export function useVoiceInput({
         return;
       }
       if (payload.type === "commit") {
+        if (stoppingRef.current) armStopIdleTimeout();
         const chunk = (payload.text ?? "").trim();
         if (chunk) {
           committedRef.current = joinTranscriptParts(committedRef.current, chunk);
@@ -505,11 +525,13 @@ export function useVoiceInput({
           onPartialRef.current?.(committedRef.current);
         }
       } else if (payload.type === "replace") {
+        if (stoppingRef.current) armStopIdleTimeout();
         const full = (payload.text ?? "").trim();
         committedRef.current = full;
         lastLiveTextRef.current = full;
         onPartialRef.current?.(full);
       } else if (payload.type === "partial") {
+        if (stoppingRef.current) armStopIdleTimeout();
         const combined = joinTranscriptParts(
           committedRef.current,
           payload.open ?? "",
@@ -517,6 +539,8 @@ export function useVoiceInput({
         );
         lastLiveTextRef.current = combined;
         onPartialRef.current?.(combined);
+      } else if (payload.type === "lang") {
+        if (stoppingRef.current) armStopIdleTimeout();
       } else if (payload.type === "done") {
         const finalText = lastLiveTextRef.current.trim();
         if (finalText) {
@@ -532,7 +556,7 @@ export function useVoiceInput({
     ws.onerror = ws.onclose = () => {
       if (wsRef.current === ws) failStream();
     };
-  }, [ensureAudioContext, failStream, finalizeStream, flushPcmQueue, locale, releaseAudioNodes]);
+  }, [armStopIdleTimeout, ensureAudioContext, failStream, finalizeStream, flushPcmQueue, locale, releaseAudioNodes]);
 
   const startLevelMeter = useCallback((stream: MediaStream) => {
     const ctx = ensureAudioContext();
