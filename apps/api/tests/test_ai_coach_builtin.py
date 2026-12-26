@@ -1286,3 +1286,49 @@ def test_run_openai_loop_localizes_step_exhaustion_reply(
     assert result.reply != "Done."
     assert "черновик" in result.reply.lower()
 
+
+def test_system_prompt_and_error_hint_use_valid_workout_dsl_examples(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from endurance_api.services import workout_dsl
+
+    monkeypatch.setattr(
+        llm.ai_starter_kit,
+        "guide",
+        lambda *_a, **_kw: {
+            "has_active_plan": True,
+            "reference_date": "2026-12-26",
+            "experience": "experienced_5y_plus",
+            "goal": "endurance",
+            "axes": {},
+            "thresholds": {"ftp_watts": 230},
+            "plan": {"id": "p-1"},
+        },
+    )
+    monkeypatch.setattr(llm, "visible_facts", lambda *_a, **_kw: [])
+    ru_prompt = llm._system_prompt(object(), uuid4(), "ru", None)  # type: ignore[arg-type]
+    en_prompt = llm._system_prompt(object(), uuid4(), "en", None)  # type: ignore[arg-type]
+
+    for prompt in (ru_prompt, en_prompt):
+        assert "15m Z1 + 3x" not in prompt
+        assert "3x(10m Z4 + 5m Z1)" not in prompt
+        assert "3x(10m Z4 / 5m Z1)" in prompt
+
+    monkeypatch.setattr(llm.ai_proposals.PROPOSAL, "validate_python", lambda args: args)
+
+    def _bad_dsl(*_a: Any, **_kw: Any):
+        raise workout_dsl.WorkoutDslError("unknown target")
+
+    monkeypatch.setattr(llm.ai_proposals, "propose_for_owner", _bad_dsl)
+    res = llm.run_coach_tool(None, uuid4(), "propose_plan_diff", {}, [])  # type: ignore[arg-type]
+    assert "15m Z1 + 3x" not in res["error"]
+    assert "3x(10m Z4 + 5m Z1)" not in res["error"]
+    assert "3x(10m Z4 / 5m Z1)" in res["error"]
+    assert "not '+'" in res["error"]
+    parsed = workout_dsl.parse_workout(
+        "15m Z1\n3x(10m Z4 / 5m Z1)\n10m Z1",
+        "cycling",
+        workout_dsl.Thresholds(ftp_watts=230),
+    )
+    assert parsed.duration_sec == 4200
+

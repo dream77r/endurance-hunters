@@ -820,8 +820,9 @@ def run_coach_tool(
             str(detail)[:300],
         )
         hint = (
-            " Use simple workout_dsl like '90m Z2', '15m Z1 + 3x(10m Z4 + 5m Z1) + 10m Z1', "
-            "'45m 150-170W' for an exact power range, or '2000m Z2'."
+            " Use simple workout_dsl with one step/repeat per line (newline or '/' between steps, "
+            "not '+'; '+' only combines targets on one step), e.g. '90m Z2', "
+            "'15m Z1\\n3x(10m Z4 / 5m Z1)\\n10m Z1', '45m 150-170W', or '2000m Z2'."
             if name == "propose_plan_diff"
             else ""
         )
@@ -935,8 +936,10 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
             "Когда атлет подтвердил: для одной тренировки используй operation='add_workout'; "
             "для нескольких дней или всей недели ВСЕГДА отправляй один вызов с "
             "operation='plan_week' и списком items (не разбивай неделю на серию add_workout). "
-            "Для workout_dsl используй простой формат длительности/дистанции и цели: "
-            "'90m Z2', '15m Z1 + 3x(10m Z4 + 5m Z1) + 10m Z1', '2000m Z2', "
+            "Для workout_dsl пиши каждый шаг или повтор с новой строки (\\n) или через '/', "
+            "а не через '+' ('+' объединяет только несколько целей на одном шаге, например "
+            "'30m Pace 4:30/km + HR 150'). Примеры: '90m Z2', "
+            "'15m Z1\\n3x(10m Z4 / 5m Z1)\\n10m Z1', '2000m Z2', "
             "'45m 150-170W' (каждый шаг обязан содержать длительность или дистанцию). "
             "Если атлет назвал точный диапазон мощности (например, «150–170 Вт»), "
             "сохраняй его в workout_dsl как '150-170W' и не заменяй зоной. "
@@ -988,8 +991,10 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
             "Once confirmed: use operation='add_workout' for a single workout; for multiple "
             "days or a full week ALWAYS submit one call with operation='plan_week' and all "
             "items (do not split a week into separate add_workout calls). "
-            "For workout_dsl use simple duration/distance + target syntax like '90m Z2', "
-            "'15m Z1 + 3x(10m Z4 + 5m Z1) + 10m Z1', '2000m Z2', or '45m 150-170W' "
+            "For workout_dsl put each step or repeat on its own line (\\n) or separate steps "
+            "with '/', never '+' ('+' only combines multiple targets on a single step, e.g. "
+            "'30m Pace 4:30/km + HR 150'). Examples: '90m Z2', "
+            "'15m Z1\\n3x(10m Z4 / 5m Z1)\\n10m Z1', '2000m Z2', or '45m 150-170W' "
             "(every step must have a duration or distance). "
             "When the athlete gives an exact power range (e.g. 150-170 W), keep it in "
             "workout_dsl as '150-170W' and do not replace it with a zone. When the athlete "

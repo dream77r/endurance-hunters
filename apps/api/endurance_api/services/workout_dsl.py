@@ -603,7 +603,14 @@ def _parse_sequence(
                 label=stripped,
             )
         ]
-    return [_parse_step(segment, sport, thresholds) for segment in _split_steps(text)]
+    segments = _split_steps(text)
+    if len(segments) > 1:
+        return [
+            step
+            for segment in segments
+            for step in _parse_sequence(segment, sport, thresholds)
+        ]
+    return [_parse_step(segments[0], sport, thresholds)]
 
 
 def _step_duration(step: WorkoutStep) -> int | None:
