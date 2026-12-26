@@ -81,6 +81,13 @@ class CreateSeasonPlanArgs(BaseModel):
     workout_focus: WorkoutFocus | None = None
 
 
+class UpdateSeasonPlanArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    experience: Experience
+    plan_id: UUID | None = None
+
+
 class SaveAthleteFactArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -115,6 +122,13 @@ BUILTIN_COACH_TOOLS: dict[str, tuple[str, dict[str, Any]]] = {
         "after the athlete explicitly confirms. Beginners "
         "(beginner_lt_1y) cannot use block periodization or norwegian_threshold.",
         CreateSeasonPlanArgs.model_json_schema(),
+    ),
+    "update_season_plan": (
+        "Update the athlete's training experience level on an existing season plan "
+        "in place, preserving plan_id and week numbering. When plan_id is omitted, "
+        "updates the active plan. Cannot downgrade a plan that uses block "
+        "periodization or norwegian_threshold to beginner_lt_1y.",
+        UpdateSeasonPlanArgs.model_json_schema(),
     ),
     "save_athlete_fact": (
         "Save one NEW durable fact the athlete shared with their coach (schedule, "
@@ -478,6 +492,22 @@ def _create_season_plan(
     return planning.plan_dict(plan)
 
 
+def _update_season_plan(
+    db: Session, owner: UUID, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    args = UpdateSeasonPlanArgs.model_validate(arguments)
+    target_plan_id = args.plan_id
+    if target_plan_id is None:
+        guide = ai_starter_kit.guide(db, owner, "en", day=today_utc())
+        active = guide.get("plan")
+        if not isinstance(active, dict) or not active.get("id"):
+            return {"error": "No active plan found"}
+        target_plan_id = UUID(str(active["id"]))
+    plan = planning.update_plan(db, owner, target_plan_id, experience=args.experience)
+    db.flush()
+    return planning.plan_dict(plan)
+
+
 def _save_athlete_fact(
     db: Session, owner: UUID, arguments: dict[str, Any]
 ) -> dict[str, Any]:
@@ -683,6 +713,20 @@ def run_coach_tool(
             }
         except ValueError as exc:
             return {"error": str(exc)}
+    if name == "update_season_plan":
+        try:
+            return _update_season_plan(db, owner, arguments)
+        except ValidationError as exc:
+            return {"error": str(exc)}
+        except LookupError as exc:
+            return {"error": str(exc)}
+        except planning.GuardrailBlocked as exc:
+            return {
+                "error": "Guardrail blocked",
+                "violations": [violation.for_locale("en") for violation in exc.violations],
+            }
+        except ValueError as exc:
+            return {"error": str(exc)}
     if name == "save_athlete_fact":
         try:
             return _save_athlete_fact(db, owner, arguments)
@@ -861,14 +905,19 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
             "она зависит от порогов FTP. В ответе и summary указывай ровно тот диапазон "
             "или зону, которые записаны в workout_dsl. "
             "Новичкам запрещены норвежский двойной порог и блоковая периодизация. "
-            "Рост недельной нагрузки более 12% требует явного обоснования.\n"
+            "Рост недельной нагрузки более 12% требует явного обоснования. "
+            "Стаж атлета хранится в сезонном плане (не в «Настройки → Профиль»); "
+            "не выдумывай пути в настройках. Если атлет уточняет свой стаж — обнови "
+            "текущий план через update_season_plan (plan_id и нумерация недель сохраняются) "
+            "либо подскажи, что его можно сменить в Календарь → Стаж.\n"
             f"Контекст атлета: {summary}"
         )
         if not has_active_plan:
             base += (
                 "\nАктивного плана пока нет — проведи короткий дружелюбный онбординг без "
                 "тренерского жаргона. Задай 3–4 простых вопроса по одному: вид спорта, цель, "
-                "сколько дней в неделю и ограничения. Затем сохрани ключевые ответы через "
+                "тренировочный стаж (меньше года / 1–3 года / 5+ лет), сколько дней в неделю "
+                "и ограничения. Затем сохрани ключевые ответы через "
                 "save_athlete_fact (только то, чего ещё нет в athlete_facts; уточнения "
                 "— через update_athlete_fact), создай сезон через create_season_plan с безопасными "
                 "дефолтами, распиши первую неделю ТЕКСТОМ и дождись явного подтверждения "
@@ -909,13 +958,18 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
             "thresholds. In the reply and summary state exactly the range or zone written "
             "in workout_dsl. "
             "Beginners may not use Norwegian double threshold or block periodization. "
-            "A weekly load increase above 12% requires an explicit override reason.\n"
+            "A weekly load increase above 12% requires an explicit override reason. "
+            "Training experience is stored on the season plan (not in Settings → Profile); "
+            "never invent settings menu paths. If the athlete corrects their experience, "
+            "update the current plan in place with update_season_plan (preserving plan_id "
+            "and week numbering) or tell them they can change it in Calendar → Experience.\n"
             f"Athlete context: {summary}"
         )
         if not has_active_plan:
             base += (
                 "\nThere is no active plan yet — run a short friendly onboarding without "
-                "coach jargon. Ask 3–4 simple questions one at a time: sport, goal, how many "
+                "coach jargon. Ask 3–4 simple questions one at a time: sport, goal, training "
+                "experience (under 1 year / 1–3 years / 5+ years), how many "
                 "days per week, and limitations. Then save the key answers with "
                 "save_athlete_fact (only what is not yet in athlete_facts; refinements go "
                 "through update_athlete_fact), create a season with create_season_plan using safe "

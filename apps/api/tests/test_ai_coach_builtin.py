@@ -261,10 +261,16 @@ class _FakeDb:
 def test_builtin_tool_schemas_include_season_and_fact_tools_only_for_builtin_coach():
     openai_names = {tool["function"]["name"] for tool in llm._openai_tools()}
     anthropic_names = {tool["name"] for tool in llm._anthropic_tools()}
-    expected = {"create_season_plan", "save_athlete_fact", "update_athlete_fact"}
+    expected = {
+        "create_season_plan",
+        "update_season_plan",
+        "save_athlete_fact",
+        "update_athlete_fact",
+    }
     assert expected <= openai_names
     assert expected <= anthropic_names
     assert "create_season_plan" not in llm.TOOLS
+    assert "update_season_plan" not in llm.TOOLS
     assert "save_athlete_fact" not in llm.TOOLS
     assert "update_athlete_fact" not in llm.TOOLS
 
@@ -374,6 +380,100 @@ def test_create_season_plan_enforces_beginner_guardrails():
     assert db.flushed == 0
 
 
+def test_update_season_plan_updates_active_plan_in_place(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    owner = uuid4()
+    plan_id = uuid4()
+    captured: dict[str, Any] = {}
+    monkeypatch.setattr(llm, "today_utc", lambda: date(2026, 12, 18))
+    monkeypatch.setattr(
+        llm.ai_starter_kit,
+        "guide",
+        lambda *_a, **_kw: {"plan": {"id": str(plan_id)}},
+    )
+
+    def fake_update_plan(
+        db: Any, owner_id: UUID, pid: UUID, **kwargs: Any
+    ) -> MacroCycle:
+        captured.update({"db": db, "owner_id": owner_id, "plan_id": pid, **kwargs})
+        now = datetime.now(UTC)
+        return MacroCycle(
+            id=pid,
+            owner_id=owner_id,
+            name="Base",
+            goal="endurance",
+            experience=kwargs["experience"],
+            season_structure="linear",
+            intensity_distribution="polarized_80_20",
+            workout_focus="endurance",
+            start_date=date(2026, 6, 22),
+            end_date=date(2027, 1, 10),
+            created_at=now,
+            updated_at=now,
+        )
+
+    monkeypatch.setattr(llm.planning, "update_plan", fake_update_plan)
+    db = _FakeDb()
+    result = llm.run_coach_tool(
+        db,  # type: ignore[arg-type]
+        owner,
+        "update_season_plan",
+        {"experience": "experienced_5y_plus"},
+        [],
+    )
+    assert result["id"] == str(plan_id)
+    assert result["experience"] == "experienced_5y_plus"
+    assert captured["owner_id"] == owner
+    assert captured["plan_id"] == plan_id
+    assert captured["experience"] == "experienced_5y_plus"
+    assert db.flushed == 1
+
+
+def test_update_season_plan_handles_missing_and_guardrail_block(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    owner = uuid4()
+    db = _FakeDb()
+    monkeypatch.setattr(
+        llm.ai_starter_kit,
+        "guide",
+        lambda *_a, **_kw: {"plan": None},
+    )
+    missing = llm.run_coach_tool(
+        db,  # type: ignore[arg-type]
+        owner,
+        "update_season_plan",
+        {"experience": "experienced_5y_plus"},
+        [],
+    )
+    assert "error" in missing
+    assert db.flushed == 0
+
+    def fake_blocked(*_a: Any, **_kw: Any) -> MacroCycle:
+        from endurance_api.services import guardrails
+
+        violations = guardrails.authoring_violations(
+            "beginner_lt_1y", "block", "norwegian_threshold"
+        )
+        raise llm.planning.GuardrailBlocked(violations)
+
+    monkeypatch.setattr(llm.planning, "update_plan", fake_blocked)
+    blocked = llm.run_coach_tool(
+        db,  # type: ignore[arg-type]
+        owner,
+        "update_season_plan",
+        {"plan_id": str(uuid4()), "experience": "beginner_lt_1y"},
+        [],
+    )
+    assert blocked["error"] == "Guardrail blocked"
+    assert {item["code"] for item in blocked["violations"]} == {
+        "block_periodization_requires_experience",
+        "norwegian_threshold_requires_experience",
+    }
+    assert db.flushed == 0
+
+
 def test_save_athlete_fact_stores_trimmed_answer(monkeypatch: pytest.MonkeyPatch):
     owner = uuid4()
     fact_id = uuid4()
@@ -449,8 +549,10 @@ def test_system_prompt_adds_onboarding_only_without_active_plan(
         assert "propose_plan_diff" in prompt
         assert "3–4" in prompt
     assert "онбординг" in ru_prompt
+    assert "стаж" in ru_prompt.lower()
     assert "не называй и не намекай" in ru_prompt
     assert "onboarding" in en_prompt
+    assert "experience" in en_prompt.lower()
     assert "STRICT CONFIDENTIALITY RULE" in en_prompt
 
     monkeypatch.setattr(
@@ -464,6 +566,9 @@ def test_system_prompt_adds_onboarding_only_without_active_plan(
         assert "save_athlete_fact" not in prompt
         assert "create_season_plan" not in prompt
         assert "3–4" not in prompt
+        assert "update_season_plan" in prompt
+    assert "Календарь → Стаж" in ru_active
+    assert "Calendar → Experience" in en_active
 
 
 def test_openai_loop_sends_provider_headers(monkeypatch: pytest.MonkeyPatch):

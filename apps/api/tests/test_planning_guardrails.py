@@ -990,3 +990,69 @@ def test_cp_uses_dated_sport_threshold_and_exports_relative_to_ftp(client, signu
     assert b'Power="1.575' in zwo.content and b'Power="0.55' in zwo.content
     fit = client.post(export, headers=headers, params={"format": "fit"})
     assert fit.status_code == 200 and b"315W (105% CP)" in fit.content
+
+
+def test_patch_plan_updates_experience_and_enforces_guardrails(client: TestClient, signup):
+    _, owner_headers = signup("plan-exp-owner")
+    _, other_headers = signup("plan-exp-other")
+    plan = make_plan(
+        client,
+        owner_headers,
+        experience="beginner_lt_1y",
+        season_structure="linear",
+        intensity_distribution="polarized_80_20",
+    )
+
+    updated = client.patch(
+        f"{PLANS}/{plan['id']}",
+        headers=owner_headers,
+        json={"experience": "experienced_5y_plus"},
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert body["id"] == plan["id"]
+    assert body["start_date"] == plan["start_date"]
+    assert body["experience"] == "experienced_5y_plus"
+
+    fetched = client.get(f"{PLANS}/{plan['id']}", headers=owner_headers)
+    assert fetched.status_code == 200
+    assert fetched.json()["experience"] == "experienced_5y_plus"
+
+    foreign = client.patch(
+        f"{PLANS}/{plan['id']}",
+        headers=other_headers,
+        json={"experience": "amateur_1_3y"},
+    )
+    assert foreign.status_code == 404
+
+    invalid = client.patch(
+        f"{PLANS}/{plan['id']}",
+        headers=owner_headers,
+        json={"experience": "experienced_5y_plus", "extra_field": "nope"},
+    )
+    assert invalid.status_code == 422
+
+    advanced = make_plan(
+        client,
+        owner_headers,
+        experience="experienced_5y_plus",
+        season_structure="block",
+        intensity_distribution="norwegian_threshold",
+    )
+    blocked = client.patch(
+        f"{PLANS}/{advanced['id']}",
+        headers=owner_headers,
+        json={"experience": "beginner_lt_1y"},
+    )
+    assert blocked.status_code == 409
+    assert {
+        violation["code"]
+        for violation in blocked.json()["detail"]["violations"]
+    } == {
+        "norwegian_threshold_requires_experience",
+        "block_periodization_requires_experience",
+    }
+    assert (
+        client.get(f"{PLANS}/{advanced['id']}", headers=owner_headers).json()["experience"]
+        == "experienced_5y_plus"
+    )
