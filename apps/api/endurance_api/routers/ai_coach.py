@@ -17,6 +17,7 @@ from fastapi import (
     File,
     Form,
     HTTPException,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -24,7 +25,7 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from endurance_api.core.db import DB
@@ -34,6 +35,7 @@ from endurance_api.models.ai_coach import (
     AiCoachMessage,
     AiCoachModelUsage,
     AiCoachServerSettings,
+    AiCoachThread,
     AiCoachTokenUsage,
 )
 from endurance_api.models.api_tokens import PlanProposal
@@ -74,6 +76,13 @@ class ChatPayload(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=30)
     locale: Locale = "ru"
     week_context: str | None = Field(default=None, max_length=1500)
+    thread_id: UUID | None = None
+
+
+class CreateThreadPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, max_length=120)
 
 
 class AdminServerConfigPayload(BaseModel):
@@ -274,18 +283,195 @@ def openrouter_exchange(
 
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
+_THREAD_TITLE_MAX = 120
+_THREAD_LIST_LIMIT = 100
+
+
+def _derive_thread_title(raw: str, max_len: int = _THREAD_TITLE_MAX) -> str:
+    collapsed = " ".join(raw.split())
+    if len(collapsed) <= max_len:
+        return collapsed
+    return collapsed[: max_len - 1].rstrip() + "…"
+
+
+def _thread_out(
+    row: AiCoachThread,
+    *,
+    message_count: int = 0,
+    last_message_preview: str = "",
+) -> dict[str, object]:
+    return {
+        "id": str(row.id),
+        "title": row.title,
+        "created_at": row.created_at.isoformat(),
+        "updated_at": row.updated_at.isoformat(),
+        "message_count": message_count,
+        "last_message_preview": last_message_preview,
+    }
+
+
+def _archive_thread(db: DB, actor: Actor, thread_id: UUID) -> AiCoachThread:
+    row = db.scalar(
+        select(AiCoachThread).where(
+            AiCoachThread.id == thread_id,
+            AiCoachThread.owner_id == actor,
+        )
+    )
+    if row is None:
+        raise HTTPException(404, "Thread not found")
+    if row.archived_at is None:
+        row.archived_at = datetime.now(UTC)
+        db.flush()
+    return row
+
+
+@router.get("/threads")
+def list_threads(db: DB, actor: Actor):
+    threads = list(
+        db.scalars(
+            select(AiCoachThread)
+            .where(
+                AiCoachThread.owner_id == actor,
+                AiCoachThread.archived_at.is_(None),
+            )
+            .order_by(AiCoachThread.updated_at.desc(), AiCoachThread.id.desc())
+            .limit(_THREAD_LIST_LIMIT)
+        )
+    )
+    if not threads:
+        return {"threads": []}
+
+    thread_ids = [t.id for t in threads]
+    counts: dict[UUID, int] = {
+        tid: int(cnt)
+        for tid, cnt in db.execute(
+            select(AiCoachMessage.thread_id, func.count(AiCoachMessage.id))
+            .where(
+                AiCoachMessage.owner_id == actor,
+                AiCoachMessage.thread_id.in_(thread_ids),
+            )
+            .group_by(AiCoachMessage.thread_id)
+        )
+    }
+    previews: dict[UUID, str] = {}
+    for tid, content in db.execute(
+        select(AiCoachMessage.thread_id, AiCoachMessage.content)
+        .distinct(AiCoachMessage.thread_id)
+        .where(
+            AiCoachMessage.owner_id == actor,
+            AiCoachMessage.thread_id.in_(thread_ids),
+        )
+        .order_by(
+            AiCoachMessage.thread_id,
+            AiCoachMessage.created_at.desc(),
+            AiCoachMessage.id.desc(),
+        )
+    ):
+        previews[tid] = _derive_thread_title(content or "")
+
+    return {
+        "threads": [
+            _thread_out(
+                row,
+                message_count=counts.get(row.id, 0),
+                last_message_preview=previews.get(row.id, ""),
+            )
+            for row in threads
+        ]
+    }
+
+
+@router.post("/threads", status_code=201)
+def create_thread(payload: CreateThreadPayload, db: DB, actor: Actor):
+    now = datetime.now(UTC)
+    row = AiCoachThread(
+        owner_id=actor,
+        title=_derive_thread_title(payload.title or ""),
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(row)
+    db.flush()
+    return _thread_out(row)
+
+
+@router.post("/threads/{thread_id}/archive")
+def archive_thread(thread_id: UUID, db: DB, actor: Actor):
+    row = _archive_thread(db, actor, thread_id)
+    assert row.archived_at is not None
+    return {"id": str(row.id), "archived_at": row.archived_at.isoformat()}
+
+
+@router.delete("/threads/{thread_id}", status_code=204)
+def delete_thread(thread_id: UUID, db: DB, actor: Actor):
+    """Soft-archive the thread for the user while retaining messages on the server."""
+    _archive_thread(db, actor, thread_id)
+    return Response(status_code=204)
 
 
 @router.get("/messages")
-def list_messages(db: DB, actor: Actor):
+def list_messages(
+    db: DB,
+    actor: Actor,
+    thread_id: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    before_id: UUID | None = None,
+):
+    if thread_id is not None:
+        thread = db.scalar(
+            select(AiCoachThread).where(
+                AiCoachThread.id == thread_id,
+                AiCoachThread.owner_id == actor,
+                AiCoachThread.archived_at.is_(None),
+            )
+        )
+        if thread is None:
+            raise HTTPException(404, "Thread not found")
+    else:
+        thread = db.scalar(
+            select(AiCoachThread)
+            .where(
+                AiCoachThread.owner_id == actor,
+                AiCoachThread.archived_at.is_(None),
+            )
+            .order_by(AiCoachThread.updated_at.desc(), AiCoachThread.id.desc())
+            .limit(1)
+        )
+        if thread is None:
+            return {"thread_id": None, "messages": [], "has_more": False}
+
+    stmt = select(AiCoachMessage).where(
+        AiCoachMessage.owner_id == actor,
+        AiCoachMessage.thread_id == thread.id,
+    )
+    if before_id is not None:
+        cursor = db.scalar(
+            select(AiCoachMessage).where(
+                AiCoachMessage.id == before_id,
+                AiCoachMessage.owner_id == actor,
+                AiCoachMessage.thread_id == thread.id,
+            )
+        )
+        if cursor is None:
+            raise HTTPException(404, "Message cursor not found")
+        stmt = stmt.where(
+            or_(
+                AiCoachMessage.created_at < cursor.created_at,
+                (AiCoachMessage.created_at == cursor.created_at)
+                & (AiCoachMessage.id < cursor.id),
+            )
+        )
+
     rows = list(
         db.scalars(
-            select(AiCoachMessage)
-            .where(AiCoachMessage.owner_id == actor)
-            .order_by(AiCoachMessage.created_at.desc(), AiCoachMessage.id.desc())
-            .limit(50)
+            stmt.order_by(AiCoachMessage.created_at.desc(), AiCoachMessage.id.desc()).limit(
+                limit + 1
+            )
         )
     )
+    has_more = len(rows) > limit
+    if has_more:
+        rows = rows[:limit]
     rows.reverse()
 
     proposal_ids: list[UUID] = []
@@ -318,18 +504,27 @@ def list_messages(db: DB, actor: Actor):
         items.append(
             {
                 "id": str(row.id),
+                "thread_id": str(row.thread_id),
                 "role": row.role,
                 "content": row.content,
                 "proposals": proposals,
                 "created_at": row.created_at.isoformat(),
             }
         )
-    return {"messages": items}
+    return {"thread_id": str(thread.id), "messages": items, "has_more": has_more}
 
 
 @router.delete("/messages", status_code=204)
 def clear_messages(db: DB, actor: Actor):
-    db.execute(delete(AiCoachMessage).where(AiCoachMessage.owner_id == actor))
+    """Archive all active threads instead of physically deleting chat history."""
+    db.execute(
+        update(AiCoachThread)
+        .where(
+            AiCoachThread.owner_id == actor,
+            AiCoachThread.archived_at.is_(None),
+        )
+        .values(archived_at=datetime.now(UTC))
+    )
     db.flush()
     return Response(status_code=204)
 
@@ -490,16 +685,41 @@ def chat(payload: ChatPayload, request: Request, db: DB, actor: Actor):
     settings = request.app.state.settings
     user_ts = datetime.now(UTC)
     last_msg = payload.messages[-1]
+    if payload.thread_id is not None:
+        thread = db.scalar(
+            select(AiCoachThread).where(
+                AiCoachThread.id == payload.thread_id,
+                AiCoachThread.owner_id == actor,
+                AiCoachThread.archived_at.is_(None),
+            )
+        )
+        if thread is None:
+            raise HTTPException(404, "Thread not found")
+        if not thread.title and last_msg.role == "user":
+            thread.title = _derive_thread_title(last_msg.content)
+    else:
+        initial_title = _derive_thread_title(last_msg.content) if last_msg.role == "user" else ""
+        thread = AiCoachThread(
+            owner_id=actor,
+            title=initial_title,
+            created_at=user_ts,
+            updated_at=user_ts,
+        )
+        db.add(thread)
+        db.flush()
+
     if last_msg.role == "user":
         db.add(
             AiCoachMessage(
                 owner_id=actor,
+                thread_id=thread.id,
                 role="user",
                 content=last_msg.content,
                 proposals_json=[],
                 created_at=user_ts,
             )
         )
+        thread.updated_at = user_ts
         db.flush()
     result, using_server_key, remaining, model = llm.chat_with_coach(
         db,
@@ -513,14 +733,18 @@ def chat(payload: ChatPayload, request: Request, db: DB, actor: Actor):
     db.add(
         AiCoachMessage(
             owner_id=actor,
+            thread_id=thread.id,
             role="assistant",
             content=result.reply,
             proposals_json=result.proposals,
             created_at=reply_ts,
         )
     )
+    thread.updated_at = reply_ts
     db.flush()
     return {
+        "thread_id": str(thread.id),
+        "thread_title": thread.title,
         "reply": result.reply,
         "proposals": result.proposals,
         "model": "Endurance Hunters" if using_server_key else model,

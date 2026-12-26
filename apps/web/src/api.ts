@@ -674,7 +674,18 @@ export type AiCoachAdminOverviewResponse = {
   users: AiCoachAdminUserRow[];
 };
 
+export type AiCoachThread = {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count: number;
+  last_message_preview: string;
+};
+
 export type AiCoachChatResponse = {
+  thread_id?: string | null;
+  thread_title?: string | null;
   reply: string;
   proposals: Proposal[];
   model: string;

@@ -50,7 +50,9 @@ endurance-hunters/
 - `caddy` (`deploy/Dockerfile.web`): `mem_limit: 48m` (bound to `127.0.0.1:${HTTP_PORT:-8080}`; put a host HTTPS reverse proxy in front for production)
 - `redis` (`profiles: ["cloud"]`): `mem_limit: 64m` (not started in self-host)
 
-## 5. Key domain modules (migrations `0001`–`0036`)
+## 5. Key domain modules (migrations `0001`–`0039`)
+
+- **AI Coach Threads (`0039`):** groups `ai_coach_messages` into persistent per-owner `ai_coach_threads` (`title`, `created_at`, `updated_at`, `archived_at`). `POST /api/v1/ai/coach/chat` creates a new thread when `thread_id` is omitted and appends to the existing active thread otherwise; `GET /api/v1/ai/coach/threads` lists active threads with counts and previews; `GET /api/v1/ai/coach/messages` supports `thread_id`, `limit` (default 200, max 500) and `before_id` pagination. Starting a new chat in the UI never deletes server history; `DELETE /api/v1/ai/coach/threads/{id}`, `POST /api/v1/ai/coach/threads/{id}/archive` and `DELETE /api/v1/ai/coach/messages` perform soft-archiving (`archived_at`) so rows stay in PostgreSQL until the owning user account is deleted (`ON DELETE CASCADE`).
 
 - **Intervals.icu connection (`0035`)** stores one encrypted OAuth bearer token or API key plus athlete ID per owner; the same saved connection is reused for history/wellness/calendar import and for sending workouts to the watch. OAuth uses the authorization-code flow (`POST /integrations/intervals/oauth/start`, signed 15-minute state, public callback at `/integrations/intervals/oauth/callback`, server-side code exchange with `INTERVALS_CLIENT_ID`/`INTERVALS_CLIENT_SECRET`, scopes `ACTIVITY:WRITE,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:READ`, revocation on disconnect). Without OAuth env credentials the settings card falls back to a saved API key. The card shows the connected state, supports a 30-day refresh, reconnect, edit and disconnect. Tokens and keys are never echoed or logged.
 
