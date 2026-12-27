@@ -93,7 +93,7 @@ it("joins with a full code and shows the club feed without reloading the page", 
   }));
   render(<SocialClubsPage hasSession />);
   fireEvent.click(screen.getByRole("link", { name: "Клубы дневника" }));
-  fireEvent.change(screen.getByLabelText("Код клуба"), { target: { value: " " + club.id + " " } });
+  fireEvent.change(screen.getByLabelText("Код клуба дневника"), { target: { value: " " + club.id + " " } });
   fireEvent.click(screen.getByRole("button", { name: "Вступить" }));
   expect(await screen.findByText(/Вы вступили в клуб «Парк»/)).toBeVisible();
   expect(await screen.findByText(/Круг по парку/)).toBeVisible();

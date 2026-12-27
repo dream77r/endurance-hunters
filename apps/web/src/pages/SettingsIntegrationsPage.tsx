@@ -70,6 +70,8 @@ function resolveRouteLocation(hash: string, search: string): {
     case "#profile":
     case "#appearance":
       return { tab: "profile" };
+    case "#external":
+      return { tab: "ai", aiSub: "external" };
     case "#ai-coach":
       return { tab: "ai", aiSub: "builtin" };
     case "#athlete-facts":
@@ -124,13 +126,17 @@ export function SettingsIntegrationsPage({
           const target = document.getElementById(hash.slice(1));
           if (!target) return;
           if (target instanceof HTMLDetailsElement) target.open = true;
-          target.scrollIntoView?.({ block: "start" });
+          target.scrollIntoView?.({ block: "nearest" });
         }, 0);
       }
     }
     openSource();
     window.addEventListener("hashchange", openSource);
-    return () => window.removeEventListener("hashchange", openSource);
+    window.addEventListener("popstate", openSource);
+    return () => {
+      window.removeEventListener("hashchange", openSource);
+      window.removeEventListener("popstate", openSource);
+    };
   }, []);
 
   const [error, setError] = useState<string | null>(null);
@@ -543,6 +549,19 @@ export function SettingsIntegrationsPage({
   const activeFactsCount = facts.filter((fact) => fact.active).length;
   const connectedCloudCount = catalog.filter((p) => p.connected).length;
 
+  const devices = { garmin: "garmin", intervals: "intervals", files: "device-files", cloud: "wearables-sync" };
+  const ai = { builtin: "ai-coach", external: "external", facts: "athlete-facts" };
+  const system = { priority: "priority", tokens: "tokens", history: "activities-history" };
+  const sections = { devices: devices[deviceSource], ai: ai[aiSubTab], system: system[systemSubTab], profile: "profile" };
+  function selectSection(section: string) {
+    window.history.replaceState(window.history.state, "", "#" + section);
+    const target = resolveRouteLocation("#" + section, "");
+    setActiveTab(target.tab);
+    if (target.source) setDeviceSource(target.source);
+    if (target.aiSub) setAiSubTab(target.aiSub);
+    if (target.sysSub) setSystemSubTab(target.sysSub);
+  }
+
   const navItems: Array<{ id: SettingsTab; label: string; badge?: string | null }> = [
     {
       id: "devices",
@@ -586,7 +605,7 @@ export function SettingsIntegrationsPage({
           <h2>{t("settings.title")}</h2>
           <HelpTip text={t("helpTip.settings")} />
         </div>
-        <p className={`mt-1 ${MUTED}`}>{t("settings.subtitle")}</p>
+        <p className={`mt-1 ${MUTED}`}>{t("settings.help." + activeTab)}</p>
         {!hasSession ? <p className={`mt-2 ${MUTED}`}>{t("settings.loginRequired")}</p> : null}
       </header>
 
@@ -606,7 +625,7 @@ export function SettingsIntegrationsPage({
               role="tab"
               aria-selected={activeTab === item.id}
               className={`settings-nav-btn${activeTab === item.id ? " is-active" : ""}`}
-              onClick={() => setActiveTab(item.id)}
+              onClick={() => selectSection(sections[item.id])}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d={TAB_ICONS[item.id]} />
@@ -633,7 +652,7 @@ export function SettingsIntegrationsPage({
                     role="tab"
                     aria-selected={deviceSource === tile.id}
                     className={`settings-source-tile${deviceSource === tile.id ? " is-active" : ""}`}
-                    onClick={() => setDeviceSource(tile.id)}
+                    onClick={() => selectSection(devices[tile.id])}
                   >
                     <span className="settings-source-icon" aria-hidden="true">
                       <svg viewBox="0 0 24 24"><path d={SOURCE_ICONS[tile.id]} /></svg>
@@ -837,7 +856,7 @@ export function SettingsIntegrationsPage({
                     role="tab"
                     aria-selected={aiSubTab === "builtin"}
                     className={aiSubTab === "builtin" ? "stats-seg active" : "stats-seg"}
-                    onClick={() => setAiSubTab("builtin")}
+                    onClick={() => selectSection(ai.builtin)}
                   >
                     {t("settings.aiSubTabBuiltin")}
                   </button>
@@ -846,7 +865,7 @@ export function SettingsIntegrationsPage({
                     role="tab"
                     aria-selected={aiSubTab === "external"}
                     className={aiSubTab === "external" ? "stats-seg active" : "stats-seg"}
-                    onClick={() => setAiSubTab("external")}
+                    onClick={() => selectSection(ai.external)}
                   >
                     {t("settings.aiSubTabExternal")}
                   </button>
@@ -855,7 +874,7 @@ export function SettingsIntegrationsPage({
                     role="tab"
                     aria-selected={aiSubTab === "facts"}
                     className={aiSubTab === "facts" ? "stats-seg active" : "stats-seg"}
-                    onClick={() => setAiSubTab("facts")}
+                    onClick={() => selectSection(ai.facts)}
                   >
                     {t("settings.factsTitle")}
                     {activeFactsCount > 0 ? ` (${activeFactsCount})` : ""}
@@ -871,7 +890,7 @@ export function SettingsIntegrationsPage({
                   onCopy={copy}
                   onError={fail}
                   mode={aiSubTab}
-                  onSwitchToExternal={() => setAiSubTab("external")}
+                  onSwitchToExternal={() => selectSection(ai.external)}
                 />
               )}
 
@@ -1028,8 +1047,7 @@ export function SettingsIntegrationsPage({
                       type="button"
                       className={SECONDARY_BUTTON}
                       onClick={() => {
-                        setActiveTab("ai");
-                        setAiSubTab("facts");
+                        selectSection(ai.facts);
                       }}
                     >
                       {t("profile.manageFacts")}
@@ -1075,7 +1093,7 @@ export function SettingsIntegrationsPage({
                     role="tab"
                     aria-selected={systemSubTab === "priority"}
                     className={systemSubTab === "priority" ? "stats-seg active" : "stats-seg"}
-                    onClick={() => setSystemSubTab("priority")}
+                    onClick={() => selectSection(system.priority)}
                   >
                     {t("settings.sysTabPriority")}
                   </button>
@@ -1084,7 +1102,7 @@ export function SettingsIntegrationsPage({
                     role="tab"
                     aria-selected={systemSubTab === "tokens"}
                     className={systemSubTab === "tokens" ? "stats-seg active" : "stats-seg"}
-                    onClick={() => setSystemSubTab("tokens")}
+                    onClick={() => selectSection(system.tokens)}
                   >
                     {t("settings.tokensTitle")}
                     {tokens.length > 0 ? ` (${tokens.length})` : ""}
@@ -1094,7 +1112,7 @@ export function SettingsIntegrationsPage({
                     role="tab"
                     aria-selected={systemSubTab === "history"}
                     className={systemSubTab === "history" ? "stats-seg active" : "stats-seg"}
-                    onClick={() => setSystemSubTab("history")}
+                    onClick={() => selectSection(system.history)}
                   >
                     {t("settings.activitiesTitle")}
                   </button>

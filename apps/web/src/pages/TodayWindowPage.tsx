@@ -559,7 +559,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                 <div className="today-empty-metrics">
                   <p className={BODY}>{t("morning.noMeasurements")}</p>
                   {!demo && !firstStep && !hasSource && !needsConnection && (
-                    <Link to="/settings" className="journal-link mt-1">{t("today.import")}</Link>
+                    <Link to="/settings#garmin" className="journal-link mt-1">{t("today.import")}</Link>
                   )}
                 </div>
               )}

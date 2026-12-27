@@ -37,9 +37,9 @@ export function ClubActions({ run, reset }: { run: Run; reset: () => void }) {
       void run(async () => {
         await apiRequest("/community/groups", { body: access === "open" ? { name } : { name, access } });
         close();
-      }, "groups.created", { 409: "groups.duplicate" });
+      }, { key: "groups.created", name }, { 409: "groups.duplicate" });
     }}>
-      <label className={field}>{t("community.club")}<input className={INPUT} name="name" maxLength={64} required pattern=".*\S.*" /></label>
+      <label className={field}>{t("community.club")}<input className={INPUT} name="name" placeholder={t("groups.example")} maxLength={64} required pattern=".*\S.*" /></label>
       <fieldset className="min-w-0">
         <legend className="mb-2 font-semibold">{t("groups.access")}</legend>
         {modes.map(mode => <label key={mode} className="club-choice">

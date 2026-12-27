@@ -4,7 +4,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import i18n from "../i18n";
 import { SettingsIntegrationsPage } from "../pages/SettingsIntegrationsPage";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  history.replaceState(null, "", "/");
+});
 
 it("syncs the linked account and processes each selected device file", async () => {
   const names: string[] = [];
@@ -265,6 +268,7 @@ it.each(["ru", "en"])("organizes Settings into Devices, AI, Profile and System t
     expect(screen.queryByText(i18n.t("settings.tokensTitle"))).toBeNull();
 
     fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.sourceFilesTitle")) }));
+    expect(location.hash).toBe("#device-files");
     expect(screen.getByLabelText(i18n.t("settings.uploadFile"))).toBeVisible();
     expect(screen.getByLabelText(i18n.t("settings.archiveFile"))).toBeVisible();
 

@@ -123,3 +123,16 @@ it("opens thresholds directly with visible labels and gives a next step before a
   expect(screen.getByLabelText(i18n.t("thresholds.metric"))).toHaveValue("threshold_pace_sec_km");
   expect(screen.queryByText(i18n.t("shift.none"))).toBeNull();
 });
+
+it("finds file import from another settings tab and opens it without reloading", async () => {
+  history.replaceState(null, "", "/settings#profile");
+  render(<App />);
+  await screen.findByRole("tab", { name: i18n.t("settings.navProfile"), selected: true });
+  fireEvent.click(screen.getByText("Ещё"));
+  const search = screen.getByRole("searchbox", { name: "Найти раздел или действие" });
+  fireEvent.change(search, { target: { value: "GPX" } });
+  fireEvent.click(screen.getByRole("link", { name: /Загрузить файл/ }));
+  expect(location.hash).toBe("#device-files");
+  expect(document.getElementById("device-files")).toBeVisible();
+  expect(search.closest("details")).not.toHaveAttribute("open");
+});

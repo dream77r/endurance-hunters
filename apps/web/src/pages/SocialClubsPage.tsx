@@ -506,7 +506,7 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
         <section className={`mt-6 ${CARD}`}>
           <h3 className={SECTION_TITLE}>{t("social.publishTitle")}</h3>
           <p className={MUTED}>{t("social.eligible")}</p>
-          {!eligible.length && <p>{t("social.noEligible")} <Link className="journal-link" to="/settings">{t("today.import")}</Link></p>}
+          {!eligible.length && <p>{t("social.noEligible")} <Link className="journal-link" to="/settings#device-files">{t("find.files")}</Link></p>}
           <form className="mt-3 grid gap-3" onSubmit={publishCard}>
             <label>{t("social.publishActivity")}
             <select

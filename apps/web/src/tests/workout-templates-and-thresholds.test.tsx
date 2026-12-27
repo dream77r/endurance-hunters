@@ -28,6 +28,11 @@ const SAMPLE_TEMPLATES = [
     threshold_hint: [],
   },
   {
+    slug: "threshold_4x8", sport: "cycling", category: "threshold", min_level: "amateur_1_3y",
+    title: "Велопорог", summary: "Пороговые интервалы", dsl: "4x (8m Z4 / 4m Z1)",
+    duration_sec: 2880, distance_m: null, science_ids: [], threshold_hint: [],
+  },
+  {
     slug: "bike_vo2_5x3",
     sport: "cycling",
     category: "vo2",
@@ -54,7 +59,7 @@ it("rewrites Z1-Z5 channels with sport-specific percentages and leaves auto inta
   expect(applyTemplateChannel("200meters Z1", "swimming", "hr")).toBe("200meters HR Z1");
 });
 
-it("warns beginners before scheduling an advanced workout and respects target channel", async () => {
+it.each(["beginner_lt_1y", "amateur_1_3y", "experienced_5y_plus"])("shows VO2max with explicit confirmation for %s and respects target channel", async experience => {
   let submitted: Record<string, unknown> | undefined;
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     if (path.includes("/methodology?")) {
@@ -82,7 +87,7 @@ it("warns beginners before scheduling an advanced workout and respects target ch
     return Response.json({
       owner: "athlete",
       role: "owner",
-      plan: { id: "p", name: "Base", experience: "beginner_lt_1y" },
+      plan: { id: "p", name: "Base", experience },
       blocks: [],
       days: Array.from({ length: 7 }, (_, i) => ({
         date: "2026-12-0" + (i + 1),
@@ -96,28 +101,19 @@ it("warns beginners before scheduling an advanced workout and respects target ch
   fireEvent.click(await screen.findByRole("button", { name: /Добавить.*2026-12-04/ }));
 
   const dialog = screen.getByRole("dialog");
-  // Beginner sees safe template by default, advanced template hidden until toggled.
   expect(await within(dialog).findByRole("button", { name: /Лёгкий бег/ })).toBeVisible();
-  expect(within(dialog).queryByRole("button", { name: /Вело VO2max/ })).toBeNull();
-
-  // Selecting an advanced-only category shows a clear empty-state prompt instead of blank UI.
-  fireEvent.change(within(dialog).getByLabelText("Тип тренировки"), {
-    target: { value: "vo2" },
-  });
-  expect(await within(dialog).findByText(/рассчитаны на более опытных атлетов/)).toBeVisible();
-
-  // Reveal all levels, pick cycling CP channel, and click advanced workout -> caution dialog first.
-  fireEvent.click(within(dialog).getByLabelText("Показать все уровни"));
+  fireEvent.change(within(dialog).getByLabelText("Тип тренировки"), { target: { value: "vo2" } });
+  expect(within(dialog).getByRole("button", { name: /Вело VO2max/ })).toHaveTextContent("Высокая нагрузка");
   fireEvent.change(within(dialog).getByLabelText("По чему считать цель"), {
     target: { value: "cp" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: /Вело VO2max/ }));
 
-  expect(await within(dialog).findByText(/повышает риск перегрузки/)).toBeVisible();
+  expect(await within(dialog).findByText(/Проверьте интенсивность/)).toBeVisible();
   expect(submitted).toBeUndefined();
 
   // Confirming schedules the workout with cycling CP percentages.
-  fireEvent.click(within(dialog).getByRole("button", { name: "Всё равно добавить" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Подтвердить и добавить" }));
   await waitFor(() =>
     expect(submitted?.entries).toEqual([
       {
@@ -262,7 +258,16 @@ it("renders curated templates and human titles in collections on MethodologyPage
   expect(await screen.findAllByText("Лёгкий бег")).not.toHaveLength(0);
   expect(screen.queryByText("easy_run")).toBeNull();
   expect(document.querySelector(".lib-profile-bars")).toBeInTheDocument();
-
+  const load = screen.getByLabelText("Нагрузка");
+  expect(screen.getByText("Вело VO2max 5×3′").closest("article")).toHaveTextContent("Высокая нагрузка");
+  expect(screen.getByText("Велопорог").closest("article")).toHaveTextContent("После базовой подготовки");
+  fireEvent.change(load, { target: { value: "base" } });
+  expect(screen.queryByText("Велопорог")).toBeNull();
+  fireEvent.change(load, { target: { value: "build" } });
+  expect(screen.getByText("Велопорог")).toBeVisible();
+  expect(screen.queryByText("Вело VO2max 5×3′")).toBeNull();
+  fireEvent.change(load, { target: { value: "all" } });
+  expect(screen.getByText("Вело VO2max 5×3′")).toBeVisible();
   fireEvent.click(screen.getByRole("tab", { name: "Наука и пороги" }));
   expect(await screen.findByText("Поляризованное распределение")).toBeVisible();
   expect(screen.getByText("Seiler 2010")).toBeVisible();

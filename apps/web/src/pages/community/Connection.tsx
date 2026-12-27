@@ -69,27 +69,42 @@ export function Connection({ status, run, revoked }: Controls & { revoked: boole
   );
 }
 
-export function HubAccount({ account, run }: { account: Account; run: Run }) {
-  const { t, i18n } = useTranslation();
+export function ProfileForm({ account, run }: { account: Account; run: Run }) {
+  const { t } = useTranslation();
   const [alias, setAlias] = useState(account.profile?.alias ?? "");
-  const [code, setCode] = useState("");
+  const [editing, setEditing] = useState(false);
+  if (account.profile && !editing) return <button type="button" className="journal-link text-sm"
+    onClick={() => setEditing(true)}>{t("community.editAlias")}</button>;
   const edit = <form className="grid justify-items-start gap-3" onSubmit={e => {
     e.preventDefault();
-    void run(() => apiRequest("/community-hub/profile", { body: { alias: alias.trim() } }),
-      "common.saved", { 409: "community.taken" });
+    void run(async () => {
+      await apiRequest("/community-hub/profile", { body: { alias: alias.trim() } });
+      setEditing(false);
+    },
+      "community.nameSaved", { 409: "community.taken" });
   }}>
     <p className={BODY}>{t("community.aliasHint")}</p>
     <label className={field}>{t("community.alias")}
       <input className={INPUT} required minLength={2} maxLength={32} pattern="[^@]+"
-        value={alias} onChange={e => setAlias(e.target.value)} />
+        placeholder={t("community.example")} value={alias} onChange={e => setAlias(e.target.value)} />
     </label>
     <button className={PRIMARY_BUTTON} disabled={alias.trim().length < 2}>
       {t(account.profile ? "common.save" : "community.createProfile")}
     </button>
+    {account.profile && <button type="button" className="journal-link" onClick={() => {
+      setAlias(account.profile?.alias ?? "");
+      setEditing(false);
+    }}>{t("common.cancel")}</button>}
   </form>;
   if (!account.profile) return <section className={CARD}>
     <h3 className="mb-2">{t("community.createProfile")}</h3>{edit}
   </section>;
+  return edit;
+}
+
+export function Devices({ account, run }: { account: Account; run: Run }) {
+  const { t, i18n } = useTranslation();
+  const [code, setCode] = useState("");
   return (
     <details className="journal-fold">
       <summary>{t("community.devices")}</summary>
@@ -116,10 +131,7 @@ export function HubAccount({ account, run }: { account: Account; run: Run }) {
           "community.revokedDevice",
         )}>{t("community.revoke")}</button>
       </div>)}
-      <details className="border-t border-[var(--eh-border)]">
-        <summary className="cursor-pointer py-3 font-semibold">{t("community.editAlias")}</summary>
-        {edit}
-      </details>
+
     </details>
   );
 }

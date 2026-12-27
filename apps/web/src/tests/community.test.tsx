@@ -181,7 +181,7 @@ it("declares a pseudonym before accessing the hub and previews an open challenge
     return answer({ ok: true });
   });
   render(<CommunityPage hasSession />);
-  fireEvent.change(await screen.findByLabelText("Псевдоним"), { target: { value: profile.alias } });
+  fireEvent.change(await screen.findByLabelText("Ваше имя в сообществе"), { target: { value: profile.alias } });
   expect(fetch.mock.calls.some(([path]) => path.endsWith("/dashboard"))).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Создать профиль сообщества" }));
   fireEvent.click(await screen.findByRole("link", { name: /Создать челлендж/ }));
@@ -363,4 +363,26 @@ it("offers cancellation of sent contributions and attempts after offline reload"
   fireEvent.click(buttons[0]);
   fireEvent.click(screen.getByRole("button", { name: i18n.t("community.confirmWithdraw") }));
   expect(requests.mock.calls.some(([url, init]) => init.method === "DELETE" && String(url).endsWith(candidate.fingerprint))).toBe(true);
+});
+
+it("edits a community name without duplicating or renaming a club", async () => {
+  history.replaceState(null, "", "/community?view=clubs");
+  let alias = "братишки";
+  api((path, body) => {
+    if (path === "community/status") return answer({ ...status, hub: true, server: null });
+    if (path === "community-hub/account") return answer({ profile: { ...profile, alias }, devices: [] });
+    if (path === "community/groups") return answer({ groups: [{ id: "north", role: "member", name: "Endurance Hunters", count: 1 }] });
+    if (path === "community-hub/profile") alias = (body as { alias: string }).alias;
+    return answer({ ok: true });
+  });
+  render(<CommunityPage hasSession />);
+  fireEvent.click(await screen.findByRole("button", { name: "Изменить имя" }));
+  const input = screen.getByLabelText("Ваше имя в сообществе");
+  expect(input).toHaveValue("братишки");
+  fireEvent.change(input, { target: { value: "Саша" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+  await screen.findByText("Имя в сообществе сохранено.");
+  expect(screen.getByText("Саша")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Endurance Hunters" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Создать клуб" })).toBeVisible();
 });

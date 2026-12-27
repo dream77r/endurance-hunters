@@ -25,7 +25,8 @@ import {
   SECONDARY_BUTTON,
   SECTION_TITLE,
 } from "../styles";
-import { exceedsExperience } from "../workoutTemplates";
+import { LoadPicker } from "../components/LoadPicker";
+import { templateLoad, type LoadFilter } from "../workoutTemplates";
 
 const EXPERIENCES = ["beginner_lt_1y", "amateur_1_3y", "experienced_5y_plus"] as const;
 const GOALS = ["endurance", "speed", "strength_power"] as const;
@@ -78,7 +79,7 @@ export function MethodologyCatalogue({
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [collectionSlug, setCollectionSlug] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [showAllLevels, setShowAllLevels] = useState(false);
+  const [load, setLoad] = useState<LoadFilter>("all");
   const [showAllTemplates, setShowAllTemplates] = useState(false);
   const [openDslSlug, setOpenDslSlug] = useState<string | null>(null);
   const [savedSlug, setSavedSlug] = useState<string | null>(null);
@@ -238,21 +239,20 @@ export function MethodologyCatalogue({
       (!collectionSet || collectionSet.has(item.slug)),
   );
   const categories = [...new Set(sportFiltered.map((item) => item.category))];
-  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const normalizedQuery = searchQuery.trim().toLowerCase().replace("₂", "2");
   const categoryFiltered = sportFiltered.filter((item) => {
     if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
     if (!normalizedQuery) return true;
     return (
+      t("templateCategory." + item.category).toLowerCase().includes(normalizedQuery) ||
+      (item.category === "vo2" && ["vo2", "vo2max", "мпк"].includes(normalizedQuery)) ||
       item.title.toLowerCase().includes(normalizedQuery) ||
       item.summary.toLowerCase().includes(normalizedQuery) ||
       item.dsl.toLowerCase().includes(normalizedQuery)
     );
   });
-  const hasAdvanced = categoryFiltered.some((item) => exceedsExperience(item.min_level, experience));
-  const visibleTemplates = showAllLevels
-    ? categoryFiltered
-    : categoryFiltered.filter((item) => !exceedsExperience(item.min_level, experience));
-  const isFiltered = Boolean(collectionSlug || normalizedQuery || sportFilter !== "all" || categoryFilter !== "all");
+  const visibleTemplates = categoryFiltered.filter(item => load === "all" || templateLoad(item) === load);
+  const isFiltered = Boolean(load !== "all" || collectionSlug || normalizedQuery || sportFilter !== "all" || categoryFilter !== "all");
   const INITIAL_VISIBLE = 6;
   const displayedTemplates = showAllTemplates || isFiltered
     ? visibleTemplates
@@ -293,7 +293,8 @@ export function MethodologyCatalogue({
                         setCollectionSlug(selected ? null : collection.slug);
                         setSportFilter("all");
                         setCategoryFilter("all");
-                        if (!selected) setShowAllLevels(true);
+                        setLoad("all");
+                        setSearchQuery("");
                       }}
                     >
                       <div className="lib-collection-top">
@@ -325,20 +326,7 @@ export function MethodologyCatalogue({
                     : t("methodology.templatesSub")}
                 </p>
               </div>
-              <label className="lib-level-select">
-                <span className={LABEL}>{t("methodology.experience")}</span>
-                <select
-                  className={`${INPUT} !min-h-[36px] !py-1 text-xs`}
-                  value={experience}
-                  onChange={(event) => setExperience(event.target.value)}
-                >
-                  {EXPERIENCES.map((item) => (
-                    <option key={item} value={item}>
-                      {t(`experience.${item}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <LoadPicker value={load} onChange={setLoad} />
             </div>
 
             <div className="lib-filter-bar">
@@ -384,16 +372,6 @@ export function MethodologyCatalogue({
                     ))}
                   </select>
                 ) : null}
-                {hasAdvanced ? (
-                  <label className="lib-all-levels">
-                    <input
-                      type="checkbox"
-                      checked={showAllLevels}
-                      onChange={(event) => setShowAllLevels(event.target.checked)}
-                    />
-                    <span>{t("planner.showAllLevels")}</span>
-                  </label>
-                ) : null}
               </div>
             </div>
 
@@ -404,23 +382,15 @@ export function MethodologyCatalogue({
             ) : visibleTemplates.length === 0 ? (
               <div className="stats-card lib-empty-state">
                 <p className="text-sm text-[var(--eh-ink-2)]">
-                  {t(hasAdvanced && !showAllLevels ? "planner.advancedOnlyCategory" : "planner.noTemplatesInFilter")}
+                  {t("planner.noTemplatesInFilter")}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {hasAdvanced && !showAllLevels ? (
-                    <button
-                      type="button"
-                      className={SECONDARY_BUTTON}
-                      onClick={() => setShowAllLevels(true)}
-                    >
-                      {t("planner.showAllLevels")}
-                    </button>
-                  ) : null}
-                  {(collectionSlug || searchQuery || sportFilter !== "all" || categoryFilter !== "all") && (
+                  {isFiltered && (
                     <button
                       type="button"
                       className={SECONDARY_BUTTON}
                       onClick={() => {
+                        setLoad("all");
                         setCollectionSlug(null);
                         setSearchQuery("");
                         setSportFilter("all");
@@ -436,7 +406,7 @@ export function MethodologyCatalogue({
               <>
                 <div className="lib-templates-grid">
                   {displayedTemplates.map((item) => {
-                    const aboveLevel = exceedsExperience(item.min_level, experience);
+                    const effort = templateLoad(item);
                     const sportGroup = normalizeSport(item.sport);
                     const dslOpen = openDslSlug === item.slug;
                     const durationText = item.duration_sec
@@ -458,8 +428,8 @@ export function MethodologyCatalogue({
                               <span>· {t(`templateCategory.${item.category}`, { defaultValue: item.category })}</span>
                             </div>
                           </div>
-                          <span className={`lib-level-pill${aboveLevel ? " is-warn" : ""}`}>
-                            {t(`experience.${item.min_level}`)}
+                          <span className={`lib-level-pill${effort !== "base" ? " is-warn" : ""}`}>
+                            {t("effort." + effort)}
                           </span>
                         </div>
 
@@ -467,9 +437,9 @@ export function MethodologyCatalogue({
 
                         <WorkoutProfileBar dsl={item.dsl} />
 
-                        {aboveLevel ? (
+                        {effort !== "base" ? (
                           <p className="lib-template-warn">
-                            {t("planner.levelWarning", { level: t(`experience.${item.min_level}`) })}
+                            {t("effort." + effort + "Hint")}
                           </p>
                         ) : null}
 

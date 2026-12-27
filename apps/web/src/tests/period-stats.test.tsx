@@ -408,7 +408,7 @@ describe("PeriodStatsView and /stats route", () => {
     expect(navLink).toHaveAttribute("aria-current", "page");
 
     expect(await screen.findByRole("tab", { name: "Итоги" })).toHaveAttribute("aria-selected", "true");
-    const proTab = screen.getByRole("tab", { name: "Аналитика Pro" });
+    const proTab = screen.getByRole("tab", { name: "Динамика" });
     fireEvent.click(proTab);
     await waitFor(() => expect(window.location.pathname).toBe("/pro"));
     expect(proTab).toBeInTheDocument();

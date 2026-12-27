@@ -36,7 +36,7 @@ it("keeps charts with measured series and shows genuine zeros", async () => {
     return Response.json({ items:[{id:"x",sport:"run",start_at:null,duration_sec:12}] });
   }));
   render(<ProAnalyticsPage hasSession />);
-  expect(await screen.findByRole("tab", { name: "Аналитика Pro" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("tab", { name: "Динамика" })).toHaveAttribute("aria-selected", "true");
   expect(document.querySelectorAll('[data-chart="ctl-atl-tsb"] polyline')).toHaveLength(2);
   expect(document.querySelector('[data-panel="power-curve-comparison"]')).toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "Разбор тренировки" }));

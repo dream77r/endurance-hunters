@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { apiRequest, ApiError } from "../api";
 import { CommunityLayout, sharedViews as views, useCommunitySearch } from "./community/CommunityLayout";
 import { BODY, SECONDARY_BUTTON } from "../styles";
-import { HubAccount, Connection } from "./community/Connection";
+import { Devices, ProfileForm, Connection } from "./community/Connection";
 import { DeliveryQueue, DashboardView, type Dashboard } from "./community/Challenges";
 import { Groups, type GroupData } from "./community/Groups";
 import { Segments, type SegmentData } from "./community/Segments";
@@ -32,7 +32,7 @@ function Community({ view }: { view: View }) {
   const [panel, setPanel] = useState<Panel>();
   const [sent, setSent] = useState<(Delivery | SegmentDelivery)[]>([]);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<string | { key: string; name: string }>("");
   const [busy, setBusy] = useState(true);
   const lifetime = useRef<AbortSignal | null>(null);
 
@@ -122,11 +122,18 @@ function Community({ view }: { view: View }) {
         <button className={SECONDARY_BUTTON} onClick={() => run()}>{t("common.retry")}</button>
       </div>}
       {!status && busy && <p role="status">{t("common.loading")}</p>}
-      {notice && <p role="status" className={BODY}>{t(notice)}</p>}
+      {notice && <p role="status" className={BODY}>{typeof notice === "string" ? t(notice) : t(notice.key, { name: notice.name })}</p>}
       {status && <>
         {connected && <div className={row}>
           <div className="min-w-0">
-            <span className={caption}>{t("groups.profile")} · </span><strong>{profile?.alias}</strong>
+            <div className="community-identity">
+              <span className={caption}>{t("groups.profile")}</span>
+              <strong>{profile?.alias}</strong>
+              {account && <ProfileForm key={account.profile?.alias} account={account} run={run} />}
+              {!account && status.server && <a className="journal-link text-sm" href={status.server + "/community"}>
+                {t("community.editRemote")}
+              </a>}
+            </div>
             {status.server && <span className={caption}> · {status.server}</span>}
             {status.queued > 0 && <p role="status" className={BODY}>{t("community.queue", { count: status.queued })}</p>}
           </div>
@@ -147,7 +154,8 @@ function Community({ view }: { view: View }) {
           <Groups key={panel.profileId} origin={status?.hub ? location.origin : status?.server} view={view} data={panel.data} run={run} withdrawals={status.stats_withdrawals} />}
         {panel?.type === "segments" && <Segments key={panel.profileId + "/" + panel.data.reviewer}
           data={panel.data} run={run} status={status} fail={fail} />}
-        {account ? <HubAccount key={"account-" + account.profile?.id} account={account} run={run} />
+        {account ? (account.profile ? <Devices key={"devices-" + account.profile.id} account={account} run={run} />
+          : <ProfileForm account={account} run={run} />)
           : <Connection key={status.server} status={status} run={run} revoked={error === "community.revoked"} />}
       </>}
     </fieldset>

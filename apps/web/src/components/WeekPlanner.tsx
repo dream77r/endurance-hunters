@@ -15,10 +15,11 @@ import { formatDuration, isoDayOffset, todayIso } from "../format";
 import { INPUT, SECONDARY_BUTTON } from "../styles";
 import {
   applyTemplateChannel,
-  exceedsExperience,
+  templateLoad, type LoadFilter,
   targetChannelsForSport,
   type TemplateChannel,
 } from "../workoutTemplates";
+import { LoadPicker } from "./LoadPicker";
 import { GarminPlanDetails } from "./GarminPlanDetails";
 import { SessionFeedback } from "./SessionFeedback";
 import { SessionChange } from "./SessionChange";
@@ -33,7 +34,6 @@ type LibraryItem = Template & {
   id: string;
   slug?: string;
   summary?: string;
-  minLevel?: string;
   category?: string;
   durationSec?: number | null;
   distanceM?: number | null;
@@ -71,7 +71,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   const [templatesFailed, setTemplatesFailed] = useState(false);
   const [templateSport, setTemplateSport] = useState<string>("all");
   const [templateCategory, setTemplateCategory] = useState<string>("all");
-  const [showAllLevels, setShowAllLevels] = useState(false);
+  const [load, setLoad] = useState<LoadFilter>("all");
   const [templateChannel, setTemplateChannel] = useState<TemplateChannel>("auto");
   const [targetPrefs, setTargetPrefs] = useState<TargetPreferences | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -98,7 +98,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   const stock = (curated.length > 0 ? curated : fallbackStock).filter(canUse);
   const personal = custom.filter(canUse);
   const items = [...stock, ...personal];
-  const experience = week.plan?.experience ?? "beginner_lt_1y";
+
   const locale = (i18n.resolvedLanguage ?? i18n.language ?? "ru").startsWith("en") ? "en" : "ru";
   const sessions = week.days.flatMap(d => d.planned.filter(s => s.status === "planned").map(session => ({ session, day: d.date })));
   const formatDay = (date: string, options: Intl.DateTimeFormatOptions) =>
@@ -211,7 +211,6 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
             sport: item.sport,
             dsl: item.dsl,
             summary: item.summary,
-            minLevel: item.min_level,
             category: item.category,
             durationSec: item.duration_sec,
             distanceM: item.distance_m,
@@ -319,7 +318,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   }
   function pickTemplate(item: LibraryItem, day: string, channel: TemplateChannel = templateChannel) {
     const dsl = applyTemplateChannel(item.dsl, item.sport, channel);
-    if (exceedsExperience(item.minLevel, experience)) {
+    if (item.category && templateLoad(item) !== "base") {
       open({ kind: "confirmTemplate", item, day, channel }, day);
       return;
     }
@@ -349,8 +348,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   }
   const availableSports = [...new Set(items.map(item => item.sport))];
   const activeSport = availableSports.includes(templateSport) ? templateSport : "all";
-  const sidebarStock = stock.filter(item => showAllLevels || !exceedsExperience(item.minLevel, experience));
-  const hasSidebarAdvanced = stock.some(item => exceedsExperience(item.minLevel, experience));
+  const sidebarStock = stock.filter(item => load === "all" || templateLoad(item) === load);
   const availableCategories = [...new Set(
     stock
       .filter(item => activeSport === "all" || item.sport === activeSport)
@@ -358,18 +356,12 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
       .filter((c): c is string => !!c),
   )];
   const activeCategory = availableCategories.includes(templateCategory) ? templateCategory : "all";
-  const filteredStock = stock.filter(item =>
+  const filteredStock = sidebarStock.filter(item =>
     (activeSport === "all" || item.sport === activeSport)
-    && (activeCategory === "all" || item.category === activeCategory)
-    && (showAllLevels || !exceedsExperience(item.minLevel, experience)),
+    && (activeCategory === "all" || item.category === activeCategory),
   );
   const filteredPersonal = personal.filter(item =>
-    (activeSport === "all" || item.sport === activeSport) && activeCategory === "all",
-  );
-  const hasAdvancedTemplates = stock.some(item =>
-    (activeSport === "all" || item.sport === activeSport)
-    && (activeCategory === "all" || item.category === activeCategory)
-    && exceedsExperience(item.minLevel, experience),
+    (activeSport === "all" || item.sport === activeSport) && activeCategory === "all" && load === "all",
   );
   const activeChannelOptions: TemplateChannel[] = activeSport === "all"
     ? ["auto", "pace", "cp", "ftp", "css", "hr"]
@@ -382,7 +374,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
         ? `${Math.round(item.distanceM)} ${t("planner.meters")}`
         : minutes ? minutes[1] + " " + t("unit.minute") + " · " + minutes[2] :
           item.id === "swim" ? t("planner.swimSet") : item.dsl;
-    const aboveLevel = exceedsExperience(item.minLevel, experience);
+    const effort = item.category && templateLoad(item);
     return <button key={item.id} type="button" className="wk-card" data-sport={item.sport}
       disabled={pending} draggable={!day && !!plan} onDragStart={e => dragStart(e, { item })}
       onDragEnd={() => { drag.current = null; setHover(""); }}
@@ -390,9 +382,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
       <strong>{item.name}</strong>
       <small>{t("sport." + item.sport)} · {description}</small>
       {item.summary && <small className="block line-clamp-2 !text-[var(--eh-ink-2)]">{item.summary}</small>}
-      {aboveLevel && item.minLevel && <small className="block !text-[var(--eh-warn)]">
-        {t("planner.levelWarning", { level: t("experience." + item.minLevel) })}
-      </small>}
+      {effort && <small className="block">{t("effort." + effort)}</small>}
     </button>;
   }
   const panelTitle = !panel ? "" : panel.kind === "week" ? t("planner.copyWeek")
@@ -622,12 +612,9 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
     {!plan && <p className="wk-hint">{t(garminCount ? "garminFeed.localSeason" : "planner.noSeason")} {writable && week.role === "owner" && createSeason && <button className="underline" onClick={() => createSeason(week.days.some(d => d.date === today) ? today : monday)}>{t("calendar.createTitle")}</button>}</p>}
     <div className="wk-layout" data-library={!!plan && writable && libraryOpen}>
       {plan && writable && libraryOpen && <aside className="wk-library"><h4>{t("planner.library")}</h4>
-        {hasSidebarAdvanced && <label className="mb-2 !flex !flex-row items-center gap-1.5 text-xs">
-          <input type="checkbox" checked={showAllLevels} onChange={e => setShowAllLevels(e.target.checked)} />
-          {t("planner.showAllLevels")}
-        </label>}
+        <LoadPicker value={load} onChange={setLoad} />
         <div>{sidebarStock.map(item => templateButton(item))}</div>
-        {personal.length > 0 && <><h4>{t("planner.personal")}</h4><div>{personal.map(item => templateButton(item))}</div></>}{templatesFailed && <small>{t("planner.templatesError")}</small>}</aside>}
+        {load === "all" && personal.length > 0 && <><h4>{t("planner.personal")}</h4><div>{personal.map(item => templateButton(item))}</div></>}{templatesFailed && <small>{t("planner.templatesError")}</small>}</aside>}
       <ol className="wk-days">{week.days.map(day => <li key={day.date} data-day={day.date} data-today={day.date === today} data-over={hover === day.date}
         onDragOver={e => { if (drag.current && within(day.date) && !pending) { e.preventDefault(); setHover(day.date); } }}
         onDragLeave={e => { if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setHover(""); }}
@@ -784,21 +771,16 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
               </option>)}
             </select>
           </label>
-          {hasAdvancedTemplates && <label className="!flex !flex-row items-center gap-1.5 pb-2 text-xs">
-            <input type="checkbox" checked={showAllLevels} onChange={e => setShowAllLevels(e.target.checked)} />
-            {t("planner.showAllLevels")}
-          </label>}
+          <LoadPicker value={load} onChange={setLoad} />
         </div>
         {filteredStock.length === 0 && filteredPersonal.length === 0 ? (
           <div className="my-3 space-y-2 rounded-xl bg-[var(--eh-subtle)] p-3 text-xs">
             <p className="text-[var(--eh-ink-2)]">
-              {t(hasAdvancedTemplates ? "planner.advancedOnlyCategory" : "planner.noTemplatesInFilter")}
+              {t("planner.noTemplatesInFilter")}
             </p>
-            {hasAdvancedTemplates && !showAllLevels && (
-              <button type="button" className={SECONDARY_BUTTON} onClick={() => setShowAllLevels(true)}>
-                {t("planner.showAllLevels")}
-              </button>
-            )}
+            <button type="button" className={SECONDARY_BUTTON} onClick={() => {
+              setLoad("all"); setTemplateSport("all"); setTemplateCategory("all");
+            }}>{t("methodology.resetFilters")}</button>
           </div>
         ) : (
           <div className="wk-choices">
@@ -812,9 +794,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
       </>}
       {panel.kind === "confirmTemplate" && <div className="space-y-3">
         <p className="text-sm text-[var(--eh-warn)]">
-          {t("planner.beginnerCaution", {
-            level: t("experience." + (panel.item.minLevel ?? "experienced_5y_plus")),
-          })}
+          {t("effort." + templateLoad(panel.item) + "Hint")}
         </p>
         {panel.item.summary && <p className="wk-hint">{panel.item.summary}</p>}
         <p className="wk-dsl">{applyTemplateChannel(panel.item.dsl, panel.item.sport, panel.channel)}</p>
@@ -891,11 +871,9 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
         }
       }}>
         {panel.kind === "add" && panel.item.summary && <p className="wk-hint">{panel.item.summary}</p>}
-        {panel.kind === "add" && exceedsExperience(panel.item.minLevel, experience) && (
+        {panel.kind === "add" && panel.item.category && templateLoad(panel.item) !== "base" && (
           <p className="mb-2 text-xs text-[var(--eh-warn)]">
-            {t("planner.beginnerCaution", {
-              level: t("experience." + (panel.item.minLevel ?? "experienced_5y_plus")),
-            })}
+            {t("effort." + templateLoad(panel.item) + "Hint")}
           </p>
         )}
         <label>{t("calendar.sessionDate")}
@@ -909,7 +887,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
           </select>
         </label>}
         <button className="wk-primary" disabled={pending || !target || !within(target) || (panel.kind === "move" && panel.day === target)}>
-          {panel.kind === "add" && exceedsExperience(panel.item.minLevel, experience)
+          {panel.kind === "add" && panel.item.category && templateLoad(panel.item) !== "base"
             ? t("planner.addAnyway")
             : t("planner." + panel.kind)}</button></form>}
       {failure && <p role="alert">{failure}</p>}

@@ -24,7 +24,7 @@ export type Status = {
   queued: number; profile: Profile | null; deliveries?: Delivery[]; segment_deliveries?: SegmentDelivery[];
   stats_withdrawals?: (string | null)[];
 };
-export type Run = (action?: () => Promise<unknown>, message?: string, errors?: Record<number, string>) => Promise<void>;
+export type Run = (action?: () => Promise<unknown>, message?: string | { key: string; name: string }, errors?: Record<number, string>) => Promise<void>;
 
 export type Controls = { run: Run; status: Status };
 export type BoardControls = Controls & { fail: (error: unknown) => void };
