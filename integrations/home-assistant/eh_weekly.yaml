@@ -1,0 +1,10 @@
+input_text:
+  eh_run_plan: &minutes
+    min: 0
+    max: 4
+    pattern: '[0-9]{0,4}'
+  eh_run_actual: *minutes
+  eh_bike_plan: *minutes
+  eh_bike_actual: *minutes
+  eh_swim_plan: *minutes
+  eh_swim_actual: *minutes

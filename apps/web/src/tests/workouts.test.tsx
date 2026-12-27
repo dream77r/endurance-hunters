@@ -15,11 +15,12 @@ it.each(["ru", "en"])("renders complete %s workouts and matching files without J
   await i18n.changeLanguage(language);
   const doc = new DOMParser().parseFromString(renderToStaticMarkup(<WorkoutsPage />), "text/html");
   expect(doc.body.textContent).not.toContain("workouts.");
-  expect(doc.querySelector("h2")?.textContent).toMatch(language === "ru" ? /велотренировки/i : /cycling workouts/i);
-  expect(doc.querySelectorAll("article")).toHaveLength(4);
+  expect(doc.querySelector("h1")?.textContent).toMatch(language === "ru" ? /велотренировки/i : /cycling workouts/i);
+  expect(doc.querySelectorAll("article")).toHaveLength(rides.length);
   const names = new Set<string>();
   for (const { id, steps } of rides) {
     const article = doc.getElementById(id)!;
+    expect(article.querySelector(`a[href="${language === "ru" ? "" : "/en"}/workouts/builder#${id}"]`)).toBeTruthy();
     const xml = new DOMParser().parseFromString(download(article, id + ".zwo"), "application/xml");
     expect(xml.querySelector("workout_file > sportType")?.textContent).toBe("bike");
     const name = xml.querySelector("workout_file > name")!.textContent!;
@@ -45,5 +46,6 @@ it.each(["ru", "en"])("renders complete %s workouts and matching files without J
     expect(article.querySelector("time")?.dateTime).toBe(`PT${elapsed}M`);
     expect(article.querySelectorAll("ol li")).toHaveLength(steps.length);
   }
-  expect(names.size).toBe(4);
+  expect(names.size).toBe(rides.length);
+  expect(names.size).toBeGreaterThanOrEqual(12);
 });

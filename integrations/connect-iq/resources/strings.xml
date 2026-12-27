@@ -1,0 +1,5 @@
+<strings>
+  <string id="Name">EH Pace Gap</string>
+  <string id="Gap">Gap (s)</string>
+  <string id="Target">Target pace (seconds per km)</string>
+</strings>

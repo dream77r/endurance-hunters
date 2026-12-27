@@ -16,7 +16,11 @@ export default defineConfig({
     // Keep the framework cached when application code changes.
     rollupOptions: {
       output: {
-        manualChunks: { react: ["react", "react-dom/client", "react/jsx-runtime"] },
+        manualChunks: {
+          react: ["react", "react-dom/client", "react/jsx-runtime"],
+          "messages-ru": ["./src/locales/ru.json"],
+          "messages-en": ["./src/locales/en.json"],
+        },
       },
     },
   },

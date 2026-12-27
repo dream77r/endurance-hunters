@@ -1,0 +1,44 @@
+type: vertical-stack
+cards:
+  - type: entities
+    title: Weekly minutes · manual entry
+    show_header_toggle: false
+    entities:
+      - entity: input_text.eh_run_plan
+        name: Run · planned
+      - entity: input_text.eh_run_actual
+        name: Run · completed
+      - entity: input_text.eh_bike_plan
+        name: Bike · planned
+      - entity: input_text.eh_bike_actual
+        name: Bike · completed
+      - entity: input_text.eh_swim_plan
+        name: Swim · planned
+      - entity: input_text.eh_swim_actual
+        name: Swim · completed
+  - type: markdown
+    entity_id:
+      - input_text.eh_run_plan
+      - input_text.eh_run_actual
+      - input_text.eh_bike_plan
+      - input_text.eh_bike_actual
+      - input_text.eh_swim_plan
+      - input_text.eh_swim_actual
+    content: |-
+      {% set totals = namespace(plan=0, actual=0, left=0) -%}
+      | Sport | Plan | Done | Left |
+      | :--- | ---: | ---: | ---: |
+      {% for id, label in [('run', 'Run'), ('bike', 'Bike'), ('swim', 'Swim')] -%}
+      {% set p = states('input_text.eh_' ~ id ~ '_plan') -%}
+      {% set a = states('input_text.eh_' ~ id ~ '_actual') -%}
+      {% set plan = p | int if p.isascii() and p.isdigit() and p | length <= 4 else none -%}
+      {% set actual = a | int if a.isascii() and a.isdigit() and a | length <= 4 else none -%}
+      {% set left = [plan - actual, 0] | max if plan != none and actual != none else none -%}
+      {% set totals.plan = totals.plan + plan if totals.plan != none and plan != none else none -%}
+      {% set totals.actual = totals.actual + actual if totals.actual != none and actual != none else none -%}
+      {% set totals.left = totals.left + left if totals.left != none and left != none else none -%}
+      | {{ label }} | {{ plan if plan != none else '—' }} | {{ actual if actual != none else '—' }} | {{ left if left != none else '—' }} |
+      {% endfor -%}
+      | **Total** | {{ totals.plan if totals.plan != none else '—' }} | {{ totals.actual if totals.actual != none else '—' }} | {{ totals.left if totals.left != none else '—' }} |
+
+      Enter 0–9999 whole minutes. A dash means missing or invalid data. Remaining minutes add up by sport. Clear all six fields manually at the start of each week.

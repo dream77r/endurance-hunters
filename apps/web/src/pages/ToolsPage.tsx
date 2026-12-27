@@ -2,6 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { BODY, CARD, INPUT, LABEL, PAGE, PRIMARY_BUTTON, SECTION_TITLE } from "../styles";
+import { Link } from "../router";
+import { coreToolSlugs, type CoreToolSlug } from "../resources";
+import { labSlugs, labGroups } from "../tools/lab/catalog";
 import { tcxToGpx } from "../tools/gpx";
 import { clock, positive, running, seconds, triathlon } from "../tools/race";
 
@@ -101,18 +104,42 @@ const courses = [[750, 20, 5], [1500, 40, 10], [1900, 90, 21.1], [3800, 180, 42.
 function Triathlon() {
   const { t, i18n } = useTranslation();
   const [course, setCourse] = useState(1);
+  const [swimLength, setSwimLength] = useState("500");
+  const [bikeLength, setBikeLength] = useState("22");
+  const [runLength, setRunLength] = useState("5");
   const [swim, setSwim] = useState("2:00");
   const [bike, setBike] = useState("30");
   const [run, setRun] = useState("5:00");
   const [first, setFirst] = useState("3:00");
   const [second, setSecond] = useState("2:00");
+  useEffect(() => {
+    function applyExample() {
+      if (window.location.hash !== "#half") return;
+      setCourse(2);
+      setSwim("2:00");
+      setBike("36");
+      setRun("5:00");
+      setFirst("3:30");
+      setSecond("3:00");
+    }
+    applyExample();
+    window.addEventListener("hashchange", applyExample);
+    return () => window.removeEventListener("hashchange", applyExample);
+  }, []);
   const swimPace = seconds(swim);
   const speed = positive(bike);
   const runPace = seconds(run);
   const t1 = seconds(first);
   const t2 = seconds(second);
-  const result = swimPace && speed && runPace && t1 !== null && t2 !== null
-    ? triathlon(courses[course], swimPace, speed, runPace, t1, t2) : null;
+  const custom = course === courses.length;
+  const metres = positive(swimLength);
+  const bikeKm = positive(bikeLength);
+  const runKm = positive(runLength);
+  const distances = custom
+    ? (metres && bikeKm && runKm ? [metres, bikeKm, runKm] as const : null)
+    : courses[course];
+  const result = distances && swimPace && speed && runPace && t1 !== null && t2 !== null
+    ? triathlon(distances, swimPace, speed, runPace, t1, t2) : null;
   return (
     <Panel id="tri">
       <label className={LABEL + " grid gap-2"}>
@@ -121,8 +148,14 @@ function Triathlon() {
           {courses.map(([m, cycle, km], index) => (
             <option key={m} value={index}>{m} {t("tools.m")} / {cycle} {t("tools.km")} / {km.toLocaleString(i18n.language)} {t("tools.km")}</option>
           ))}
+          <option value={courses.length}>{t("tools.customCourse")}</option>
         </select>
       </label>
+      {custom && <div className={fields}>
+        <Field name="swimMeters" value={swimLength} set={setSwimLength} />
+        <Field name="bikeKm" value={bikeLength} set={setBikeLength} />
+        <Field name="runKm" value={runLength} set={setRunLength} />
+      </div>}
       <div className={fields}>
         <Field name="swimPace" value={swim} set={setSwim} time />
         <Field name="bikeSpeed" value={bike} set={setBike} />
@@ -137,7 +170,7 @@ function Triathlon() {
             <dd>{clock(result[i])}</dd>
           </div>
         ))}
-      </dl> : <p role="status" className={warning}>{t("tools.triError")}</p>}
+      </dl> : <p role="status" className={warning}>{t(distances ? "tools.triError" : "tools.courseError")}</p>}
     </Panel>
   );
 }
@@ -188,15 +221,51 @@ function Converter() {
   );
 }
 
+export function CoreCalculator({ slug }: { slug: CoreToolSlug }) {
+  const Component = { pace: Running, "watts-per-kg": Power, triathlon: Triathlon, "tcx-to-gpx": Converter }[slug];
+  return <Component />;
+}
+
+const groups = ["run", "bike", "swim", "multi", "files"] as const;
+const extraTools = {
+  run: ["pace", "race-plan"], bike: ["watts-per-kg"], swim: [], multi: ["triathlon"], files: ["tcx-to-gpx", "summary"],
+};
+
+function ToolDirectory() {
+  const { t } = useTranslation();
+  return <section className="space-y-4">
+    <h3 className={SECTION_TITLE}>{t("discovery.catalog")}</h3>
+    <div className="grid gap-3 md:grid-cols-2">
+      {groups.map(group => <section key={group} className="rounded-2xl bg-[var(--eh-subtle)] p-5">
+        <h4 className={SECTION_TITLE}>{t("discovery." + group)}</h4>
+        <ul className={BODY + " mt-3 space-y-2"}>
+          {[...extraTools[group], ...labSlugs.filter(id => labGroups[id] === group)].map(id => {
+            const key = id === "race-plan" ? "racePlan" : id === "summary" ? "summaryCard" :
+              coreToolSlugs.some(slug => slug === id) ? "discovery." + id : "lab." + id;
+            return <li key={id}><Link className="block underline underline-offset-4" to={"/tools/" + id}>{t(key + ".heading")}</Link></li>;
+          })}
+        </ul>
+      </section>)}
+      <section className="space-y-3 rounded-2xl bg-[var(--eh-blush)] p-5">
+        <h4 className={SECTION_TITLE}>{t("hub.partners")}</h4>
+        <p className={BODY}>{t("hub.partnersBody")}</p>
+        <Link className="block text-sm font-semibold underline" to="/widgets">{t("widgets.heading")}</Link>
+        <Link className="block text-sm font-semibold underline" to="/workouts/builder">{t("builder.heading")}</Link>
+      </section>
+    </div>
+  </section>;
+}
+
 export function ToolsPage() {
   const { t } = useTranslation();
   return (
     <main className={PAGE + " space-y-5"}>
-      <h2 className="text-2xl font-bold tracking-tight">{t("tools.heading")}</h2>
+      <h1 className="text-2xl font-bold tracking-tight">{t("tools.heading")}</h1>
       <p className={BODY}>{t("tools.intro")}</p>
-      <nav className={BODY + " flex flex-wrap gap-x-6 gap-y-3 underline underline-offset-4"}>
+      <nav aria-label={t("discovery.quick")} className={BODY + " flex flex-wrap gap-x-6 gap-y-3 underline underline-offset-4"}>
         {sections.map(id => <a key={id} href={`#${id}`}>{t(`tools.${id}`)}</a>)}
       </nav>
+      <ToolDirectory />
       <Running />
       <Power />
       <Triathlon />

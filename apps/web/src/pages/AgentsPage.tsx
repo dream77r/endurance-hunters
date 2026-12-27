@@ -49,7 +49,7 @@ export function AgentsPage({ origin }: { origin: string }) {
     <main className={PAGE}>
       <article className={CARD + " space-y-6 break-words"}>
         <header>
-          <h2>{t("agents.heading")}</h2>
+          <h1>{t("agents.heading")}</h1>
           <p className={BODY}>{t("agents.intro")}</p>
         </header>
         <section className="space-y-2">

@@ -1,7 +1,8 @@
+import { resourceSections } from "./resources";
 import en from "./locales/en.json";
 import ru from "./locales/ru.json";
 
-const paths = ["/", "/library", "/privacy", "/ai", "/tools", "/workouts"];
+const paths = ["/", "/library", "/privacy", "/ai", "/tools", "/workouts", ...resourceSections.keys()];
 export const publicPaths = [...paths, ...paths.map(path => "/en" + path)];
 
 export function publicLanguage(path: string) {
@@ -9,10 +10,24 @@ export function publicLanguage(path: string) {
   return path.startsWith("/en/") ? "en" : "ru";
 }
 
-export function localizedPath(path: string, language: string) {
+export function localizedPath(path: string, language: string): string {
+  const hash = path.indexOf("#");
+  if (hash !== -1) return localizedPath(path.slice(0, hash), language) + path.slice(hash);
   if (!publicLanguage(path)) return path;
   const base = path.replace(/^\/en\//, "/");
   return language === "en" ? "/en" + base : base;
+}
+
+function resourceCopy(copy: unknown, key: string) {
+  const page = key.split(".").reduce<unknown>((obj, name) => {
+    if (obj && typeof obj === "object" && Object.hasOwn(obj, name)) return Reflect.get(obj, name);
+    return undefined;
+  }, copy);
+  if (!page || typeof page !== "object" || !("heading" in page) || !("intro" in page) ||
+      typeof page.heading !== "string" || typeof page.intro !== "string") {
+    throw new Error("Missing public page metadata for " + key);
+  }
+  return { heading: page.heading, intro: page.intro };
 }
 
 export function setMetadata(doc: Document, path: string, origin: string) {
@@ -35,7 +50,9 @@ export function setMetadata(doc: Document, path: string, origin: string) {
   const page = copy.publicPage;
   const home = path.endsWith("/");
   const library = path.endsWith("/library");
-  const section = path.endsWith("/ai") ? copy.agents :
+  const resource = resourceSections.get(localizedPath(path, "ru"));
+  const section = resource ? resourceCopy(copy, resource) :
+    path.endsWith("/ai") ? copy.agents :
     path.endsWith("/tools") ? copy.tools : path.endsWith("/workouts") ? copy.workouts : null;
   const title = section ? section.heading + " — Endurance Hunters" : home ? page.homeTitle : library ? page.libraryTitle : copy.privacy.title + " — Endurance Hunters";
   const description = section ? section.intro : home ? page.homeDescription : library ? page.libraryDescription : page.privacyDescription;
@@ -57,6 +74,16 @@ export function setMetadata(doc: Document, path: string, origin: string) {
     add("meta", { property: "og:" + key, content });
   }
   add("meta", { name: "twitter:card", content: "summary_large_image" });
+  if (resource) {
+    const type = path.includes("/guides/") ? "Article" :
+      path.includes("/tools/") || path.endsWith("/builder") ? "WebApplication" : "CollectionPage";
+    add("script", { type: "application/ld+json" }).textContent = JSON.stringify({
+      "@context": "https://schema.org", "@type": type, name: section?.heading,
+      description, url, inLanguage: lang,
+      ...(type === "WebApplication" && { applicationCategory: "SportsApplication", operatingSystem: "Web", isAccessibleForFree: true }),
+      ...(type === "Article" && { headline: section?.heading }),
+    }).replaceAll("<", "\\u003c");
+  }
   if (home) {
     add("script", { type: "application/ld+json" }).textContent = JSON.stringify({
       "@context": "https://schema.org",

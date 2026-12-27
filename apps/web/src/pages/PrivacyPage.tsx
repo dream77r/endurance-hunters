@@ -21,7 +21,7 @@ export function PrivacyPage() {
   return (
     <main className={PAGE}>
       <article className={CARD}>
-        <h2 className="text-[var(--eh-ink)]">{t("privacy.title")}</h2>
+        <h1 className="text-[var(--eh-ink)]">{t("privacy.title")}</h1>
         {extensions.Privacy && <extensions.Privacy />}
         <p className={`mt-2 ${MUTED}`}>{t("privacy.updated")}</p>
         <p className={`mt-4 whitespace-pre-line ${BODY}`}>{t("privacy.intro")}</p>

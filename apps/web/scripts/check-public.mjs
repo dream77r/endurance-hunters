@@ -1,7 +1,7 @@
 // Offline production smoke test. Requires caddy on PATH and a completed pnpm build.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -34,7 +34,26 @@ try {
       if (attempt === 49) throw err;
     }
   }
-  const paths = ["/", "/library", "/privacy", "/ai", "/tools", "/workouts", "/en/", "/en/library", "/en/privacy", "/en/ai", "/en/tools", "/en/workouts"];
+  const paths = (await readdir("dist", { recursive: true }))
+    .filter(file => file.endsWith(".html") && file !== "app.html")
+    .map(file => "/" + file.replace(/(?:index)?\.html$/, "")).sort();
+  assert.equal(paths.length, 90);
+  // The two large dictionaries should be independently cacheable on code-only releases.
+  const bundles = await readdir("dist/assets");
+  for (const lang of ["ru", "en"])
+    assert.ok(bundles.some(name => name.startsWith("messages-" + lang + "-") && name.endsWith(".js")), lang);
+  // Even a stray build artifact must not expose an unpublished route.
+  const pattern = new RegExp(config.match(/@page path_regexp page (\S+)/)[1]);
+  const wrongSections = paths.filter(path => /\/(tools|guides)\//.test(path))
+    .map(path => path.replace(/\/(tools|guides)\//, (_, section) => section === "tools" ? "/guides/" : "/tools/"));
+  assert.equal(wrongSections.length, 70);
+  for (const url of [...wrongSections, "/guides/unknown", "/tools/unknown"]) {
+    assert.ok(!pattern.test(url), "not on the public allowlist " + url);
+    await get(url, 404);
+  }
+  const graph = new Map();
+  const assets = new Set();
+  const titles = new Set();
   const robots = await get("/robots.txt");
   assert.match(robots.headers.get("content-type"), /^text\/plain/);
   const rules = await robots.text();
@@ -45,16 +64,27 @@ try {
     const xml = await get("/sitemap.xml");
     assert.match(xml.headers.get("content-type"), /xml/);
     const sitemap = new JSDOM(await xml.text(), { contentType: "application/xml" }).window.document;
-    assert.deepEqual([...sitemap.querySelectorAll("loc")].map(el => el.textContent), paths.map(p => origin + p));
+    assert.deepEqual([...sitemap.querySelectorAll("loc")].map(el => el.textContent).sort(), paths.map(p => origin + p));
   } else {
     assert.doesNotMatch(rules, /Sitemap:/);
     await get("/sitemap.xml", 404);
   }
   for (const path of paths) {
-    const doc = new JSDOM(await (await get(path)).text()).window.document;
+    const response = await get(path);
+    assert.match(response.headers.get("content-type"), /^text\/html/);
+    const { window } = new JSDOM(await response.text());
+    const doc = window.document;
+    titles.add(doc.title);
+    const links = [...doc.querySelectorAll('a[href^="/"]')].map(a => a.getAttribute("href").split(/[?#]/)[0]);
+    graph.set(path, links.filter(url => paths.includes(url)));
+    for (const url of links) {
+      if (/^\/(en\/)?(tools|workouts|guides|widgets|integrations)(?:\/|$)/.test(url))
+        assert.ok(paths.includes(url), path + " links to missing " + url);
+    }
+    assert.doesNotMatch(doc.querySelector("main").textContent, /\b(?:guides|lab|discovery|hub|summaryCard|racePlan|builder|widgets)\.[a-zA-Z][a-zA-Z0-9-]*\./, path);
     assert.equal(doc.documentElement.lang, path.startsWith("/en/") ? "en" : "ru");
     assert.ok(doc.querySelector("main").textContent.length > 200, path);
-    if (path.endsWith("/workouts")) assert.equal(doc.querySelectorAll("a[download]").length, 8);
+    if (path.endsWith("/workouts")) assert.equal(doc.querySelectorAll("a[download]").length, 24);
     if (path.endsWith("/tools")) assert.ok(doc.querySelector("#run table"));
     if (path.endsWith("/")) {
       const prefix = path === "/" ? "docs/ru/" : "";
@@ -63,7 +93,8 @@ try {
       }
     }
     if (path.endsWith("/ai")) assert.ok(doc.querySelector("#support a[href]"));
-    assert.ok(doc.querySelectorAll("h1").length === 1);
+    assert.equal(doc.querySelectorAll("h1").length, 1, path);
+    if (!path.endsWith("/")) assert.ok(doc.querySelector("main h1")?.textContent, path);
     assert.equal(doc.querySelector("link[rel=canonical]")?.href, origin ? origin + path : undefined);
     assert.equal(doc.querySelectorAll("link[hreflang]").length, origin ? 3 : 0);
     assert.equal(doc.querySelectorAll("meta[name=robots]").length, origin ? 0 : 1);
@@ -71,10 +102,16 @@ try {
       const image = doc.querySelector('meta[property="og:image"]').content;
       assert.match((await get(new URL(image).pathname)).headers.get("content-type"), /^image\/png/);
     }
-    for (const node of doc.querySelectorAll("script[src], link[rel=stylesheet]")) {
-      await get(node.getAttribute("src") ?? node.getAttribute("href"));
+    for (const node of doc.querySelectorAll("script[src], link[rel=stylesheet], link[rel=modulepreload]")) {
+      assets.add(node.getAttribute("src") ?? node.getAttribute("href"));
     }
+    window.close();
   }
+  for (const asset of assets) await get(asset);
+  assert.equal(titles.size, paths.length);
+  const reachable = new Set(["/"]);
+  for (const path of reachable) for (const link of graph.get(path)) reachable.add(link);
+  assert.deepEqual([...reachable].sort(), paths, "orphan public pages");
   for (const path of ["/calendar", "/stats", "/settings", "/dream", "/admin", "/coach", "/clubs",
     "/community", "/pro", "/oauth/consent", "/c/sample", "/coaches/example/showcase"]) {
     const response = await get(path);
@@ -82,8 +119,47 @@ try {
     assert.match(response.headers.get("cache-control"), /no-store/);
     assert.doesNotMatch(await response.text(), /canonical|<main|application\/ld\+json/);
   }
-  for (const path of ["/missing", "/en/missing", "/assets/missing.js", "/app.html", "/privacy.html"]) {
+  for (const path of ["/missing", "/en/missing", "/assets/missing.js", "/app.html", "/privacy.html", "/tools/ghost", "/guides/unknown", "/en/tools/xyz", "/en/workouts/1", "/tools/pace.html", "/tools/pace/private"]) {
     await get(path, 404);
+  }
+  if (process.argv.includes("--browser")) {
+    const { chromium } = await import("@playwright/test");
+    const browser = await chromium.launch();
+    try {
+      for (const [path, width] of [["/tools", 390], ["/en/workouts", 320], ["/tools/pace", 1280]]) {
+        const page = await browser.newPage({ viewport: { width, height: 844 } });
+        let blocked = false;
+        await page.route("**/*", async route => {
+          const url = new URL(route.request().url());
+          if (url.origin !== local || url.pathname.startsWith("/api/")) return route.abort();
+          if (/\/(Tools|Workouts|Resource)Page-.*\.js$/.test(url.pathname)) {
+            blocked = true;
+            await delay(400);
+          }
+          await route.continue();
+        });
+        await page.addInitScript(() => {
+          // Observe what a reader can see before the interactive controls are ready.
+          window.articleSamples = [];
+          function sample() {
+            const main = document.querySelector("main");
+            if (document.readyState !== "loading") window.articleSamples.push(main?.offsetTop ?? -1);
+            requestAnimationFrame(sample);
+          }
+          requestAnimationFrame(sample);
+        });
+        await page.goto(local + path);
+        await page.waitForLoadState("networkidle");
+        await page.locator("details.journal-menu").waitFor({ timeout: 5000 });
+        const samples = await page.evaluate(() => window.articleSamples);
+        assert.ok(blocked && samples.length > 1, "test must observe a delayed route");
+        assert.ok(!samples.includes(-1), path + " lost its static content during startup");
+        assert.ok(Math.max(...samples) - Math.min(...samples) <= 2, path + " changed its main offset");
+        await page.close();
+      }
+    } finally {
+      await browser.close();
+    }
   }
   console.log("Public pages, metadata, crawl policy, private shell and 404s passed");
 } finally {

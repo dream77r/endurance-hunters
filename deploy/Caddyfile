@@ -42,7 +42,7 @@
 
 	# Only these pages have public HTML. Never fall back to the landing for missing files.
 	redir /en /en/ 308
-	@page path /library /privacy /en/library /en/privacy /ai /en/ai /tools /en/tools /workouts /en/workouts
+	@page path_regexp page ^/(en/)?(library|privacy|ai|tools|workouts|guides|widgets|integrations|workouts/builder|tools/(average-speed|bike-gearing|climb-gradient|cutoff-pace|cycling-vam|cycling-work|finish-time|ftp-percentage|interval-training|negative-split|pace|pace-converter|pool-lengths|race-plan|race-predictor|relay-time|running-distance|summary|swim-css|swim-pace|swim-send-off|tcx-to-gpx|track-laps|transition-time|triathlon|watts-per-kg)|guides/(10k-pacing|compare-training-diaries|docker-self-host|fit-gpx-tcx|mcp-weekly-review|race-day|strava-archive|trainingpeaks-alternative|zwift-zwo))$
 	handle @page {
 		rewrite * {path}.html
 		file_server

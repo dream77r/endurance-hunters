@@ -302,13 +302,13 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
   display:flex;align-items:center;max-width:64rem;padding:0 1.25rem;margin:auto;
   min-height:3.75rem;gap:.75rem;background:var(--eh-page);position:relative;
 }
-.journal-bar h1 {margin-right:auto;font-size:1.02rem;font-weight:700;flex:none}
-.journal-bar h1 a, .journal-menu summary {display:flex;align-items:center;gap:.5rem;min-height:44px}
+.journal-bar .journal-brand {margin-right:auto;font-size:1.02rem;font-weight:700;flex:none}
+.journal-bar .journal-brand a, .journal-menu summary {display:flex;align-items:center;gap:.5rem;min-height:44px}
 .journal-bar svg,.daily-nav svg,.journal-history svg {
   fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;
   width:1.25rem;height:1.25rem;flex:none;
 }
-.journal-bar h1 svg {width:1.75rem;height:1.45rem;stroke-width:3.1;color:var(--eh-salmon)}
+.journal-bar .journal-brand svg {width:1.75rem;height:1.45rem;stroke-width:3.1;color:var(--eh-salmon)}
 .journal-menu {position:static}
 .journal-menu summary {
   list-style:none;min-width:44px;justify-content:center;gap:.35rem;font-size:.9rem;font-weight:600;
@@ -361,7 +361,7 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
 }
 
 .journal-page {max-width:64rem;margin:auto;padding:1.75rem 1.25rem 3.5rem;overflow-wrap:anywhere}
-.journal-page h2 {font-size:clamp(1.65rem,3.5vw,2.05rem);font-weight:700;line-height:1.18}
+.journal-page :is(h1,h2) {font-size:clamp(1.65rem,3.5vw,2.05rem);font-weight:700;line-height:1.18}
 .journal-page h3 {font-size:1.08rem;font-weight:700}
 .journal-page h4 {font-size:1rem;font-weight:700}
 .journal-page :is(input:not([type=checkbox]),select,textarea) {
@@ -594,9 +594,9 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
 .season-settings h3 {font-weight:700;margin-bottom:.45rem}
 @media(max-width:460px) {
   .journal-bar {flex-wrap:wrap;row-gap:.25rem;padding:.35rem .75rem}
-  .journal-bar h1 {font-size:.92rem;min-width:0;max-width:100%}
-  .journal-bar h1 svg {width:1.4rem}
-  .journal-bar h1 a,.journal-menu summary {gap:.25rem}
+  .journal-bar .journal-brand {font-size:.92rem;min-width:0;max-width:100%}
+  .journal-bar .journal-brand svg {width:1.4rem}
+  .journal-bar .journal-brand a,.journal-menu summary {gap:.25rem}
   .journal-menu summary {font-size:.82rem}
 }
 
@@ -2129,4 +2129,12 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
 
 @media (prefers-reduced-motion: reduce) {
   .lib-collection-card,.lib-choice-tile,.settings-nav-btn,.lib-sport-chip {transition:none}
+}
+
+@media print {
+  body:has(.race-plan) .journal-header,
+  body:has(.race-plan) .journal-menu,
+  body:has(.race-plan) .journal-shell > footer { display: none; }
+  .race-plan { padding: 0; }
+  .race-plan tr { break-inside: avoid; }
 }

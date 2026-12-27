@@ -1,0 +1,36 @@
+type: vertical-stack
+cards:
+  - type: entities
+    title: Endurance Hunters · W/kg
+    show_header_toggle: false
+    entities:
+      - entity: input_number.eh_power
+        name: Power
+      - entity: input_number.eh_weight
+        name: Body weight
+  - type: markdown
+    entity_id:
+      - input_number.eh_power
+      - input_number.eh_weight
+    content: |-
+      {% set watts = states('input_number.eh_power') | float(-1) %}
+      {% set kg = states('input_number.eh_weight') | float(-1) %}
+      {% if 0 <= watts <= 3000 and 0 < kg <= 500 %}
+      ## {{ "%.2f" | format(watts / kg) }} W/kg
+      {% else %}
+      Enter power and a weight above zero.
+      {% endif %}
+  - type: horizontal-stack
+    cards:
+      - type: button
+        name: Workouts
+        icon: mdi:bike
+        tap_action:
+          action: url
+          url_path: https://endurance-hunters.ru/en/workouts
+      - type: button
+        name: Calculators
+        icon: mdi:calculator
+        tap_action:
+          action: url
+          url_path: https://endurance-hunters.ru/en/tools

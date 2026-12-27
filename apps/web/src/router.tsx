@@ -1,3 +1,4 @@
+import { resourceSections } from "./resources";
 /**
  * Minimal history-API router. No dependency: the shell renders one calm page
  * and the URL stays shareable (`/c/:slug`, `/coaches/:id/showcase`).
@@ -13,6 +14,7 @@ export type Route =
   | { name: "calendar" }
   | { name: "ai_coach" }
   | { name: "stats" }
+  | { name: "resource"; path: string }
   | { name: "tools" }
   | { name: "workouts" }
   | { name: "library" }
@@ -28,6 +30,7 @@ export type Route =
 
 export function parseRoute(pathname: string): Route {
   if (publicLanguage(pathname) === "en") pathname = localizedPath(pathname, "ru");
+  if (resourceSections.has(pathname)) return { name: "resource", path: pathname };
   const challenge = /^\/c\/([^/]+)\/?$/.exec(pathname);
   if (challenge) return { name: "challenge", slug: decodeURIComponent(challenge[1]) };
   const coach = /^\/coaches\/([^/]+)\/showcase\/?$/.exec(pathname);
