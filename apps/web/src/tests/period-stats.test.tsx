@@ -187,13 +187,25 @@ describe("periodStats pure aggregator", () => {
 });
 
 describe("drawPeriodShareCard Canvas renderer", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  beforeEach(() => {
+    vi.stubGlobal("Path2D", class {
+      constructor(readonly path: string) {}
+    });
+  });
+
   it.each(["clean", "journal", "dark", "photo"] as const)(
     "draws week & month cards cleanly in %s theme using JetBrains Mono",
     (theme) => {
       const lines: { text: string; font: string; width?: number }[] = [];
+      const icons: string[] = [];
       const ctx = new Proxy(
         {
           font: "",
+          stroke(shape?: { path: string }) {
+            if (shape) icons.push(shape.path);
+          },
           measureText: (text: string) => ({ width: text.length * 14 }),
           createLinearGradient: () => ({ addColorStop: vi.fn() }),
           fillText(text: string, _x: number, _y: number, width?: number) {
@@ -216,6 +228,12 @@ describe("drawPeriodShareCard Canvas renderer", () => {
         fields: { ...DEFAULT_PERIOD_SHARE_FIELDS, sleepAvg: true, hrvAvg: true },
         includeLink: true,
       });
+      // Four sessions (including two on Tuesday), then three legend entries.
+      const [run, bike, swim] = icons;
+      expect(new Set(icons).size).toBe(3);
+      expect(icons.slice(0, 4)).toEqual([run, bike, swim, run]);
+      expect(icons.slice(4).sort()).toEqual([run, bike, swim].sort());
+      icons.length = 0;
       expect(lines.some((line) => line.text === "Endurance Hunters")).toBe(true);
       expect(lines.some((line) => line.text.includes("Ср. сон"))).toBe(true);
       expect(lines.some((line) => line.text === "План и факт")).toBe(true);
@@ -236,6 +254,7 @@ describe("drawPeriodShareCard Canvas renderer", () => {
         fields: DEFAULT_PERIOD_SHARE_FIELDS,
         rhythmStyle: "calendar",
       });
+      expect(icons.sort()).toEqual([run, bike, swim].sort());
       expect(lines.some((line) => line.text === "Декабрь")).toBe(true);
       expect(lines.some((line) => line.text === "×2")).toBe(true);
 

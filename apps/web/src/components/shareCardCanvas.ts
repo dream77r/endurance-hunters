@@ -6,6 +6,7 @@
  */
 
 import type { Activity, PeriodRecoverySummary } from "../api";
+import { iconPathsForSport } from "./StatsIcons";
 import type { SportGroup } from "../analyticsCards";
 import {
   formatDeltaPct,
@@ -982,6 +983,26 @@ function drawHealthBlock(
   ctx.restore();
 }
 
+function drawSportIcon(
+  ctx: CanvasRenderingContext2D,
+  sport: SportGroup,
+  centerX: number,
+  centerY: number,
+  size: number,
+  color: string,
+) {
+  if (size < 18) return;
+  ctx.save();
+  ctx.translate(centerX - size / 2, centerY - size / 2);
+  ctx.scale(size / 24, size / 24);
+  ctx.lineWidth = 1.85;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = color;
+  ctx.stroke(new Path2D(iconPathsForSport(sport)));
+  ctx.restore();
+}
+
 function drawWeekBarsBlock(
   ctx: CanvasRenderingContext2D,
   summary: PeriodSummaryModel,
@@ -1030,10 +1051,19 @@ function drawWeekBarsBlock(
         ? day.sessions
         : [{ sport: day.dominantSport ?? "other", minutes: day.minutes, distanceM: day.distanceM, name: null }];
 
-      if (sessions.length === 1) {
-        roundRectPath(ctx, bx, fy, colW, fillH, 14);
-        ctx.fillStyle = barTone(pal, 0, day.isToday);
+      const drawSegment = (index: number, top: number, height: number) => {
+        roundRectPath(ctx, bx, top, colW, height, sessions.length === 1 ? 14 : 10);
+        ctx.fillStyle = barTone(pal, index, day.isToday);
         ctx.fill();
+        const color = day.isToday
+          ? (index === 0 ? "#22232b" : pal.ink)
+          : (index < 2 ? pal.bg : pal.ink);
+        drawSportIcon(ctx, sessions[index].sport, bx + colW / 2, top + height / 2,
+          Math.min(46, colW - 8, height - 6), color);
+      };
+
+      if (sessions.length === 1) {
+        drawSegment(0, fy, fillH);
       } else {
         // Stacked monochrome/salmon segments separated by clean gaps
         const segGap = 5;
@@ -1047,9 +1077,7 @@ function drawWeekBarsBlock(
             ? Math.max(14, curBottom - fy)
             : Math.max(14, Math.round((session.minutes / totalMin) * usableH));
           const sy = curBottom - segH;
-          roundRectPath(ctx, bx, sy, colW, segH, 10);
-          ctx.fillStyle = barTone(pal, sIdx, day.isToday);
-          ctx.fill();
+          drawSegment(sIdx, sy, segH);
           curBottom = sy - segGap;
         });
       }
@@ -1347,10 +1375,7 @@ function drawSportsBreakdownBlock(
     const rx = barX + col * (colW + 18);
     const ry = listTop + r * rowStep;
 
-    ctx.fillStyle = monoTone(pal, idx);
-    ctx.beginPath();
-    ctx.arc(rx + 8, ry + 14, 7, 0, Math.PI * 2);
-    ctx.fill();
+    drawSportIcon(ctx, row.sport, rx + 16, ry + 13, 32, monoTone(pal, idx));
 
     const name = labels.sportNames[row.sport] ?? row.sport;
     const dur = formatPeriodShortDuration(row.durationSec, {
@@ -1363,7 +1388,7 @@ function drawSportsBreakdownBlock(
     ctx.fillStyle = pal.ink;
     ctx.font = `700 22px ${FONT_STACK}`;
     ctx.textBaseline = "top";
-    drawFitted(ctx, text, rx + 24, ry + 1, colW - 26);
+    drawFitted(ctx, text, rx + 40, ry + 1, colW - 42);
   });
 
   ctx.restore();

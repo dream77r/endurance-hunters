@@ -39,38 +39,36 @@ export const SPORT_SOFT_VAR: Record<SportGroup, string> = {
   other: "var(--eh-subtle)",
 };
 
-function iconPathsForSport(sport: SportGroup): string {
+export function iconPathsForSport(sport: SportGroup): string {
   switch (sport) {
-    case "run":
-      // Runner stride
-      return "M14.5 5.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM9 10l2.5-2 3 1.5 2.5-1M11.5 8l-2 5.5L6 16m5.5-2.5 3.5 2 1 4.5";
-    case "bike":
-      // Bicycle
-      return "M5.5 17.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm13 0a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5.5 14l4.5-6h4.5l4 6M10 8l2 6h-6.5M14.5 8l1.5-2.5h2";
     case "swim":
-      // Swimmer + waves
-      return "M3 18c1.5-1.2 3-1.2 4.5 0s3 1.2 4.5 0 3-1.2 4.5 0 3 1.2 4.5 0M5 13.5l4-3 4 1.5 3.5-2.5M15.5 6.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z";
+      return "M3 14l9-5-5-5-4 2M12 9l4 5h6M20 8a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 1 1 4.5 0ZM2 18q2.5 2 5 0t5 0 5 0 5 0";
+    case "run":
+      return "M18 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM4 11l4-4 5 2 3 4h5M13 9l-3 5 5 2 2 5M10 14l-3 5H2";
+    case "bike":
+      return "M9.0 15.5a3.5 3.5 0 1 1-7.0 0 3.5 3.5 0 1 1 7.0 0ZM22.0 15.5a3.5 3.5 0 1 1-7.0 0 3.5 3.5 0 1 1 7.0 0ZM5.5 15.5l4-7h6l-4 7h-6M11.5 15.5L9 6H7M18.5 15.5L14 4h4";
     case "strength":
+      return "M2 12h3m0-5v10m3-12v14m0-7h8m0-7v14m3-12v10m0-5h3";
     case "crossfit":
-      // Dumbbell
-      return "M6 9v6M18 9v6M3.5 10.5v3M20.5 10.5v3M6 12h12";
-    case "nordic_ski":
-    case "roller_ski":
-    case "ski_erg":
-    case "alpine_ski":
-    case "backcountry_ski":
-    case "snowboard":
-      // Crossed ski & poles / mountain glide
-      return "M4 18.5 18 14c1.2-.4 2-1.2 2-2.2M13.5 5.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM9 9.5l3-1.5 3 2.5M11.5 9l-2 5.5M6.5 11l-2.5 5.5";
+      return "M2 7l10-4 10 4v10l-10 4-10-4ZM2 7l10 4 10-4M12 11v10M5 12l3 1";
     case "rowing":
-      // Oar + water
-      return "M4 18.5c2-1 4-1 6 0s4 1 6 0 3-1 4 0M5 14l13-8M16 5l3 2-2.5 2.5";
+      return "M16 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM13 8l-4 5h8l3 3M13 8l5 2M15 9L5 19M3 18l3 3M2 14l3 2h16l1-2";
+    case "nordic_ski":
+      return "M17 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM4 10l5-3 4 2 3 3 4-3M13 9l-4 5 5 4M9 14l-6 3M20 9l-3 9M5 21h14l3-2";
+    case "roller_ski":
+      return "M6.75 19a1.75 1.75 0 1 1-3.5 0 1.75 1.75 0 1 1 3.5 0ZM20.75 19a1.75 1.75 0 1 1-3.5 0 1.75 1.75 0 1 1 3.5 0ZM2 16h20M7 16V5h5l1 6 4 1 1 4M8 9h4M21 3l-3 6";
+    case "ski_erg":
+      return "M3 21h18M12 21V4M6 4h12M6 4L3 13m15-9 3 9M2 13h3M19 13h3M14.5 16a2.5 2.5 0 1 1-5.0 0 2.5 2.5 0 1 1 5.0 0Z";
+    case "alpine_ski":
+      return "M19 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM15 9l-6 2 6 3-4 4M15 9l4 3 3-1M19 12L4 6M3 16l16 5 3-1";
+    case "backcountry_ski":
+      return "M2 21l18-6 2-3M3 14l6-9 4 6 3-4 4 5M7 8l3 1 1-1";
+    case "snowboard":
+      return "M3 15L15 3a4.25 4.25 0 0 1 6 6L9 21a4.25 4.25 0 0 1-6-6ZM7 14l4 2M14 7l2 4";
     case "hockey":
-      // Hockey stick & puck
-      return "M17 4 9.5 17.5a2 2 0 0 1-1.7 1H4.5v-2.5H8M15.5 18.5h3";
+      return "M20 3l-9 16q-.5 1-2 1H3l-1-4h7L17 3M16 18h5v2h-5Z";
     default:
-      // Pulse activity
-      return "M3 12h4l2.5-6 4 12 2.5-6H21";
+      return "M2 12h5l3-8 4 16 3-8h5";
   }
 }
 
