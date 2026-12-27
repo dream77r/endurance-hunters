@@ -8,8 +8,8 @@
     "bb": "The plugin adds five skills and three local tools. Try asking your agent to call endurance_watts_per_kg with 240 W and 75 kg. Expect 3.2 W/kg."
   },
   "tools": {
-    "heading": "Running, cycling and triathlon calculators",
-    "intro": "Plan your splits, calculate watts per kilogram or estimate your finish time. All calculators and the TCX to GPX converter run in your browser without an account.",
+    "heading": "Running, cycling, swimming and triathlon calculators",
+    "intro": "Calculate race splits, pace per 100 metres in a pool or a triathlon finish time. The tools and TCX to GPX converter run in your browser without signing in.",
     "run": "Running pace and splits",
     "runHelp": "Divide finish time by distance for an even pace. To run 10 km in 50 minutes, aim for 5:00 per kilometre. The table shows elapsed time from the start at each marker.",
     "distance": "Distance, km",
@@ -31,6 +31,11 @@
     "tri": "Triathlon finish time",
     "triHelp": "Choose a distance and enter your swim pace, bike speed and run pace. Include time for changing gear in transitions T1 and T2.",
     "course": "Course (swim / bike / run)",
+    "customCourse": "Custom distances",
+    "swimMeters": "Swim distance, m",
+    "bikeKm": "Bike distance, km",
+    "runKm": "Run distance, km",
+    "courseError": "Enter a distance greater than zero for each leg.",
     "m": "m",
     "swimPace": "Swim, min:ss/100 m",
     "bikeSpeed": "Bike, km/h",
@@ -51,7 +56,7 @@
   },
   "workouts": {
     "heading": "Indoor cycling workouts",
-    "intro": "Four Endurance Hunters rides from 25 to 60 minutes. Download ZWO for Zwift or MRC for other training apps. No account required.",
+    "intro": "12 indoor cycling workouts from 15 to 90 minutes. Download ZWO for Zwift or MRC for other apps. Edit any ride without an account.",
     "guide": "Bar width shows time and height shows power as a percentage of your functional threshold power (FTP). With an FTP of 200 W, a 70% block means 140 W.",
     "duration": "{{minutes}} min",
     "step": "{{minutes}} min at {{percent}}% FTP",
@@ -76,6 +81,52 @@
     "coast": {
       "title": "Coast road",
       "description": "Two long endurance blocks. Ride 18 minutes at 68% FTP, spin easily for 4 minutes, then ride another 18 minutes at 73%."
+    },
+    "build": "Build a workout",
+    "edit": "Edit workout",
+    "filterTime": "Duration",
+    "filterLevel": "Level",
+    "all": "All",
+    "short": "30 min or less",
+    "medium": "31–59 min",
+    "long": "60 min or more",
+    "easy": "Easy",
+    "steady": "Moderate",
+    "hard": "Hard",
+    "clear": "Clear filters",
+    "empty": "No rides match these filters.",
+    "results": "Rides found · {{total}}",
+    "park": {
+      "title": "Park loop",
+      "description": "Three five-minute blocks. Step from 45 to 55% FTP and back."
+    },
+    "harbor": {
+      "title": "Harbour",
+      "description": "Alternate four minutes at 75% FTP with two at 55%. Three rounds in all."
+    },
+    "switchbacks": {
+      "title": "Switchbacks",
+      "description": "Six one-minute climbs at 110% FTP. Each climb ends with two minutes at 50%."
+    },
+    "bridge": {
+      "title": "Bridge crossing",
+      "description": "Five six-minute steps. Power builds from 60 to 80% FTP, then drops back down."
+    },
+    "passes": {
+      "title": "Twin passes",
+      "description": "Two 12-minute efforts, alternating between 95 and 105% FTP every three minutes."
+    },
+    "forest": {
+      "title": "Forest road",
+      "description": "Three 15-minute stretches at 70% FTP with five minutes at 50% between them."
+    },
+    "plateau": {
+      "title": "Plateau",
+      "description": "Two 20-minute efforts at 85% FTP with ten minutes at 55% in between."
+    },
+    "lake": {
+      "title": "Lake circuit",
+      "description": "An hour at 65% FTP between two 15-minute stretches at 50%."
     }
   },
   "agents": {
@@ -2548,5 +2599,829 @@
     "sentTitle": "Thank you! Sent",
     "sentBody": "We received your feedback and will review it.",
     "done": "Close"
+  },
+  "discovery": {
+    "explore": "Training and racing",
+    "more": "All tools",
+    "start": "Open the diary",
+    "sections": "Resources for athletes",
+    "top": "Choose a tool",
+    "catalog": "Calculators by sport",
+    "run": "Running",
+    "bike": "Cycling",
+    "swim": "Swimming",
+    "multi": "Triathlon and team events",
+    "files": "Files and reports",
+    "quick": "Quick calculations",
+    "page": "Open full tool",
+    "related": "Related tools",
+    "nojs": "Enable JavaScript to replace the example values with your own. The calculations run on your device.",
+    "pace": {
+      "heading": "Running pace and split calculator",
+      "intro": "Calculate pace per kilometer and cumulative splits from your target finish time for a 5K, 10K, half marathon or marathon.",
+      "example": "For a half marathon, enter 21.0975 km and 1:45:00. Choose 5 km markers. The last row still shows your finish, even when it falls between regular checkpoints."
+    },
+    "watts-per-kg": {
+      "heading": "Cycling watts per kilogram calculator",
+      "intro": "Calculate your cycling power-to-weight ratio from measured power in watts and your body weight in kilograms.",
+      "example": "If a 70 kg rider holds 280 W on a climb for 10 minutes, their ratio for that effort is 4.00 W/kg. Compare that value with other ten-minute efforts."
+    },
+    "triathlon": {
+      "heading": "Triathlon finish time calculator",
+      "intro": "Estimate your finish time for four triathlon distances using swim pace, bike speed, run pace and both transitions.",
+      "example": "On a 1.5 / 40 / 10 km course, swimming at 2:00 per 100 m, cycling at 30 km/h and running at 5:00 per km adds up to 2 hours 40 minutes. Five minutes in transition brings the finish to 2:45."
+    },
+    "tcx-to-gpx": {
+      "heading": "Local TCX to GPX converter",
+      "intro": "Extract a GPS route from a TCX file in your browser. Keep coordinates, elevation and timestamps where available without uploading a file.",
+      "example": "An indoor ride or treadmill session may have no GPS coordinates. Such a file cannot produce a route. Check the start and finish for private locations before sharing the track."
+    }
+  },
+  "builder": {
+    "heading": "Cycling workout builder",
+    "intro": "Build cycling intervals by time and percentage of FTP. Download ZWO, MRC, ERG or an ICS calendar file without an account.",
+    "privacy": "Edits stay in this tab. Download your workout before leaving the page.",
+    "library": "Browse workouts",
+    "profile": "Power profile",
+    "average": "Average {{value}}% FTP",
+    "intervals": "Intervals",
+    "minutes": "Minutes",
+    "seconds": "Seconds",
+    "power": "% FTP",
+    "up": "Move up",
+    "down": "Move down",
+    "repeat": "Repeat",
+    "remove": "Delete",
+    "add": "Add interval",
+    "invalid": "Check each interval. Use whole numbers from 0 to 180 minutes, 0 to 59 seconds and 1 to 300% FTP. Each interval must last at least one second.",
+    "limit": "Maximum 100 intervals.",
+    "export": "Download workout",
+    "relative": "ZWO and MRC keep power targets relative to FTP.",
+    "ftp": "FTP (W)",
+    "watts": "Enter FTP for ERG. Each target rounds to the nearest watt.",
+    "invalidFtp": "Enter a whole number from 1 to 2000 W.",
+    "start": "Start (local time)",
+    "calendar": "Choose a date and time for an ICS calendar event.",
+    "invalidStart": "Check the date and local time.",
+    "noScript": "Editing requires JavaScript. Sample downloads are available below."
+  },
+  "widgets": {
+    "heading": "Sports widgets for club and race websites",
+    "intro": "Add a free calculator to a club, coaching or race page. Choose a task, try it in the preview and paste the HTML into your site.",
+    "kind": "Choose a widget",
+    "preview": "Live preview",
+    "embed": "Embed code",
+    "source": "The snippet contains the entire widget. No external scripts, diary access or registration are needed. Calculations run on the visitor’s device and the values stay there.",
+    "help": "Paste the whole block into an HTML field. The editor must allow an iframe with srcdoc and inline scripts. If it strips them, download the file, host it yourself and link to it. The code does not include your current preview inputs.",
+    "copy": "Copy HTML",
+    "copied": "Code copied",
+    "manual": "Select and copy the code manually.",
+    "download": "Download HTML file",
+    "credit": "Include a link to Endurance Hunters below the widget",
+    "pace": "Running pace",
+    "power": "Watts per kilogram",
+    "speed": "Average speed",
+    "finish": "Marathon or custom finish time",
+    "ftp": "Power at a percentage of FTP",
+    "tri": "Triathlon time",
+    "countdown": "Days until race day",
+    "labels": {
+      "distance": "Distance, km",
+      "duration": "Time, h:mm:ss",
+      "watts": "Power, W",
+      "weight": "Weight, kg",
+      "pace": "Pace, min:ss/km",
+      "ftp": "FTP, W",
+      "percent": "Percentage of FTP",
+      "swim": "Swim",
+      "bike": "Bike",
+      "run": "Run",
+      "transitions": "Both transitions",
+      "date": "Race date",
+      "peak": "Maximum, bpm",
+      "lower": "From, %",
+      "upper": "To, %"
+    },
+    "units": {
+      "pace": "min/km",
+      "power": "W/kg",
+      "speed": "km/h",
+      "ftp": "W",
+      "countdown": "days",
+      "pulse": "bpm"
+    },
+    "invalid": "Check the values. Enter time as h:mm:ss or mm:ss.",
+    "past": "Choose today or a future date.",
+    "dateHelp": "Counts calendar days in your local time zone.",
+    "hours": "h:mm:ss",
+    "noscript": "Enable JavaScript to calculate.",
+    "pulse": "Heart rate range by percentage",
+    "pulseHelp": "Enter your own maximum and percentage limits. This converts your numbers. You choose the intensity."
+  },
+  "lab": {
+    "method": "How it works",
+    "example": "Worked example",
+    "reset": "Restore example",
+    "hint": "Enter durations as mm:ss or h:mm:ss. Results update as you type.",
+    "invalid": "Check the highlighted fields.",
+    "range": "From {{min}} to {{max}}",
+    "integer": "Whole numbers from {{min}} to {{max}}",
+    "timeError": "Use mm:ss or h:mm:ss, from {{min}} to {{max}}.",
+    "clockError": "Use 00:00 to 23:59.",
+    "units": [
+      "min/km",
+      "min/mile",
+      "km/h",
+      "mph"
+    ],
+    "pace-converter": {
+      "heading": "Running pace and speed converter",
+      "intro": "Enter a pace per kilometre or mile, or the speed on your treadmill. Compare both paces and see speed in kilometres and miles per hour.",
+      "method": "One mile is 1.609344 km. Divide 3,600 by the seconds per kilometre to find km/h. Use the speed on the treadmill display without adjusting for incline.",
+      "exampleText": "At 5:00 per kilometre, the belt runs at 12 km/h. Look for about 8:03 per mile in a plan that uses miles.",
+      "inputs": [
+        "Value",
+        "Input unit"
+      ],
+      "outputs": [
+        "Pace per km",
+        "Pace per mile",
+        "km/h",
+        "mph"
+      ]
+    },
+    "race-predictor": {
+      "heading": "Riegel race time predictor",
+      "intro": "Estimate your time for a new distance using a recent race between 3 km and a marathon. Compare similar distances on similar courses.",
+      "method": "Multiply your time by the new distance divided by the old distance, raised to the power 1.06. The estimate rounds to ten seconds. Marathon predictions can be optimistic, especially from short races.",
+      "exampleText": "A 25-minute 5K suggests roughly 52 minutes for a 10K. Allow extra time if the new route is hilly.",
+      "inputs": [
+        "Recent distance, km",
+        "Race time",
+        "New distance, km"
+      ],
+      "outputs": [
+        "Estimated time",
+        "Pace per km"
+      ]
+    },
+    "negative-split": {
+      "heading": "Negative split calculator",
+      "intro": "Divide your goal time between two equal distances. Set how much less time you want to spend on the second half.",
+      "method": "Add half the time gap to half the target time for the opening split. Subtract it for the closing split. Any spare second goes to the first half.",
+      "exampleText": "To run 10 km in 50 minutes with a one-minute negative split, reach 5 km in 25:30. That leaves 24:30 to finish.",
+      "inputs": [
+        "Distance, km",
+        "Goal time",
+        "Time difference"
+      ],
+      "outputs": [
+        "First half",
+        "Second half",
+        "First pace per km",
+        "Second pace per km"
+      ],
+      "error": "The difference must be less than the goal time."
+    },
+    "track-laps": {
+      "heading": "Running track lap calculator",
+      "intro": "Find the number of full laps, extra metres and lap time for a training run. Use the measured length of your lane.",
+      "method": "Divide total metres by lap length and keep the remainder. Multiply pace by lap length in kilometres to get the split. Outer lanes cover more ground per circuit.",
+      "exampleText": "A 5,000 m run takes 12 full laps plus 200 m on a 400 m track. At 5:00 per km, each lap takes two minutes.",
+      "inputs": [
+        "Distance, m",
+        "Lap length, m",
+        "Pace per km"
+      ],
+      "outputs": [
+        "Full laps",
+        "Extra metres",
+        "Lap time"
+      ]
+    },
+    "running-distance": {
+      "heading": "Running distance from pace and time",
+      "intro": "Find how many kilometres and miles fit into your available time. Enter your running duration and average pace per kilometre.",
+      "method": "Divide the duration in seconds by the seconds per kilometre. If your watch shows moving pace, subtract any stops from your available time first.",
+      "exampleText": "A 45-minute run at 5:00 per km covers 9 km. For an out-and-back at the same pace, turn around at 4.5 km.",
+      "inputs": [
+        "Running time",
+        "Pace per km"
+      ],
+      "outputs": [
+        "Kilometres",
+        "Miles"
+      ]
+    },
+    "interval-training": {
+      "heading": "Running interval workout calculator",
+      "intro": "Find your target rep time, total fast distance and set duration including breaks. Add warm-up and cool-down separately.",
+      "method": "Multiply rep length in kilometres by pace and then by the number of reps. There is one fewer break than reps. Recovery distance stays separate from fast metres.",
+      "exampleText": "Six 400 m reps at 4:00 per km take 1:36 each. With 90 seconds between reps the full set lasts 17:06.",
+      "inputs": [
+        "Reps",
+        "Rep length, m",
+        "Pace per km",
+        "Recovery"
+      ],
+      "outputs": [
+        "One rep",
+        "Fast metres",
+        "Work time",
+        "Full set"
+      ]
+    },
+    "cycling-vam": {
+      "heading": "Cycling VAM calculator",
+      "intro": "Measure your vertical climbing rate in metres per hour and per minute. Enter the elevation gain and time for a single ascent.",
+      "method": "Divide vertical metres by hours. Match the time and gain to the same continuous climb. Wind can skew comparisons on gentler slopes.",
+      "exampleText": "Gaining 450 metres in 30 minutes gives a VAM of 900 m/h. That is 15 vertical metres each minute on average.",
+      "inputs": [
+        "Elevation gain, m",
+        "Climbing time"
+      ],
+      "outputs": [
+        "VAM, m/h",
+        "Ascent, m/min"
+      ]
+    },
+    "bike-gearing": {
+      "heading": "Bike gearing and cadence calculator",
+      "intro": "Compare chainring and sprocket combinations by gear ratio, distance per pedal revolution and speed at your chosen cadence.",
+      "method": "Divide front teeth by rear teeth and multiply by wheel circumference. Multiplying by cadence gives metres per minute. This assumes a chain drive without internal hub gearing.",
+      "exampleText": "With a 40-tooth ring, 16-tooth cog and 2,100 mm wheel circumference, each revolution covers 5.25 m. At 90 rpm that is about 28.4 km/h.",
+      "inputs": [
+        "Chainring teeth",
+        "Sprocket teeth",
+        "Circumference, mm",
+        "Cadence, rpm"
+      ],
+      "outputs": [
+        "Gear ratio",
+        "Metres per turn",
+        "Speed, km/h"
+      ]
+    },
+    "climb-gradient": {
+      "heading": "Average climb gradient",
+      "intro": "Convert elevation change and horizontal distance to average road gradient in percent and slope angle in degrees.",
+      "method": "Divide the height difference by horizontal distance in the same units. Multiply by 100 for percent or take the arctangent for the angle. Road distance along the slope is longer than horizontal distance.",
+      "exampleText": "A 120 m rise over 2 horizontal kilometres gives a 6% average grade, about 3.4°. Short ramps can be steeper.",
+      "inputs": [
+        "Rise, m",
+        "Horizontal distance, km"
+      ],
+      "outputs": [
+        "Grade, %",
+        "Angle, °"
+      ]
+    },
+    "cycling-work": {
+      "heading": "Cycling work in kilojoules",
+      "intro": "Convert average cycling power and ride duration to mechanical work in kilojoules and watt-hours.",
+      "method": "One watt is one joule per second. Multiply average power including zeros by seconds over the same period and divide by 1,000. Food energy use also depends on individual efficiency.",
+      "exampleText": "Averaging 200 watts for an hour and a half produces 1,080 kJ. This equals 300 watt-hours at the pedals.",
+      "inputs": [
+        "Average power, W",
+        "Duration"
+      ],
+      "outputs": [
+        "Work, kJ",
+        "Work, Wh"
+      ]
+    },
+    "average-speed": {
+      "heading": "Average cycling speed with stops",
+      "intro": "Compare moving speed with overall ride speed. Enter your distance, moving time and total elapsed time to see how long you stopped.",
+      "method": "Divide kilometres by moving hours and again by total hours. The difference between elapsed and moving time gives time stopped.",
+      "exampleText": "Cover 60 km in two moving hours and you average 30 km/h. A half-hour stop brings overall speed down to 24 km/h.",
+      "inputs": [
+        "Distance, km",
+        "Moving time",
+        "Elapsed time"
+      ],
+      "outputs": [
+        "Moving, km/h",
+        "Overall, km/h",
+        "Stopped"
+      ],
+      "error": "Elapsed time must include all moving time."
+    },
+    "ftp-percentage": {
+      "heading": "FTP percentage to watts",
+      "intro": "Convert a percentage of your functional threshold power to watts for a bike trainer and see the gap from your FTP.",
+      "method": "Multiply your known FTP by the percentage and divide by 100. The gap shows the absolute difference above or below threshold. Use FTP from the same power meter for comparison.",
+      "exampleText": "If a workout calls for 80% of a 250 W FTP, that works out to 200 W on the trainer. The gap is 50 W.",
+      "inputs": [
+        "FTP, W",
+        "Percentage of FTP"
+      ],
+      "outputs": [
+        "Power, W",
+        "Gap from FTP, W"
+      ]
+    },
+    "pool-lengths": {
+      "heading": "Pool length counter",
+      "intro": "Count complete lengths, round trips and any remaining metres for a swim in a pool of your chosen length.",
+      "method": "Divide target metres by pool length and count whole lengths. Each pair makes a round trip. Remaining metres start after all full lengths, including an odd final length.",
+      "exampleText": "For a 1,500 m swim in a 25 m pool, count 60 lengths or 30 round trips.",
+      "inputs": [
+        "Distance, m",
+        "Pool length, m"
+      ],
+      "outputs": [
+        "Full lengths",
+        "Round trips",
+        "Extra metres"
+      ]
+    },
+    "swim-css": {
+      "heading": "Critical swim speed calculator",
+      "intro": "Estimate CSS pace per 100 m and 50 m from two timed swims of 400 m and 200 m in comparable conditions.",
+      "method": "Subtract the 200 m time in seconds from the 400 m time and divide by two. The shorter swim should have a faster average pace. Different strokes and pool lengths make comparisons less reliable.",
+      "exampleText": "Times of 6:40 and 3:10 differ by 210 seconds. The resulting CSS estimate is 1:45 per 100 m.",
+      "inputs": [
+        "400 m time",
+        "200 m time"
+      ],
+      "outputs": [
+        "CSS per 100 m",
+        "CSS per 50 m"
+      ],
+      "error": "The 200 m swim must have a faster average pace than the 400 m swim."
+    },
+    "swim-send-off": {
+      "heading": "Swim send-off interval calculator",
+      "intro": "Find rest between swims, the last start and total set time when each repeat starts on a fixed interval.",
+      "method": "Multiply pace by the number of hundreds of metres in one repeat. Subtract that swim time from the send-off interval. The clock stops at the final touch.",
+      "exampleText": "For 10 × 100 m on 2:00, swimming each in 1:45 gives 15 seconds of rest. The set ends at 19:45.",
+      "inputs": [
+        "Repeats",
+        "Repeat length, m",
+        "Pace per 100 m",
+        "Start interval"
+      ],
+      "outputs": [
+        "Swim time",
+        "Rest",
+        "Last start",
+        "Set finish"
+      ],
+      "error": "Increase the start interval to allow enough time for each swim."
+    },
+    "swim-pace": {
+      "heading": "Swim pace per 100, 50 and 25 metres",
+      "intro": "Convert a swim result to average pace per 100 m and check your splits at the wall in short and long course pools.",
+      "method": "Divide swim time by distance in metres and multiply by the split distance. Remove breaks for continuous swim pace. Push-offs and turns can change individual splits.",
+      "exampleText": "Swimming 1,500 m in 27:30 averages 1:50 per 100 m and 55 seconds per 50 m.",
+      "inputs": [
+        "Distance, m",
+        "Swim time"
+      ],
+      "outputs": [
+        "Per 100 m",
+        "Per 50 m",
+        "Per 25 m"
+      ]
+    },
+    "finish-time": {
+      "heading": "Race finish clock time",
+      "intro": "Find your finish time of day even when a race runs past midnight. Enter your wave start and expected elapsed time.",
+      "method": "Add the start time to total duration including stops. Each complete 24-hour cycle advances the date. Use one time zone with no clock change during the event.",
+      "exampleText": "Starting at 22:00 and racing for 3:30:00 puts you at the finish at 01:30 the next day. Use that to arrange a pick-up.",
+      "inputs": [
+        "Start, hh:mm",
+        "Elapsed time"
+      ],
+      "outputs": [
+        "Finish clock",
+        "Days after start"
+      ]
+    },
+    "cutoff-pace": {
+      "heading": "Race cutoff pace calculator",
+      "intro": "Check the average pace needed to reach the next checkpoint given the remaining distance and planned stops.",
+      "method": "Subtract breaks from the time left and divide by kilometres. This lands you exactly at the cutoff. Deduct any buffer first and check which start time the organiser uses.",
+      "exampleText": "With 10 km and 1:05:00 left, a five-minute aid stop leaves an hour to move. That works out to six minutes per kilometre.",
+      "inputs": [
+        "Remaining km",
+        "Time to cutoff",
+        "Stops"
+      ],
+      "outputs": [
+        "Moving time",
+        "Pace per km",
+        "Speed, km/h"
+      ],
+      "error": "Leave some moving time after stops."
+    },
+    "transition-time": {
+      "heading": "Triathlon transition time budget",
+      "intro": "Split the time available for T1 and T2 using your finish goal, combined swim, bike and run duration and first transition plan.",
+      "method": "Subtract the three discipline times from your target. Deduct T1 from the remainder to find the time available for T2. Check where the timing mats mark each transition.",
+      "exampleText": "A 2:30:00 goal and 2:22:00 of racing leave eight minutes for transitions. Five minutes in T1 leaves three for T2.",
+      "inputs": [
+        "Finish goal",
+        "Legs without transitions",
+        "Planned T1"
+      ],
+      "outputs": [
+        "Both transitions",
+        "Available for T2"
+      ],
+      "error": "The legs and T1 must leave time for T2."
+    },
+    "relay-time": {
+      "heading": "Three-leg relay time calculator",
+      "intro": "Plan when the second and third athletes leave relative to the start and estimate the team finish including both handovers.",
+      "method": "Add the first exchange to leg one, then add leg two and the second exchange. The final leg completes the team time. Enter 0:00 if exchanges already count in leg times.",
+      "exampleText": "A 25-minute opening leg and one-minute exchange send the next athlete off at 26 minutes. Another 23 minutes and a minute to change put the last start at 50 minutes.",
+      "inputs": [
+        "Leg 1",
+        "Exchange 1",
+        "Leg 2",
+        "Exchange 2",
+        "Leg 3"
+      ],
+      "outputs": [
+        "Second start",
+        "Third start",
+        "Team time"
+      ]
+    }
+  },
+  "guides": {
+    "heading": "Training guides for athletes and coaches",
+    "intro": "Move your training history, review a week with AI, set up a personal diary or work out when your group should reach each marker in a race.",
+    "sources": "Sources",
+    "trainingpeaks-alternative": {
+      "heading": "How to choose a TrainingPeaks alternative",
+      "intro": "For a diary you can host yourself, try Endurance Hunters. To decide between TrainingPeaks, Intervals.icu and Runalyze, start with a task you do every week.",
+      "sections": [
+        {
+          "title": "How does your coach plan your season?",
+          "body": "In TrainingPeaks, a coach can build a multiweek plan from a library, assign it to an athlete and sell it in the plan store. If your coach already works there, agree on where to receive changes and leave feedback. A recording from your watch covers the completed session. Future assignments and discussions need a separate migration plan."
+        },
+        {
+          "title": "Which numbers matter after a race?",
+          "body": "Intervals.icu lets you add a custom JavaScript chart to an activity page. That matters if you have spent years comparing rides using your own formula. For runners, Runalyze offers race predictions based on Effective VO₂max. Check a prediction against a recent result over a familiar distance before picking a target pace."
+        },
+        {
+          "title": "When does Endurance Hunters fit?",
+          "body": "To keep your own copy of the data on your server, deploy the open source edition with Docker. Import your watch files, add a plan to the calendar and see what appears on Today the next morning. You can connect your AI assistant via MCP to review your history. You take care of server maintenance and backups."
+        },
+        {
+          "title": "Try a week before switching",
+          "body": "Pick a week with runs of 5, 8 and 12 km. Check for 25 km in both diaries, inspect the intervals in the middle run and move one future session to another day. If the total looks high, look for a run recorded on two devices. If it matches, check how your coach will find out about the schedule change."
+        }
+      ],
+      "action": "Set up your diary with Docker",
+      "references": [
+        "TrainingPeaks for coaches",
+        "Intervals.icu charts",
+        "Runalyze predictions"
+      ]
+    },
+    "strava-archive": {
+      "heading": "How to import a Strava archive into Endurance Hunters",
+      "intro": "Request a Strava account export and upload the ZIP in your diary settings. The importer needs files in the activities folder. A copy of activities.csv alone cannot restore your sessions.",
+      "sections": [
+        {
+          "title": "Where do I get the archive?",
+          "body": "On Strava.com, open Settings → My Account. Under Download your account, choose Get Started and then Request download. Wait for the email and download the ZIP. Keep the original somewhere private. It may include years of personal information and routes that start at your home."
+        },
+        {
+          "title": "What should I upload?",
+          "body": "Open Settings → Files & Strava → Strava ZIP archive. The whole ZIP goes to the diary server. To send only your workouts, make a new ZIP with a folder named activities and put the selected files directly inside it. The importer accepts FIT, GPX and TCX, including files compressed with an additional .gz layer."
+        },
+        {
+          "title": "Why were some files skipped?",
+          "body": "Suppose the ZIP contains activities/123.fit.gz, activities.csv and a photo. On the first import of a valid new session, expect one addition and two skipped files. Uploading the same archive again should give you a match in place of the addition. Check one week in your calendar against the original dates and durations."
+        },
+        {
+          "title": "What if the archive is too large?",
+          "body": "The server checks both ZIP size and the amount of data processed during extraction. Each has a 512 MiB limit. The archive can have up to 20,000 entries. An interrupted upload may have saved some activities already. Split a copy by year, keep an activities folder in each ZIP and check each report in turn."
+        }
+      ],
+      "action": "Choose a format for individual activities",
+      "references": [
+        "Strava export instructions"
+      ]
+    },
+    "fit-gpx-tcx": {
+      "heading": "FIT, GPX or TCX for your diary and shared routes?",
+      "intro": "Keep the original watch recording for analysis. Use GPX for sharing a route. If all you have is a TCX with coordinates, you can make a GPX in your browser.",
+      "sections": [
+        {
+          "title": "What does the original file contain?",
+          "body": "A FIT activity can include laps, power, heart rate, timer events and device details. TCX stores data as XML and may contain laps and trackpoints with sensor readings. The diary accepts both formats. To review intervals, compare lap count and duration with your watch after import."
+        },
+        {
+          "title": "What does the converter keep?",
+          "body": "The Endurance Hunters converter reads TCX locally. It writes points with valid coordinates to GPX and includes elevation and time where available and valid. This converter drops heart rate and power. Other programs may put extra fields in a GPX, so always check the file you plan to share."
+        },
+        {
+          "title": "Why does my indoor ride have no route?",
+          "body": "A trainer recording can contain 45 minutes of heart rate and power without a single GPS point. The converter needs coordinates to draw a track. Upload the original recording to your diary. To share the workout instructions with a friend, send a ZWO plan."
+        },
+        {
+          "title": "Can I post the GPX in a club chat?",
+          "body": "Open a copy on a map first. Check the first and last points, stops near home and timestamps. Even without your name these details can reveal an address and a daily routine. Trim private sections in a route editor and reopen the exact file you intend to send."
+        }
+      ],
+      "action": "Convert TCX to GPX",
+      "references": [
+        "Garmin FIT activity files",
+        "GPX specification",
+        "Strava export fields"
+      ]
+    },
+    "docker-self-host": {
+      "heading": "How to self-host Endurance Hunters with Docker Compose",
+      "intro": "Install Docker with Compose and start a local demo on your computer. Set up sign-in separately before using the installation for your personal training history.",
+      "sections": [
+        {
+          "title": "Start with a clean checkout",
+          "body": "Download the source from the project link below. Open a terminal at the repository root and run docker compose version to check the installation. If there is no .env file yet, run cp .env.example .env. Keep any existing configuration when updating."
+        },
+        {
+          "title": "Configure .env",
+          "body": "For a fresh database run openssl rand -hex 32 twice. Put the first result in SECRET_KEY and the second in POSTGRES_PASSWORD. Keep the supplied DATABASE_URL template. Keep .env and the command output private. Set DEMO_MODE=true to try the sample data."
+        },
+        {
+          "title": "Check the running services",
+          "body": "Run docker compose up -d --build. Once the services start, run curl -fsS http://localhost:8080/api/v1/public/status. Look for {\"demo_enabled\":true} in the response. Open http://localhost:8080 on the same computer and sign in to the demo. If there is no response, inspect container status with docker compose ps."
+        },
+        {
+          "title": "Move to your personal diary",
+          "body": "The demo profile is shared and read-only. For email sign-in, configure SMTP or Resend using the project instructions, set DEMO_MODE=false and run docker compose up -d again. Sign out of the demo and test the email code. Decide how you will back up the database and uploaded files before your first import."
+        }
+      ],
+      "action": "Import your Strava history",
+      "references": [
+        "Source and email setup",
+        "Docker Compose reference"
+      ]
+    },
+    "mcp-weekly-review": {
+      "heading": "How to compare two training weeks with AI over MCP",
+      "intro": "Connect your diary to an AI client over MCP and request training history. The read:activities permission is enough to compare completed sessions.",
+      "sections": [
+        {
+          "title": "How do I connect?",
+          "body": "In a client that supports Streamable HTTP and OAuth, add the address of your diary with /api/mcp at the end. For a diary at endurance-hunters.org, use https://endurance-hunters.org/api/mcp. Check the domain and permissions on the consent screen. Cancel if the client requests extra access. Keep sign-in codes out of chat."
+        },
+        {
+          "title": "What will the assistant see?",
+          "body": "The get_training_history tool returns activities in reverse chronological order. Each page has up to 50 sessions by default. The assistant may receive entries outside the requested dates, including tags and effort ratings. Raw GPS tracks are excluded. Consider this when choosing a provider."
+        },
+        {
+          "title": "A prompt to try",
+          "body": "“Use get_training_history to compare my runs on June 1–7 and June 8–14, 2026 in London time. Page back with limit and offset until you cover the first week if necessary. Filter by date before adding up distances. For each week give me run count, kilometres, total time and longest run. Flag missing values separately. Leave my plan unchanged.”"
+        },
+        {
+          "title": "How do I check the answer?",
+          "body": "If you ran 20 km in the first week and 24 km in the second, the difference is 4 km, or 20% of the first week. Check whether a bike ride slipped into the total. If a run lacks distance, the mileage comparison is incomplete. The totals returned by the API cover the entire page and can span several weeks."
+        }
+      ],
+      "action": "Open AI connection instructions",
+      "references": [
+        "Endurance Hunters tools",
+        "MCP authorization"
+      ]
+    },
+    "10k-pacing": {
+      "heading": "How to pace a 50-minute 10K using course markers",
+      "intro": "A 50-minute 10K takes an average of 5:00 per kilometre. On a flat course, aim to pass 2 km in 10:00, 5 km in 25:00 and 8 km in 40:00.",
+      "sections": [
+        {
+          "title": "How do I make a pace band?",
+          "body": "Enter 10 km and 50:00 in the calculator. Write the cumulative time for each checkpoint on your band. For the seventh kilometre, multiply seven by five. At the 7 km sign, your stopwatch should show 35:00 from the moment you crossed the start line."
+        },
+        {
+          "title": "What if my watch reads 5.08 km at the 5 km sign?",
+          "body": "A measured road course follows the shortest permitted route. Taking turns wide and passing other runners can add distance. GPS readings can also differ. On a marked course, check elapsed time at the signs. If you reach the halfway sign in 25:00, you are on schedule."
+        },
+        {
+          "title": "How do I work out the remaining pace?",
+          "body": "If you reach 6 km in 30:24, you have 19:36 for the final four kilometres. Convert that time to seconds and divide 1,176 by four. That gives 294 seconds, or 4:54 per kilometre. This assumes an even finish. On a hilly course, check where the remaining climbs fall."
+        },
+        {
+          "title": "What should a pace group agree on?",
+          "body": "Decide whether to count from the gun or from the moment the group crosses the start line. If you start 40 seconds after the gun, a personal halfway time of 25:00 corresponds to 25:40 on the race clock. Check which time the organiser uses for results."
+        }
+      ],
+      "action": "Calculate your own splits",
+      "references": [
+        "World Athletics course measurement, rule 55.3"
+      ]
+    },
+    "zwift-zwo": {
+      "heading": "How to import a ZWO workout into Zwift",
+      "intro": "Download a ZWO on Mac or PC, put it in your Zwift profile folder and restart the app. Check the duration and power targets before starting the ride.",
+      "sections": [
+        {
+          "title": "Which file should I pick?",
+          "body": "For a quick test, open Canal path in the cycling workout collection and choose Download ZWO. This file holds the trainer instructions. Two four-minute steps, a steady 12-minute block and five minutes at the end add up to 25 minutes. A FIT recording of a completed ride serves a different purpose."
+        },
+        {
+          "title": "Where does the file go?",
+          "body": "Close Zwift. In your documents folder, find Zwift → Workouts and open the subfolder named after your numeric ID. On a shared computer each rider has a separate folder. Copy canal.zwo there, launch Zwift and look for Endurance Hunters canal in your custom workouts."
+        },
+        {
+          "title": "Why do two riders see different watts?",
+          "body": "Power targets are fractions of your functional threshold power, or FTP. The steady block is set at 62% FTP. With an FTP of 200 W your target is 124 W. At 250 W it becomes 155 W. Check the FTP in your profile if the numbers look unexpected."
+        },
+        {
+          "title": "What if the workout is missing?",
+          "body": "Show file extensions and check that the name ends in .zwo. Confirm the file is inside the correct ID folder, then restart the app completely. If you ride on another computer, first check the import on the machine where you copied the file."
+        }
+      ],
+      "action": "Download Canal path",
+      "references": [
+        "Zwift ZWO import instructions"
+      ]
+    },
+    "compare-training-diaries": {
+      "heading": "Endurance Hunters, Intervals.icu or Runalyze?",
+      "intro": "Before paying, check how each diary handles past workouts, which features cost extra and what you can take with you when switching. Start with a single file.",
+      "sections": [
+        {
+          "title": "Endurance Hunters for working with your own files",
+          "body": "If you already have a Strava ZIP, import the recordings from its activities folder. The diary accepts FIT, GPX and TCX for new sessions. Try a separate task in the other direction. Open a planned workout and download the instructions as a FIT file for your watch. This file is useful for the next session, but it contains no archive of previous results. The open source edition comes under AGPL-3.0 without a licence fee. Budget for your server, backup storage and maintenance time."
+        },
+        {
+          "title": "Intervals.icu for calendars and sync",
+          "body": "The free tier includes a calendar, workout builder, power analysis and interval detection. Try those first if you plan one day at a time. The pricing page puts full Strava history import and the annual training plan builder in Supporter. For automation, check which connection your software uses. The open API supports a personal key and OAuth. The ready-made Intervals MCP Connector is a Supporter feature."
+        },
+        {
+          "title": "Runalyze for records from several devices",
+          "body": "Runalyze can sync new activities automatically. Historical imports are available for some providers. If you have changed watches, check each source separately. You can also upload an older FIT, GPX or TCX manually. The pricing table lists Free, Supporter and Early Premium. For an ad-free diary, look at Supporter. If you need a particular report such as Best segments, check its row in the table before paying."
+        },
+        {
+          "title": "How can one ride reveal a difference?",
+          "body": "Choose a 30 km ride with 60 minutes of moving time and a five-minute stop. Moving speed averages 30 km/h, while the elapsed average is about 27.7 km/h. Check distance, lap count and the time label before reporting a discrepancy. Try the first manual upload with automatic sync turned off."
+        },
+        {
+          "title": "What should I check before moving a season?",
+          "body": "For each service, note the earliest activity you can import, how new sessions will arrive and which fields you can export. Open a sample export in another application. If laps or comments you need are missing, keep the original records separately. Check the linked pricing pages for current feature availability when you decide."
+        }
+      ],
+      "action": "Choose between FIT, GPX and TCX",
+      "references": [
+        "Endurance Hunters setup and licence",
+        "Intervals.icu pricing",
+        "Intervals.icu API",
+        "Runalyze imports",
+        "Runalyze pricing"
+      ]
+    },
+    "race-day": {
+      "heading": "Race day timing with stops and transitions",
+      "intro": "Plan a marathon, 100 km ride, 70.3 triathlon or 50 km run. Each example includes stops in the finish target and leaves out a pause at the finish line.",
+      "sections": [
+        {
+          "title": "A 3:30 marathon with 20-second stops",
+          "body": "Over 42.195 km, stop every 5 km from 5 through 40 km. Eight stops take 2:40, leaving 3:27:20 of running at about 4:55/km. Reach the first marker in 24:34 and leave at 24:54 elapsed. At 40 km the corresponding times are 3:18:53 and 3:19:13. Use cumulative times because rounding your pace each kilometre adds a few seconds.",
+          "link": "Plan a 3:30 marathon"
+        },
+        {
+          "title": "A 100 km bike race in four hours",
+          "body": "Four two-minute stops at 20, 40, 60 and 80 km leave 3:52:00 of moving time. Divide 100 km by 232 minutes and multiply by 60 for a moving speed of about 25.86 km/h. At constant speed each leg takes 46:24. Leave the final stop at 80 km with 3:13:36 on the clock. Riding at exactly 25 km/h would give you a finish time of 4:08:00 including stops.",
+          "link": "Plan a 100 km ride"
+        },
+        {
+          "title": "A 70.3 triathlon in five hours",
+          "body": "Swim 1.9 km at 2:00 per 100 m for 38:00. Allow 3:30 in the first transition to start the bike at 41:30 elapsed. Riding 90 km at 36 km/h takes 2:30:00. Add 3:00 in the second transition to start running at 3:14:30. The final 21.1 km at 5:00/km takes 1:45:30 for a total of 5:00:00. An extra minute in either transition adds a minute to the finish time at the same pace.",
+          "link": "Check both transitions for a 70.3"
+        },
+        {
+          "title": "A 50 km run in six hours with one-minute stops",
+          "body": "Stopping every 5 km through 45 km gives nine pauses. That leaves 5:51:00 of running, or 35:06 per 5 km leg. Arrive halfway in 2:59:30 and leave at 3:00:30. For a 09:00 start, tell your crew to expect you at 11:59:30. When you leave the last stop at 5:24:54, exactly one leg remains.",
+          "link": "Check stops for a 50 km run"
+        },
+        {
+          "title": "How do I take my plan to the race?",
+          "body": "All four examples use free browser tools with no sign-in. Enable JavaScript to recalculate. In the race planner, set your local start time and download the CSV or print the table. If aid stations are unevenly spaced, work out the splits separately using actual distances. Check the course and cutoffs in your race rules."
+        }
+      ],
+      "action": "Plan a different route",
+      "references": [
+        "World Athletics road race distances",
+        "IRONMAN 70.3 distances"
+      ]
+    }
+  },
+  "racePlan": {
+    "heading": "Race pacing plan with aid station stops",
+    "intro": "Print a race card for the course. Each checkpoint accounts for planned stops and shows supporters the local time to expect you.",
+    "course": "Choose an example or set your own distance",
+    "km": "km",
+    "start": "Local start time",
+    "pause": "Seconds per stop",
+    "help": "Set your distance, target and checkpoint interval. The plan includes an equal pause at each intermediate marker and none at the finish. Set the pause to 0 to run without stops.",
+    "example": "For example, a 3:30 marathon with a 20-second stop every 5 km leaves 3:27:20 for running. Your pace is based on that moving time. Course markers may differ from GPS readings.",
+    "error": "Check the distance (up to 200 km), start time and goal. Stops must last 0 to 900 seconds each and add up to less than your target.",
+    "moving": "Moving time",
+    "stops": "Time stopped",
+    "arrive": "Arrive",
+    "leave": "Leave",
+    "local": "Local time",
+    "days": "Days since start",
+    "table": "Elapsed times and local arrival time",
+    "print": "Print or save PDF",
+    "download": "Download CSV",
+    "note": "A +1 next to a time means the next day. The clock does not account for daylight saving changes during long events.",
+    "presets": [
+      "5K",
+      "10K",
+      "Half marathon",
+      "Marathon",
+      "50K ultra",
+      "100 km ride"
+    ],
+    "half": "Five-hour middle-distance triathlon",
+    "guide": "Plan for race day"
+  },
+  "summaryCard": {
+    "heading": "Sports recap card maker for PNG",
+    "intro": "Create a weekly, monthly or yearly recap, celebrate a personal best, compare your plan with actual distance or set goals for race day. Include running, cycling and swimming on one card.",
+    "privacy": "Your figures stay in this browser. Download the image to your device without publishing anything. No name, route or diary access required.",
+    "kind": "Card type",
+    "date": "Date on card (optional)",
+    "week": "Weekly recap",
+    "month": "Monthly recap",
+    "year": "Year in review",
+    "record": "Personal best",
+    "plan": "Plan vs actual",
+    "run": "Running",
+    "bike": "Cycling",
+    "swim": "Swimming",
+    "km": "km",
+    "distance": "Distance, km",
+    "time": "Time",
+    "target": "Plan, km",
+    "actual": "Actual, km",
+    "goal": "Plan",
+    "done": "Actual",
+    "total": "Total",
+    "hint": "Enter distance for at least one sport. Time is optional in h:mm:ss format. Total time appears when every included sport has a time.",
+    "planHint": "Enter a target for at least one sport. Add actual distance when ready. For an overall comparison, fill in actual distance for every target, including zeros.",
+    "download": "Download PNG",
+    "clear": "Clear",
+    "example": "Fill example",
+    "preview": "Preview",
+    "empty": "Enter your figures or load the example to preview your card.",
+    "invalid": "Check the fields. Distances and targets must be above zero and at most 100,000 km. Actual distance may be zero. Use h:mm:ss for time.",
+    "error": "Could not create the PNG. Check that your browser allows Canvas.",
+    "race": "Race preparation",
+    "raceDate": "Race date (optional)",
+    "raceDistance": "Target km",
+    "raceTime": "Target time",
+    "raceHint": "For each selected leg, enter distance and target time in h:mm:ss. The combined time excludes transitions.",
+    "raceTotal": "Goal without transitions",
+    "raceInvalid": "Fill both fields for each selected leg. Enter 0.001 to 100,000 km and a positive time in h:mm:ss."
+  },
+  "hub": {
+    "heading": "Endurance Hunters extensions and templates",
+    "intro": "Log sessions in a note, calculate splits in a chat or take a workout to your indoor trainer. Try the examples without signing in to a diary.",
+    "obsidian": "Insert a sample training week and select the rows. The plugin builds a table of sessions, time and distance by sport. A dash indicates missing values.",
+    "obsidianAction": "View in the Obsidian directory",
+    "AI": "Choose a skill or plugin for BB, Codex and compatible assistants. Numbers are enough for calculations. Reading your diary over MCP requires separate approval.",
+    "aiAction": "Choose a connection",
+    "indoor": "Pick a ride by duration and effort or edit individual steps. Download ZWO, MRC, ERG or an ICS calendar event.",
+    "indoorAction": "Build a workout",
+    "widgets": "Add a pace, power or finish time calculator to your club website. Calculations run in your visitor’s browser. Standalone HTML is also available.",
+    "widgetAction": "Make a widget",
+    "examples": "Ready to try",
+    "templates": "Training log and split templates",
+    "templatesBody": "Compare plan and actual in a spreadsheet, bring a sample into Notion or run a split calculation in n8n. The kit contains synthetic examples and instructions.",
+    "templateAction": "All release files",
+    "browser": "Browser calculators",
+    "browserBody": "Check pace, watts per kilogram, a triathlon finish or timestamps and point counts in a local GPX or TCX file up to 5 MB. Manual install. In Firefox the temporary extension lasts until restart.",
+    "home": "Compare weekly minutes with your plan or show watts per kilogram on a dashboard. Home Assistant may store your manual entries in its history.",
+    "raycast": "Plan aid station stops within a finish target. Copy arrivals and departures into a spreadsheet. Install from source while Store review is pending.",
+    "telegram": "For bot owners. Show a morning summary from three manual entries or open the workout builder in a private chat. Requires your own bot.",
+    "contribute": "Contribute to the project",
+    "contributeBody": "Pick a first task, propose a tested exchange format or try a workout in your favorite app. Use synthetic data for bug reports.",
+    "contributeAction": "Find a first task",
+    "manual": "Instructions and code",
+    "more": "More ways to get started",
+    "offline": "No account needed",
+    "partners": "Clubs and race organizers",
+    "partnersBody": "Give participants a pacing plan and a printable card with local arrival times. Link to the planner from your race guide.",
+    "partnerAction": "Make a race card",
+    "vscode": "Open a cycling ZWO file in your editor. Preview the duration, power chart and step table locally.",
+    "garmin": "A source preview of a pace field for the Forerunner 255 Music. It compares elapsed time with a target. Not compiled or tested on a watch.",
+    "sdk": "Run an example weekly summary using sample data. Access to your own history requires a separate read:activities token.",
+    "files": {
+      "chromium": "Chrome / Edge ZIP",
+      "firefox": "Firefox ZIP",
+      "community-kit": "Templates ZIP",
+      "indoor-rides": "12 workouts ZIP",
+      "club-widgets": "All widgets ZIP",
+      "workouts": "VS Code VSIX"
+    }
   }
 }

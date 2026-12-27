@@ -8,7 +8,15 @@
 [![MCP OAuth 2.1](https://img.shields.io/badge/AI%20Coach-MCP%20OAuth%202.1-7c3aed.svg)](#connect-your-ai-coach-via-mcp-claude-desktop--codex--cursor--opencode)
 [![FIT Parser](https://img.shields.io/badge/Rust%20FIT-no%20Garmin%20SDK-ea580c.svg)](ARCHITECTURE.md)
 
-**[Try Live Demo (no signup)](https://endurance-hunters.org)** · **[Русская версия (endurance-hunters.ru)](docs/ru/README.md)** · **[Self-host in 3 commands](#try-it-locally)** · **[Architecture](ARCHITECTURE.md)** · **[Contributing](CONTRIBUTING.md)**
+**[Try Live Demo (no signup)](https://endurance-hunters.ru/en/)** · **[Русская версия (endurance-hunters.ru)](docs/ru/README.md)** · **[Self-host in 3 commands](#try-it-locally)** · **[Architecture](ARCHITECTURE.md)** · **[Contributing](CONTRIBUTING.md)**
+
+## For athletes and coaches
+
+[Calculators and TCX converter](https://endurance-hunters.ru/en/tools) · [12 indoor rides](https://endurance-hunters.ru/en/workouts) · [ZWO, MRC, ERG and ICS builder](https://endurance-hunters.ru/en/workouts/builder) · [Guides](https://endurance-hunters.ru/en/guides)
+
+Try a [3:30 marathon plan](https://endurance-hunters.ru/en/tools/race-plan#marathon) with aid station stops. Print a table of arrival times for supporters or [make a PNG recap](https://endurance-hunters.ru/en/tools/summary) from numbers you enter. Neither task requires a diary or publishes the result.
+
+Clubs can [embed a calculator](https://endurance-hunters.ru/en/widgets). See the [extensions and templates](https://endurance-hunters.ru/en/integrations) for other apps. [Join as an athlete, coach or developer](docs/community.md) or start with a [Python example](integrations/sdk/README.md).
 
 ---
 
@@ -35,7 +43,7 @@ Check whether sleep, heart rate variability (HRV) and resting heart rate are up 
   </tr>
 </table>
 
-Live beta: **[endurance-hunters.org](https://endurance-hunters.org)** (primary / EN) · **[endurance-hunters.ru](https://endurance-hunters.ru)** (RU). Import `.fit`, `.gpx` or `.tcx` files, chat with the built-in AI coach (with RU/EN voice dictation), connect your own AI coach over **MCP**, or share plan discipline in a private **Training Pod** of 2–6 athletes.
+Live beta: **[English](https://endurance-hunters.ru/en/)** · **[endurance-hunters.ru](https://endurance-hunters.ru)** (RU). Import `.fit`, `.gpx` or `.tcx` files, chat with the built-in AI coach (with RU/EN voice dictation), connect your own AI coach over **MCP**, or share plan discipline in a private **Training Pod** of 2–6 athletes.
 
 ---
 
@@ -97,7 +105,7 @@ Endurance Hunters is **not** a Strava clone and not a 1:1 replacement for every 
 
 - **Pick Endurance Hunters** if you want an AGPL-3.0 self-hosted stack (`<500 MB RAM`), a calm noise-free morning decision screen, pure Rust 1 Hz physiology with zero proprietary Garmin FIT SDK, training-load guardrails (`>12%/week` jump check, beginner blocks), free OAuth 2.1 MCP for your own AI coach, and multi-coach workspaces / Training Pods with zero per-athlete fees.
 - **Pick another tool** if you need an indoor ANT+/BLE trainer controller and CdA aero modeling (**GoldenCheetah**), 1,200+ cloud integrations and custom JS charts today (**Intervals.icu**), a native mobile recorder with component-level gear wear (**Endurain**), or running race-time predictions (**Runalyze**).
-- **Current v0.1 boundaries:** web PWA only (no native mobile app yet), no gear-wear tracking or race-time predictor, and 1-click vendor OAuth relays for Wahoo/COROS/Oura/WHOOP belong to the upcoming hosted Cloud (`/ee`); self-host uses file imports, the Intervals.icu bridge, and personal Garmin sync.
+- **Current v0.1 boundaries:** web PWA only (no native mobile app yet), no gear-wear tracking. [Race prediction](https://endurance-hunters.ru/en/tools/race-predictor) uses a result you supply. One-click vendor OAuth relays for Wahoo/COROS/Oura/WHOOP belong to the upcoming hosted Cloud (`/ee`); self-host uses file imports, the Intervals.icu bridge, and personal Garmin sync.
 
 ---
 

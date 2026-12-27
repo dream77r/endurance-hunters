@@ -1,0 +1,17 @@
+input_number:
+  eh_power:
+    name: Endurance Hunters · W
+    min: 0
+    max: 3000
+    initial: 0
+    step: 1
+    mode: box
+    unit_of_measurement: W
+  eh_weight:
+    name: Endurance Hunters · kg
+    min: 0
+    max: 500
+    initial: 0
+    step: 0.1
+    mode: box
+    unit_of_measurement: kg

@@ -385,6 +385,44 @@ test.describe("smoke", () => {
     await mockApi(page);
   });
 
+  test("race examples preserve the goal and prepare a local CSV", async ({ page }) => {
+    await page.goto("/en/tools/race-plan#bike");
+    await expect(page.locator("main tbody tr")).toHaveCount(5);
+    await expect(page.locator("main tbody tr").last()).toContainText("4:00:00");
+    const csv = await page.locator("main a[download]").getAttribute("href");
+    expect(decodeURIComponent(csv!)).toContain("100,04:00:00,04:00:00,13:00:00,0");
+    await expectNoHorizontalOverflow(page, "Race plan");
+    await page.goto("/tools/triathlon#half");
+    await expect(page.locator("#tri [role=status] dd").last()).toHaveText("5:00:00");
+    await expectNoHorizontalOverflow(page, "Half-distance triathlon");
+  });
+
+  test("club embeds calculate offline and never require a backlink", async ({ page, context }) => {
+    await page.goto("/en/widgets");
+    const select = page.locator("main select");
+    await expect(select.locator("option")).toHaveCount(8);
+    const embed = page.frameLocator("main iframe");
+    await context.setOffline(true);
+    const examples = {
+      pace: "5:00", power: "3.2", speed: "30", finish: "3:30:59", ftp: "200",
+      tri: "2:45:00", countdown: "30", pulse: "126–144",
+    };
+    for (const [kind, expected] of Object.entries(examples)) {
+      await select.selectOption(kind);
+      await expect(embed.locator("main")).toHaveAttribute("data-kind", kind);
+      await expect(embed.locator("output")).toContainText(expected);
+      expect(await page.locator("main textarea").inputValue()).not.toContain("https://");
+    }
+    await embed.locator("input").first().fill("200");
+    await expect(embed.locator("output")).toContainText("140–160");
+    await page.locator("main input[type=checkbox]").check();
+    expect(await page.locator("main textarea").inputValue()).toContain('rel="nofollow noreferrer"');
+    const download = page.waitForEvent("download");
+    await page.locator("main a[download]").click();
+    expect((await download).suggestedFilename()).toBe("pulse-en.html");
+    await expectNoHorizontalOverflow(page, "Club widgets");
+  });
+
   test("guest tools and downloadable rides work without a diary", async ({ page }) => {
     await page.goto("/en/");
     await page.getByRole("link", { name: en.tools.heading }).click();
@@ -396,7 +434,7 @@ test.describe("smoke", () => {
     await page.goto("/");
     await page.getByRole("link", { name: ru.workouts.heading }).click();
     await expect(page).toHaveURL(/\/workouts$/);
-    await expect(page.locator("main a[download]")).toHaveCount(8);
+    await expect(page.locator("main a[download]")).toHaveCount(24);
     const download = page.waitForEvent("download");
     await page.locator('a[download="canal.zwo"]').click();
     expect((await download).suggestedFilename()).toBe("canal.zwo");

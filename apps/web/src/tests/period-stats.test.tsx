@@ -394,6 +394,9 @@ describe("PeriodStatsView and /stats route", () => {
         if (path.includes("/activities?limit=")) return Response.json({ items: SAMPLE_ACTIVITIES });
         if (path.includes("recorded-volume") || path.includes("/social/cards")) return Response.json([]);
         if (path.includes("power-peaks")) return Response.json({ windows_sec: [], power_watts: [] });
+        if (path.endsWith("/performance")) {
+          return Response.json({ samples: 0, windows_sec: [], pace_sec_km: [], zones_seconds: null, score: null, drift_pct: null });
+        }
         if (path.includes("/thresholds")) return Response.json({ thresholds: [] });
         return Response.json({});
       }),
@@ -408,6 +411,7 @@ describe("PeriodStatsView and /stats route", () => {
     const proTab = screen.getByRole("tab", { name: "Аналитика Pro" });
     fireEvent.click(proTab);
     await waitFor(() => expect(window.location.pathname).toBe("/pro"));
+    expect(proTab).toBeInTheDocument();
     expect(proTab).toHaveAttribute("aria-selected", "true");
   });
 });

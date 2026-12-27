@@ -1,0 +1,6 @@
+dist/**
+test.cjs
+package-lock.json
+.vscodeignore
+node_modules/**/*.js.map
+node_modules/**/*.d.ts

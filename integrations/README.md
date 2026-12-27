@@ -5,7 +5,21 @@ offers a diary lookup, and only when the user requests it. The other skills
 work from numbers or anonymous rows in chat. For example, “What pace gives
 me 50 minutes for 10 km?” should yield 5:00/km without any tool call.
 
-## Build and check
+## Pick an integration
+
+| Task | Start here |
+| --- | --- |
+| Calculate splits or inspect a local GPX or TCX file | [Browser extension](browser/) |
+| Preview the intervals of a cycling workout | [VS Code](vscode/) |
+| Compare a week with your plan | [Spreadsheet, Notion, Obsidian, Apple Shortcuts recipe and n8n](community-kit/) |
+| Add a calculation to a bot or dashboard you control | [Telegram example](telegram/) or [Home Assistant](home-assistant/) |
+| Extend your own self-hosted installation | [Python SDK with an offline example](sdk/) |
+| Develop a watch data field | [Connect IQ source preview](connect-iq/) |
+| Summarize a training note in Obsidian | [Community plugin](https://community.obsidian.md/plugins/endurance-hunters) |
+
+[English directory](https://endurance-hunters.ru/en/integrations) · [Список интеграций](https://endurance-hunters.ru/integrations) · [Contributing](../docs/community.md)
+
+## Build and check the AI packages
 
 Run from the repository root with Python 3.12 or later. The build reads
 only the listed files and uses the standard library. Use a fresh output
@@ -120,3 +134,17 @@ bb plugin build
 ```
 
 The export contains an allowlist of BB source files, the license, five skills and two Codex packages. Only the connected Codex package includes an MCP configuration. The BB tools calculate from their arguments locally. They do not use the network, account credentials or diary access. Check the release repository with `bb plugin publish --check` before tagging. The application release and the tool distribution have independent version histories.
+
+## Offline packs for clubs
+
+Run the following from the repository root after installing the web dependencies.
+The exporter uses the same standalone HTML and ZWO/MRC files as the site. The
+archives also include the license and the source location for this release.
+
+```sh
+out=$(mktemp -d)
+(cd apps/web && node scripts/club-files.mjs "$out/packs")
+for name in club-widgets indoor-rides; do
+  (cd "$out/packs/$name" && python3 -m zipfile -c "$out/endurance-hunters-$name.zip" ./*)
+done
+```

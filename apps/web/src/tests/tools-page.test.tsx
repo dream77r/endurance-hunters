@@ -1,8 +1,46 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import i18n from "../i18n";
 import { ToolsPage } from "../pages/ToolsPage";
+
+it("plans custom triathlons locally, counts both transitions and preserves the preset courses", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  try {
+    for (const language of ["ru", "en"]) {
+      await i18n.changeLanguage(language);
+      const view = render(<ToolsPage />);
+      const tri = within(view.container.querySelector<HTMLElement>("#tri")!);
+      const set = (key: string, value: string) =>
+        fireEvent.change(tri.getByLabelText(i18n.t("tools." + key)), { target: { value } });
+      const option = tri.getByRole<HTMLOptionElement>("option", { name: i18n.t("tools.customCourse") });
+      set("course", option.value);
+      set("swimMeters", "500");
+      set("bikeKm", "22,0");
+      set("runKm", "5");
+      set("bikeSpeed", "24");
+      set("runPace", "6:00");
+      expect(tri.getByText("1:40:00")).toBeVisible();
+      set("t1", "0:00");
+      set("t2", "0:00");
+      expect(tri.getByText("1:35:00")).toBeVisible();
+      for (const invalid of ["", "0", "-1", "1e3"]) {
+        set("swimMeters", invalid);
+        expect(tri.getByText(i18n.t("tools.courseError"))).toBeVisible();
+        expect(tri.queryByText("1:35:00")).toBeNull();
+      }
+      set("course", "1");
+      expect(tri.queryByLabelText(i18n.t("tools.bikeKm"))).toBeNull();
+      expect(tri.getByText("3:10:00")).toBeVisible();
+      set("course", option.value);
+      expect(tri.getByLabelText(i18n.t("tools.bikeKm"))).toHaveValue("22,0");
+      view.unmount();
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+  }
+});
 
 it("renders examples without JS and recalculates locally in both languages", async () => {
   const fetch = vi.spyOn(globalThis, "fetch");

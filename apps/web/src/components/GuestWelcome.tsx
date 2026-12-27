@@ -1,3 +1,4 @@
+import { PublicNavigation } from "./PublicNavigation";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -115,6 +116,7 @@ export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
         ) : null}
       </section>
 
+      <PublicNavigation landing />
       <section className="mt-4 grid gap-3 sm:grid-cols-3">
         {[
           {
@@ -151,10 +153,6 @@ export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
           <a href={repo}>{t("publicPage.code")}</a>
           <a href={`${repo}/blob/main/${docs}CONTRIBUTING.md`}>{t("publicPage.contribute")}</a>
           <a href={`${repo}/blob/main/LICENSE`}>AGPL-3.0-only</a>
-          <Link to="/tools">{t("tools.heading")}</Link>
-          <Link to="/workouts">{t("workouts.heading")}</Link>
-          <Link to="/library">{t("publicPage.guide")}</Link>
-          <Link to="/ai">{t("agents.heading")}</Link>
         </nav>
       </section>
       <p className={`mt-4 ${MUTED}`}>

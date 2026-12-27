@@ -762,7 +762,7 @@ export function MethodologyPage({ onPrepare }: { onPrepare?: (recommendation: Na
     <main className="journal-page journal-guide">
       <div className="stats-page-head">
         <div>
-          <h2>{t("methodology.pageTitle")}</h2>
+          <h1>{t("methodology.pageTitle")}</h1>
           <p className="stats-page-sub">{t("methodology.pageSubtitle")}</p>
         </div>
         {!import.meta.env.SSR && <div className="stats-mode-tabs" role="tablist" aria-label={t("methodology.pageTitle")}>

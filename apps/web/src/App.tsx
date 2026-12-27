@@ -1,6 +1,7 @@
+import { PublicNavigation } from "./components/PublicNavigation";
 import { extensions } from "./extensions";
 import { AgentsPage } from "./pages/AgentsPage";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { apiRequest, isUserProfile, type Navigator, type UserProfile } from "./api";
@@ -32,6 +33,9 @@ const AiCoachPage = lazy(() =>
 );
 const CalendarAndNavigatorPage = lazy(() =>
   import("./pages/CalendarAndNavigatorPage").then(module => ({ default: module.CalendarAndNavigatorPage })),
+);
+const ResourcePage = lazy(() =>
+  import("./pages/ResourcePage").then(module => ({ default: module.ResourcePage })),
 );
 const ToolsPage = lazy(() =>
   import("./pages/ToolsPage").then(module => ({ default: module.ToolsPage })),
@@ -81,6 +85,14 @@ const menuIcons: Record<string, string> = {
   feedback: "M8 7a4 4 0 0 1 8 0v1h-8V7Zm-1 4h10v4a5 5 0 0 1-10 0v-4ZM4 9l3 2m13-2-3 2M3 14h4m10 0h4M5 19l2.5-2M19 19l-2.5-2M9 4 7.5 2.5M15 4l1.5-1.5",
 };
 
+function PageBoundary({ children }: { children: ReactNode }) {
+  // On the first visit React can leave the built HTML in place until the lazy
+  // page resolves. A fallback would replace the article with a loading message.
+  // The diary keeps the same boundary when switching between its tabs.
+  const [hasArticle] = useState(() => Boolean(document.querySelector("#root > [data-prerendered]")));
+  return hasArticle ? children : <Suspense fallback={<RouteFallback />}>{children}</Suspense>;
+}
+
 export default function App() {
   const { t } = useTranslation();
   const route = useRoute();
@@ -121,6 +133,8 @@ export default function App() {
   const demo = hasSession && isDemoSession();
   const calendarOpen = route.name === "calendar";
   const morning = route.name === "today";
+  const isPublicSection = ["resource", "tools", "workouts", "agents", "library", "privacy"].includes(route.name);
+  const Brand = isPublicSection ? "div" : "h1";
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     function dismiss(event: Event) {
@@ -197,11 +211,11 @@ export default function App() {
     <div data-calendar={calendarOpen} data-daily={primary} data-community={route.name === "community"} className="journal-shell">
       <header className="journal-header">
         <div className="journal-bar">
-          <h1><Link to="/">
+          <Brand className="journal-brand"><Link to="/">
             <svg viewBox="0 0 32 26" aria-hidden="true">
               <path d="M2 21 13 4l5 8m-8 9L21 4l9 17H17l4-6" />
             </svg>{t("brand.name")}
-          </Link></h1>
+          </Link></Brand>
           {primary && <nav className="daily-nav" aria-label={t("nav.label")}>{links(true)}</nav>}
           {primary && <div className="header-theme"><GitHubLink /><ThemeToggle /></div>}
           {!primary && (
@@ -284,11 +298,13 @@ export default function App() {
       <ErrorBoundary resetKey={route.name + String(hasSession)}>
         {primary && profile && route.name !== "community" && extensions.Session &&
           <extensions.Session key={profile.id} user={profile.id} page={route.name} />}
-        <Suspense fallback={<RouteFallback />}>
+        <PageBoundary key={isPublicSection ? route.name : "diary"}>
           {route.name === "calendar" ? (
             <CalendarAndNavigatorPage suggestion={draft} key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
           ) : route.name === "ai_coach" ? (
             <AiCoachPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
+          ) : route.name === "resource" ? (
+            <ResourcePage key={route.path} path={route.path} />
           ) : route.name === "tools" ? (
             <ToolsPage />
           ) : route.name === "workouts" ? (
@@ -328,8 +344,9 @@ export default function App() {
               onSessionChange={handleSessionChange}
             />
           )}
-        </Suspense>
+        </PageBoundary>
       </ErrorBoundary>
+      {isPublicSection && <PublicNavigation />}
       {showTour && <OnboardingTour key={tourRun} onDone={closeTour} />}
       {feedbackOpen && (
         <ErrorBoundary resetKey={route.name}>

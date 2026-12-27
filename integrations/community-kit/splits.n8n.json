@@ -1,0 +1,48 @@
+{
+  "name": "Endurance Hunters · Even splits",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "9fc457cb-7205-40c7-8bd6-d6de268f42ea",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "cccf1280-c1c9-4baa-a04a-9850fa80f238",
+      "name": "Splits",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const distanceMeters = 21097.5;\nconst goalSeconds = 7200;\nif (!Number.isFinite(distanceMeters) || distanceMeters <= 0 || distanceMeters > 1000000 ||\n    !Number.isSafeInteger(goalSeconds) || goalSeconds <= 0) {\n  throw new Error('Use 0 < meters <= 1000000 and positive whole seconds.');\n}\n\nconst result = [];\nlet previous = 0;\nfor (let km = 1; km <= Math.ceil(distanceMeters / 1000); km++) {\n  const meters = Math.min(distanceMeters, km * 1000);\n  const elapsedSeconds = Math.round(goalSeconds * (meters / distanceMeters));\n  result.push({ json: { meters, splitSeconds: elapsedSeconds - previous, elapsedSeconds } });\n  previous = elapsedSeconds;\n}\nreturn result;"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Splits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

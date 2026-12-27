@@ -1,0 +1,5 @@
+<settings>
+  <setting propertyKey="@Properties.TargetPace" title="@Strings.Target">
+    <settingConfig type="numeric" min="60" max="3600" required="true"/>
+  </setting>
+</settings>
