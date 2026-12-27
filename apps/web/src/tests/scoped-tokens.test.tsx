@@ -42,8 +42,8 @@ it("lets a coach scope a token to a linked athlete and shows the binding", async
   }));
 
   render(<SettingsIntegrationsPage hasSession />);
-  fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.advancedTitle") }));
-  fireEvent.click(screen.getByText(i18n.t("settings.tokensTitle")));
+  fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.navSystem")) }));
+  fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.tokensTitle")) }));
   const select = await screen.findByLabelText(i18n.t("settings.tokensSubject"));
   fireEvent.change(select, { target: { value: "a1" } });
   fireEvent.change(screen.getByLabelText(i18n.t("settings.tokensName")), {

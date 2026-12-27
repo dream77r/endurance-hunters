@@ -100,7 +100,7 @@ describe("condition tags and RPE", () => {
       }
       return Response.json({ items: [activity] });
     }));
-    render(<ProAnalyticsPage hasSession />);
+    render(<ProAnalyticsPage hasSession initialTab="session" />);
     fireEvent.click(await screen.findByText(i18n.t("activityContext.summary")));
     expect(screen.getByRole("button", { name: "Жара" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Классика" })).toBeVisible();
@@ -150,7 +150,7 @@ describe("condition tags and RPE", () => {
         items: unmerged ? [{ ...activity, merged_activity_ids: [] }, { ...activity, id: "a2" }] : [merged],
       });
     }));
-    render(<ProAnalyticsPage hasSession />);
+    render(<ProAnalyticsPage hasSession initialTab="session" />);
     fireEvent.click(await screen.findByRole("button", { name: i18n.t("settings.unmerge") }));
     expect(await screen.findByText(i18n.t("settings.unmerged", { count: 1 }))).toBeVisible();
     await waitFor(() =>

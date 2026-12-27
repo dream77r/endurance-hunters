@@ -91,6 +91,7 @@ describe("User profile", () => {
       expect(screen.getAllByText(/alex@example\.com/).length).toBeGreaterThan(0);
     });
     expect(screen.queryByText("Сессия активна")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("tab", { name: i18n.t("settings.navProfile") }));
     expect(await screen.findByText("Активных фактов: 1.")).toBeInTheDocument();
 
     const nameInput = screen.getByLabelText("Имя");

@@ -48,7 +48,6 @@ const NAV: Array<{ to: string; key: string; route: Route["name"] }> = [
   { to: "/coach", key: "coach", route: "ai_coach" },
   { to: "/stats", key: "stats", route: "stats" },
   { to: "/library", key: "library", route: "library" },
-  { to: "/pro", key: "pro", route: "pro" },
   { to: "/settings", key: "settings", route: "settings" },
 ];
 

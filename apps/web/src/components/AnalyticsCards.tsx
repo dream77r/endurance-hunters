@@ -439,6 +439,7 @@ export function KeyMetricsCard({
   onUnitChange,
   weightKg: externalWeightKg,
   ftpEstimate,
+  hideUnitToggle = false,
 }: {
   thresholds: ThresholdVersion[];
   onDate: string;
@@ -447,6 +448,7 @@ export function KeyMetricsCard({
   onUnitChange?: (next: PowerUnit) => void;
   weightKg?: number | null;
   ftpEstimate?: FtpTteSummary | null;
+  hideUnitToggle?: boolean;
 }) {
   const { t } = useTranslation();
   const [internalUnit, setInternalUnit] = useState<PowerUnit>("w");
@@ -462,7 +464,7 @@ export function KeyMetricsCard({
           <div className="analytics-eyebrow">{t("pro.metricsTitle")}</div>
           <div className="analytics-title analytics-title-sm">{t("pro.metricsSubtitle")}</div>
         </div>
-        {rows.some((r) => r.id === "ftp_watts") && (
+        {!hideUnitToggle && rows.some((r) => r.id === "ftp_watts") && (
           <PowerUnitToggle unit={unit} onChange={setUnit} />
         )}
       </div>

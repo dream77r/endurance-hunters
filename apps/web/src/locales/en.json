@@ -848,7 +848,17 @@
     "warnMissingFtp": "Set an FTP effective on the workout date to compute 7 power zones.",
     "warnMissingHrThreshold": "Set LTHR or HRmax to compute 5 heart-rate zones.",
     "metricTte": "TTE",
-    "metricHrmax": "HRmax"
+    "metricHrmax": "HRmax",
+    "sectionFitness": "Load, thresholds & zones",
+    "trendsWindowNote": "12-week fitness dynamics",
+    "sectionPower": "Power & efficiency",
+    "sectionPowerSub": "EF trend, FTP/TTE estimate, power curve, and power profile",
+    "hidePowerPanels": "Hide power panels",
+    "showPowerPanels": "Show power panels",
+    "powerEmptyTitle": "No power data recorded yet",
+    "powerEmptyHint": "Upload a workout with a power meter or set your FTP to unlock EF, power curve, and profile.",
+    "sessionCtaTitle": "Looking to inspect a single workout?",
+    "sessionCtaHint": "Open workout review for session zones, pace curve, cardiac drift, route, and tags."
   },
   "calendar": {
     "watchFile": "Preview watch compatibility and export",
@@ -1015,7 +1025,25 @@
     "workouts": "Workouts",
     "cautionLabel": "Caution",
     "templates": "Curated workouts",
-    "scheduleTemplate": "Add to calendar"
+    "scheduleTemplate": "Add to calendar",
+    "pageTitle": "Library & Science",
+    "pageSubtitle": "Curated workout templates, season methodology picker, and research notes.",
+    "tabTemplates": "Workout templates",
+    "tabNavigator": "Season picker",
+    "tabScience": "Science & thresholds",
+    "collectionsSub": "Pick a curated bundle to filter matching workouts below",
+    "clearCollection": "Show all workouts",
+    "templatesSub": "Visual intensity profile with one-click calendar scheduling",
+    "filteredByCollection": "Bundle: {{title}}",
+    "searchPlaceholder": "Search workouts...",
+    "resetFilters": "Reset filters",
+    "seasonBannerTitle": "Unsure how to structure your season?",
+    "axesSub": "Comparison of periodization, intensity distribution, and workout focus",
+    "recBadge": "Recommended",
+    "scienceSub": "Key peer-reviewed principles behind our training zones and plans",
+    "showSteps": "Steps ▾",
+    "hideSteps": "Hide ▴",
+    "showMoreTemplates": "Show {{count}} more"
   },
   "workout": {
     "title": "Workout builder",
@@ -1546,7 +1574,9 @@
     "planFactSub": "Adherence to scheduled calendar sessions in this period",
     "planDuration": "Duration (fact / plan)",
     "planSessions": "Sessions (done / plan)",
-    "planDistance": "Distance (fact / plan)"
+    "planDistance": "Distance (fact / plan)",
+    "tabSession": "Workout review",
+    "sessionSubtitle": "Deep dive into a single session: zones, pace, power, route, and context."
   },
   "profile": {
     "title": "Profile",
@@ -1783,7 +1813,20 @@
     "aiBuiltinSaved": "Built-in coach settings saved.",
     "aiBuiltinDeleted": "Key removed.",
     "aiExternalTitle": "Connect external Claude, ChatGPT, or Cursor (MCP)",
-    "navAppearance": "Appearance"
+    "navAppearance": "Appearance",
+    "navSystem": "System & API",
+    "statusNotConnected": "Not connected",
+    "statusReady": "Ready",
+    "thresholdsCardHint": "Heart rate, pace, and power thresholds plus default target channels per sport.",
+    "sourceGarminMeta": "Watch & auto-sync",
+    "sourceIntervalsMeta": "OAuth & API key",
+    "sourceFilesTitle": "Files & Strava",
+    "sourceCloudTitle": "Cloud & Apple",
+    "sourceCloudCount": "Connected: {{count}}",
+    "sourceCloudMeta": "WHOOP, Polar, XML",
+    "aiSubTabBuiltin": "Built-in coach",
+    "aiSubTabExternal": "External AI (MCP)",
+    "sysTabPriority": "Source priority"
   },
   "scope": {
     "read_activities": "Read workouts",

@@ -140,12 +140,16 @@ export function AiCoachSetup({
   copied,
   onCopy,
   onError,
+  mode = "both",
+  onSwitchToExternal,
 }: {
   hasSession: boolean;
   locale: "ru" | "en";
   copied: string | null;
   onCopy: (text: string, tag: string) => Promise<void>;
   onError: (caught: unknown) => void;
+  mode?: "builtin" | "external" | "both";
+  onSwitchToExternal?: () => void;
 }) {
   const { t } = useTranslation();
   const [kit, setKit] = useState<StarterKit | null>(null);
@@ -261,210 +265,218 @@ export function AiCoachSetup({
   const claudeCliCommand = `claude mcp add --transport http endurance ${remoteUrl}`;
   const codexCliCommand = `codex mcp add endurance --url ${remoteUrl}`;
 
+  const aiConnected = Boolean(coachCfg?.configured || coachCfg?.server_default_available);
+  const showBuiltin = mode === "both" || mode === "builtin";
+  const showExternal = mode === "both" || mode === "external";
+
   return (
-    <details id="ai-coach" className="journal-fold">
-      <summary>{t("settings.starterTitle")}</summary>
-
-      <div className="mt-3 space-y-6">
-        <div className="rounded-xl border border-[var(--eh-blush-border)] bg-[var(--eh-blush)] px-4 py-3 text-xs leading-relaxed text-[var(--eh-ink)]">
-          <p className="font-bold text-[var(--eh-ink)]">{t("settings.aiSubscriptionsTitle")}</p>
-          <ul className="mt-1.5 space-y-1 text-[var(--eh-ink-2)]">
-            <li>
-              <strong>{t("settings.aiSubExternalLabel")}</strong>{" "}
-              {t("settings.aiSubExternalText")}{" "}
-              <a
-                href="#ai-external-title"
-                className="font-semibold text-[var(--eh-salmon-deep)] underline underline-offset-4"
-              >
-                {t("settings.aiSubExternalLink")}
-              </a>
-            </li>
-            <li>
-              <strong>{t("settings.aiSubBuiltinLabel")}</strong>{" "}
-              {t("settings.aiSubBuiltinText")}
-            </li>
-          </ul>
+    <section id="ai-coach" className="settings-card" aria-labelledby="ai-coach-section-title">
+      <div className="settings-card-head">
+        <div className="min-w-0">
+          <h3 id="ai-coach-section-title" className="settings-card-title">
+            {mode === "external" ? t("settings.aiExternalTitle") : t("settings.starterTitle")}
+          </h3>
+          <p className={`mt-1 ${MUTED}`}>
+            {mode === "external" ? t("settings.aiIntro") : t("settings.aiBuiltinHint")}
+          </p>
         </div>
+        {showBuiltin && hasSession && coachCfg ? (
+          <span className={aiConnected ? "settings-pill settings-pill-ok" : "settings-pill"}>
+            {aiConnected ? t("settings.statusReady") : t("settings.statusNotConnected")}
+          </span>
+        ) : null}
+      </div>
 
-        <section className={`${SUBTLE_CARD} space-y-4`} aria-labelledby="ai-builtin-title">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h4 id="ai-builtin-title" className="text-sm font-bold text-[var(--eh-ink)]">
-                {t("settings.aiBuiltinTitle")}
-              </h4>
-              <p className={`mt-1 ${MUTED}`}>{t("settings.aiBuiltinHint")}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
+      <div className="mt-4 space-y-4">
+        {showBuiltin && (
+          <section className="space-y-3.5" aria-labelledby="ai-builtin-title">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {coachCfg?.configured ? (
+                <div className="flex flex-1 flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--eh-subtle)] px-3.5 py-2.5 text-sm">
+                  <span>
+                    <strong>
+                      {providers.find((p) => p.id === coachCfg.provider)?.label ?? coachCfg.provider}
+                    </strong>
+                    {coachCfg.model ? ` · ${coachCfg.model}` : ""}
+                    {coachCfg.key_hint ? ` (${coachCfg.key_hint})` : ""}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link to="/coach" className={`${PRIMARY_BUTTON} !min-h-[34px] !px-3.5 text-xs`}>
+                      {t("settings.aiOpenChat")}
+                    </Link>
+                    <button
+                      type="button"
+                      className={`${SECONDARY_BUTTON} !min-h-[34px] !border !border-[var(--eh-border)] !bg-[var(--eh-bg)] !px-3 text-xs`}
+                      disabled={saving}
+                      onClick={() => void removeBuiltinConfig()}
+                    >
+                      {t("settings.aiBuiltinDelete")}
+                    </button>
+                  </div>
+                </div>
+              ) : coachCfg?.server_default_available ? (
+                <div className="flex flex-1 flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--eh-subtle)] px-3.5 py-2.5 text-xs text-[var(--eh-ink-2)]">
+                  <span>
+                    {t("settings.aiServerDefaultStatus", {
+                      model: coachCfg.server_default_model ?? "",
+                      remaining: coachCfg.tokens_remaining_today ?? 0,
+                    })}
+                  </span>
+                  <Link to="/coach" className={`${PRIMARY_BUTTON} !min-h-[34px] !px-3.5 text-xs`}>
+                    {t("settings.aiOpenChat")}
+                  </Link>
+                </div>
+              ) : null}
               {coachCfg?.is_admin ? (
-                <Link to="/dream" className={SECONDARY_BUTTON}>
+                <Link to="/dream" className={`${SECONDARY_BUTTON} !min-h-[34px] !px-3 text-xs`}>
                   {t("admin.openLink")}
                 </Link>
               ) : null}
-              {coachCfg?.configured || coachCfg?.server_default_available ? (
-                <Link to="/coach" className={PRIMARY_BUTTON}>
-                  {t("settings.aiOpenChat")}
-                </Link>
-              ) : null}
             </div>
-          </div>
 
-          {coachCfg?.configured ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--eh-bg)] px-3.5 py-2.5 text-sm">
-              <span>
-                <strong>
-                  {providers.find((p) => p.id === coachCfg.provider)?.label ?? coachCfg.provider}
-                </strong>
-                {coachCfg.model ? ` · ${coachCfg.model}` : ""}
-                {coachCfg.key_hint ? ` (${coachCfg.key_hint})` : ""}
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className={SECONDARY_BUTTON}
-                disabled={saving}
-                onClick={() => void removeBuiltinConfig()}
+                className={`${SECONDARY_BUTTON} !min-h-[36px] text-xs`}
+                disabled={!hasSession}
+                onClick={() => void startOpenRouterOAuth("/settings")}
               >
-                {t("settings.aiBuiltinDelete")}
+                {t("settings.aiOpenRouterBtn")}
               </button>
+              <span className={MUTED}>{t("settings.aiOpenRouterHint")}</span>
+              {onSwitchToExternal && (
+                <button
+                  type="button"
+                  className="journal-link ml-auto text-xs"
+                  onClick={onSwitchToExternal}
+                >
+                  {t("settings.aiSubExternalLink")}
+                </button>
+              )}
             </div>
-          ) : coachCfg?.server_default_available ? (
-            <p className="rounded-xl bg-[var(--eh-bg)] px-3.5 py-2.5 text-xs text-[var(--eh-ink-2)]">
-              {t("settings.aiServerDefaultStatus", {
-                model: coachCfg.server_default_model ?? "",
-                remaining: coachCfg.tokens_remaining_today ?? 0,
-              })}
-            </p>
-          ) : null}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className={PRIMARY_BUTTON}
-              disabled={!hasSession}
-              onClick={() => void startOpenRouterOAuth("/settings")}
-            >
-              {t("settings.aiOpenRouterBtn")}
-            </button>
-            <span className={MUTED}>{t("settings.aiOpenRouterHint")}</span>
-          </div>
-
-          <form className="space-y-3 border-t border-[var(--eh-border)] pt-3" onSubmit={saveBuiltinConfig}>
-            <div className="space-y-1.5">
-              <span className={LABEL}>{t("settings.aiProviderLabel")}</span>
-              <div className="flex flex-wrap gap-1.5">
-                {providers.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={provider === item.id ? PRIMARY_BUTTON : SECONDARY_BUTTON}
-                    onClick={() => selectProvider(item.id)}
+            <form className="space-y-3 border-t border-[var(--eh-border)] pt-3" onSubmit={saveBuiltinConfig}>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="grid gap-1">
+                  <span className={LABEL}>{t("settings.aiProviderLabel")}</span>
+                  <select
+                    className={INPUT}
+                    value={provider}
+                    onChange={(event) => selectProvider(event.target.value)}
                   >
-                    {item.label}
-                  </button>
-                ))}
+                    {providers.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1">
+                  <span className={LABEL}>{t("settings.aiModelLabel")}</span>
+                  <input
+                    type="text"
+                    className={INPUT}
+                    value={model}
+                    required
+                    placeholder="deepseek-v4.1-flash"
+                    onChange={(event) => setModel(event.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1">
+                  <span className={LABEL}>{t("settings.aiKeyLabel")}</span>
+                  <input
+                    type="password"
+                    className={INPUT}
+                    value={apiKey}
+                    autoComplete="off"
+                    required={!coachCfg?.configured}
+                    placeholder={
+                      coachCfg?.configured
+                        ? t("settings.aiKeyKeepPlaceholder")
+                        : t("settings.aiKeyPlaceholder")
+                    }
+                    onChange={(event) => setApiKey(event.target.value)}
+                  />
+                </label>
               </div>
-            </div>
 
-            <div className="rounded-xl bg-[var(--eh-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--eh-ink-2)]">
-              <span>{t(`settings.aiProviderNote.${provider}`, { defaultValue: t("settings.aiProviderNote.custom") })}</span>
-              {PROVIDER_KEY_LINKS[provider] ? (
-                <>
-                  {" "}
-                  <a
-                    href={PROVIDER_KEY_LINKS[provider].url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-semibold text-[var(--eh-salmon-deep)] underline underline-offset-4"
-                  >
-                    {PROVIDER_KEY_LINKS[provider].host} ↗
-                  </a>
-                </>
-              ) : null}
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="grid gap-1">
-                <span className={LABEL}>{t("settings.aiModelLabel")}</span>
-                <input
-                  type="text"
-                  className={INPUT}
-                  value={model}
-                  required
-                  placeholder="deepseek-v4.1-flash"
-                  onChange={(event) => setModel(event.target.value)}
-                />
-              </label>
-              <label className="grid gap-1">
-                <span className={LABEL}>{t("settings.aiKeyLabel")}</span>
-                <input
-                  type="password"
-                  className={INPUT}
-                  value={apiKey}
-                  autoComplete="off"
-                  required={!coachCfg?.configured}
-                  placeholder={
-                    coachCfg?.configured
-                      ? t("settings.aiKeyKeepPlaceholder")
-                      : t("settings.aiKeyPlaceholder")
-                  }
-                  onChange={(event) => setApiKey(event.target.value)}
-                />
-              </label>
-            </div>
-
-            {activePreset.example_models.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className={MUTED}>{t("settings.aiModelExamples")}:</span>
-                {activePreset.example_models.map((example) => (
-                  <button
-                    key={example}
-                    type="button"
-                    className="rounded-lg bg-[var(--eh-bg)] px-2.5 py-1 font-mono text-[11px] text-[var(--eh-ink)] transition hover:bg-[var(--eh-subtle-hover)]"
-                    onClick={() => setModel(example)}
-                  >
-                    {example}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-
-            {activePreset.requires_base_url ? (
-              <label className="grid gap-1">
-                <span className={LABEL}>{t("settings.aiBaseUrlLabel")}</span>
-                <input
-                  type="url"
-                  className={INPUT}
-                  required
-                  placeholder="https://api.example.com/v1"
-                  value={baseUrl}
-                  onChange={(event) => setBaseUrl(event.target.value)}
-                />
-              </label>
-            ) : null}
-
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="submit"
-                className={PRIMARY_BUTTON}
-                disabled={!hasSession || saving || !model.trim() || (!coachCfg?.configured && !apiKey.trim())}
-              >
-                {t("settings.aiBuiltinSave")}
-              </button>
-              {savedNotice ? (
-                <span role="status" className="text-xs font-semibold text-[var(--eh-ink)]">
-                  {savedNotice}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--eh-ink-2)]">
+                <span>
+                  {t(`settings.aiProviderNote.${provider}`, { defaultValue: t("settings.aiProviderNote.custom") })}
+                  {PROVIDER_KEY_LINKS[provider] ? (
+                    <>
+                      {" "}
+                      <a
+                        href={PROVIDER_KEY_LINKS[provider].url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-[var(--eh-salmon-deep)] underline underline-offset-4"
+                      >
+                        {PROVIDER_KEY_LINKS[provider].host} ↗
+                      </a>
+                    </>
+                  ) : null}
                 </span>
-              ) : null}
-            </div>
-          </form>
-        </section>
+              </div>
 
+              {activePreset.example_models.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className={MUTED}>{t("settings.aiModelExamples")}:</span>
+                  {activePreset.example_models.map((example) => (
+                    <button
+                      key={example}
+                      type="button"
+                      className="rounded-lg bg-[var(--eh-subtle)] px-2.5 py-1 font-mono text-[11px] text-[var(--eh-ink)] transition hover:bg-[var(--eh-subtle-hover)]"
+                      onClick={() => setModel(example)}
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              {activePreset.requires_base_url ? (
+                <label className="grid gap-1">
+                  <span className={LABEL}>{t("settings.aiBaseUrlLabel")}</span>
+                  <input
+                    type="url"
+                    className={INPUT}
+                    required
+                    placeholder="https://api.example.com/v1"
+                    value={baseUrl}
+                    onChange={(event) => setBaseUrl(event.target.value)}
+                  />
+                </label>
+              ) : null}
+
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  className={PRIMARY_BUTTON}
+                  disabled={!hasSession || saving || !model.trim() || (!coachCfg?.configured && !apiKey.trim())}
+                >
+                  {t("settings.aiBuiltinSave")}
+                </button>
+                {savedNotice ? (
+                  <span role="status" className="text-xs font-semibold text-[var(--eh-ink)]">
+                    {savedNotice}
+                  </span>
+                ) : null}
+              </div>
+            </form>
+          </section>
+        )}
+
+        {showExternal && (
         <section className="space-y-4" aria-labelledby="ai-external-title">
-          <div>
-            <h4 id="ai-external-title" className="text-sm font-bold text-[var(--eh-ink)]">
-              {t("settings.aiExternalTitle")}
-            </h4>
-            <p className={`mt-1 ${MUTED}`}>{t("settings.aiIntro")}</p>
-          </div>
+          {mode === "both" && (
+            <div>
+              <h4 id="ai-external-title" className="text-sm font-bold text-[var(--eh-ink)]">
+                {t("settings.aiExternalTitle")}
+              </h4>
+              <p className={`mt-1 ${MUTED}`}>{t("settings.aiIntro")}</p>
+            </div>
+          )}
 
           <div className="space-y-2">
             <p className="text-sm font-semibold text-[var(--eh-ink)]">{t("settings.aiStep1Title")}</p>
@@ -490,12 +502,13 @@ export function AiCoachSetup({
 
           <div className="space-y-2">
             <p className="text-sm font-semibold text-[var(--eh-ink)]">{t("settings.aiStep2Title")}</p>
-            <div className="flex flex-wrap gap-2">
+            <div className="settings-provider-chips">
               {APP_TABS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
-                  className={appTab === tab.id ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                  aria-pressed={appTab === tab.id}
+                  className={`lib-sport-chip${appTab === tab.id ? " is-active" : ""}`}
                   onClick={() => setAppTab(tab.id)}
                 >
                   {t(tab.key)}
@@ -695,7 +708,8 @@ export function AiCoachSetup({
             ) : null}
           </details>
         </section>
+        )}
       </div>
-    </details>
+    </section>
   );
 }
