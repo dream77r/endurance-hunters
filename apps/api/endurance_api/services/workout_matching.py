@@ -70,6 +70,15 @@ def plan_query(owner: UUID, start: date, end: date, *, include_skipped: bool = F
     return query if include_skipped else query.where(PlannedWorkout.status != "skipped")
 
 
+def morning_query(owner: UUID, day: date):
+    """Today's selectable workouts across all seasons."""
+    return select(PlannedWorkout).where(
+        PlannedWorkout.owner_id == owner,
+        PlannedWorkout.scheduled_date == day,
+        PlannedWorkout.status == "planned",
+    )
+
+
 def activity_query(owner: UUID, start: date, end: date, zone: ZoneInfo):
     """Canonical facts within inclusive local dates, before audience filters."""
     return select(Activity).where(

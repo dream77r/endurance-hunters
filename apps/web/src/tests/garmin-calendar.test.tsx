@@ -251,3 +251,37 @@ it.each([null, 3600, 5400])("separates recorded activities from a Garmin plan of
     expect(card.getByText(i18n.t(planned === 3600 ? "today.abovePlan" : "today.belowPlan", { delta }))).toBeVisible();
   }
 });
+
+it("counts local workouts plus only the extra Garmin events returned by the API", async () => {
+  const names = ["LT1 4x9", "База 75 мин", "LT2 5x5", "Лёгкая 60 мин", "Длительная 150 мин с LT2", "Восстановительная 45 мин"];
+  const days = Array.from({ length: 7 }, (_, i) => ({
+    date: new Date(Date.UTC(2026, 11, 28 + i)).toISOString().slice(0, 10),
+    planned: i ? [{ id: String(i), name: names[i - 1], status: "planned", sport: "cycling",
+      duration_sec: 3600, dsl: "60m Z2", version: "v1" }] : [],
+    garmin_events: i === 1 ? [names[0]] : [], actual: [], matches: [],
+  }));
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("/calendar/week?")
+    ? { owner: "athlete", role: "owner", days, plan: { id: "p", name: "Season" }, blocks: [] } : [])));
+  render(<TrainingWeek athlete="" planId="" selectAthlete={vi.fn()} onChanged={vi.fn()} />);
+  expect(await screen.findAllByText(names[0])).toHaveLength(2);
+  for (const name of names.slice(1)) {
+    expect(screen.getByText(name).closest("button")).toHaveAttribute("draggable", "true");
+  }
+  expect(screen.getByText(text => text.startsWith(i18n.t("planner.count", { count: 7 })))).toBeVisible();
+});
+
+it("preserves an extra same-name Garmin event returned by the morning API", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.includes("/calendar/sessions?")) return Response.json([
+      { id: "w", owner: "a", plan_id: "p", name: "LT1 4x9", dsl: "60m Z2" },
+    ]);
+    if (url.includes("/state-window")) return Response.json({
+      date: todayIso(), metrics: {}, baselines: {}, load: { day: {} }, verdict: { signals_used: 0 },
+      checkin: null, garmin_events: ["LT1 4x9", "LT1 4x9 + Z2"],
+    });
+    return Response.json([]);
+  }));
+  render(<TodayWindowPage hasSession />);
+  await screen.findByText("LT1 4x9 + Z2");
+  expect(screen.getAllByText("LT1 4x9")).toHaveLength(2);
+});
