@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { buildLoadGuide, buildWeekOverview, latestThresholds } from "../analyticsCards";
+import { buildLoadGuide, latestThresholds, normalizeSport } from "../analyticsCards";
 import {
   apiRequest,
   type Activity,
@@ -18,24 +18,26 @@ import {
   KeyMetricsCard,
   LoadGuideCard,
   PowerProfileCard,
-  WeekOverviewCard,
 } from "../components/AnalyticsCards";
 import {
   EfTrendCard,
   FtpTteCard,
   PowerCurveComparisonCard,
+  PowerUnitToggle,
   ZoneDistributionCard,
   type PowerUnit,
 } from "../components/ProAnalyticsPanels";
 import { PeriodStatsView } from "../components/PeriodStatsView";
+import { SportIcon } from "../components/StatsIcons";
 import { ChartFrame, MultiLineChart, RouteMap, ZoneBars } from "../components/charts";
 import { TrainingLoadChart, type DailyLoadPoint } from "../components/TrainingLoadChart";
 import { isDemoSession } from "../authSession";
 import { formatDistance, formatPace, journalDate, journalDuration, todayIso } from "../format";
 import { Link, navigate } from "../router";
-import { INPUT, MUTED } from "../styles";
+import { INPUT, MUTED, SECONDARY_BUTTON } from "../styles";
 
 type DailyVolume = DailyLoadPoint;
+type StatsTab = "summary" | "analytics" | "session";
 type Performance = {
   windows_sec: number[];
   extended_windows_sec?: number[];
@@ -69,7 +71,7 @@ export function ProAnalyticsPage({
   initialTab = "analytics",
 }: {
   hasSession: boolean;
-  initialTab?: "summary" | "analytics";
+  initialTab?: "summary" | "analytics" | "session";
 }) {
   const { t, i18n } = useTranslation();
   const [loaded, setLoaded] = useState(false);
@@ -78,7 +80,7 @@ export function ProAnalyticsPage({
   const [volume, setVolume] = useState<DailyVolume[]>([]);
   const [thresholds, setThresholds] = useState<ThresholdVersion[]>([]);
   const requested = new URLSearchParams(window.location.search).get("activity");
-  const [tab, setTab] = useState<"summary" | "analytics">(requested ? "analytics" : initialTab);
+  const [tab, setTab] = useState<StatsTab>(requested ? "session" : initialTab);
   const [selected, setSelected] = useState("");
   const [result, setResult] = useState<Performance | null>(null);
   const [failed, setFailed] = useState(false);
@@ -93,18 +95,29 @@ export function ProAnalyticsPage({
   const [efTrend, setEfTrend] = useState<EfTrendSummary | null>(null);
   const [ftpSummary, setFtpSummary] = useState<FtpTteSummary | null>(null);
   const [powerUnit, setPowerUnit] = useState<PowerUnit>("w");
+  const [showPowerPanels, setShowPowerPanels] = useState(false);
   const today = todayIso();
   const locale = i18n.language;
 
   useEffect(() => {
-    setTab(requested ? "analytics" : initialTab);
+    setTab(requested ? "session" : initialTab);
   }, [initialTab, requested]);
 
-  function switchTab(next: "summary" | "analytics") {
+  function switchTab(next: StatsTab) {
     setTab(next);
-    const targetPath = next === "summary" ? "/stats" : "/pro";
-    if (window.location.pathname !== targetPath) {
-      navigate(targetPath);
+    if (next === "summary") {
+      if (window.location.pathname !== "/stats" || window.location.search) {
+        navigate("/stats");
+      }
+    } else if (next === "analytics") {
+      if (window.location.pathname !== "/pro" || window.location.search) {
+        navigate("/pro");
+      }
+    } else if (next === "session") {
+      const target = selected ? `/pro?activity=${encodeURIComponent(selected)}` : "/pro";
+      if (window.location.pathname + window.location.search !== target && window.location.pathname !== "/pro") {
+        navigate(target);
+      }
     }
   }
 
@@ -247,16 +260,9 @@ export function ProAnalyticsPage({
   }
 
   const date = (iso: string | null) => journalDate(iso, i18n.language);
-  const powerPoints =
-    peaks === null
-      ? []
-      : peaks.power_watts.flatMap((watts, index) =>
-          watts === null ? [] : [{ x: peaks.windows_sec[index] / 60, y: watts }],
-        );
   const pacePoints = result?.pace_sec_km.flatMap((v, i) => (v === null ? [] : [{ x: result.windows_sec[i] / 60, y: v }])) ?? [];
   const zones = result?.zones_seconds?.flatMap((seconds, i) => (seconds > 0 ? [{ zone: "Z" + (i + 1), seconds }] : [])) ?? [];
   const located = cards.find((card) => card.activity_id === selected)?.clipped_track ?? [];
-  const weekModel = buildWeekOverview(today, volume, activities, locale);
   const loadModel = buildLoadGuide(today, volume);
   const latestMap = latestThresholds(thresholds, today);
   const weightKg = ftpSummary?.weight_kg ?? peaks?.weight_kg ?? latestMap.weight_kg?.value ?? null;
@@ -265,73 +271,45 @@ export function ProAnalyticsPage({
   const excluded = Boolean(result?.exclude_from_analytics ?? activity?.exclude_from_analytics);
   const warnings = (result?.warnings ?? []).filter((code) => code in WARNING_KEYS);
 
-  const overview = (
-    <>
-      <div className="analytics-cards">
-        <WeekOverviewCard model={weekModel} locale={locale} />
-        <LoadGuideCard model={loadModel}>
-          <TrainingLoadChart volume={volume} emptyLabel={noData} formatDate={date} />
-        </LoadGuideCard>
-        <KeyMetricsCard
-          thresholds={thresholds}
-          onDate={today}
-          locale={locale}
-          unit={powerUnit}
-          onUnitChange={setPowerUnit}
-          weightKg={weightKg}
-          ftpEstimate={ftpSummary}
-        />
-        <PowerProfileCard peaks={peaks} locale={locale} unit={powerUnit} weightKg={weightKg} />
-        <PowerCurveComparisonCard
-          peaks={peaks}
-          sessionWindows={result?.extended_windows_sec ?? result?.windows_sec}
-          sessionPower={result?.extended_power_watts}
-          unit={powerUnit}
-          weightKg={weightKg}
-          onUnitChange={setPowerUnit}
-          locale={locale}
-        />
-        <ZoneDistributionCard
-          sessionPowerZones={result?.power_zones_sec ?? null}
-          sessionHrZones={result?.hr_zones_sec ?? null}
-          sessionHrBasis={result?.hr_zone_basis ?? null}
-          weeklyZones={weeklyZones}
-          locale={locale}
-        />
-        <EfTrendCard trend={efTrend} locale={locale} />
-        <FtpTteCard
-          summary={ftpSummary}
-          unit={powerUnit}
-          weightKg={weightKg}
-          locale={locale}
-          today={today}
-          readOnly={isDemoSession()}
-          onConfirmed={() => refreshSummaries()}
-        />
-      </div>
-      {powerPoints.length > 1 && (
-        <details className="journal-fold analytics-more">
-          <summary>{t("pro.mmpTitle")}</summary>
-          <ChartFrame id="mmp" title={t("pro.mmpTitle")} note={t("pro.mmpNote")}>
-            <MultiLineChart
-              series={[{ label: "MMP", color: "var(--eh-chart-accent)", points: powerPoints }]}
-              emptyLabel={noData}
-              formatY={(v) => Math.round(v) + " " + t("pro.watt")}
-            />
-          </ChartFrame>
-        </details>
-      )}
-    </>
+  const hasPowerPeaks = Boolean(
+    peaks &&
+      ((peaks.extended_power_watts ?? peaks.power_watts).some((v) => v !== null && Number.isFinite(v))),
   );
+  const hasPowerData = Boolean(
+    hasPowerPeaks ||
+      (efTrend?.points?.length ?? 0) > 0 ||
+      ftpSummary?.confirmed_ftp_watts != null ||
+      ftpSummary?.estimated_ftp_watts != null ||
+      latestMap.ftp_watts != null,
+  );
+  const hasSessionRichZones = Boolean(
+    (result?.power_zones_sec?.some((s) => s > 0) ?? false) ||
+      (result?.hr_zones_sec?.some((s) => s > 0) ?? false),
+  );
+  const hasSessionPower = Boolean(
+    result?.extended_power_watts?.some((v) => v !== null && Number.isFinite(v)),
+  );
+  const durUnits = { hour: t("unit.hour"), minute: t("unit.minute"), sec: t("unit.sec") };
+
+  const headingTitle =
+    tab === "summary"
+      ? t("stats.title")
+      : tab === "analytics"
+        ? t("pro.title")
+        : t("stats.tabSession");
+  const headingSub =
+    tab === "summary"
+      ? t("stats.subtitle")
+      : tab === "analytics"
+        ? t("pro.subtitle")
+        : t("stats.sessionSubtitle");
 
   return (
     <main className="journal-page journal-trends">
       <div className="stats-page-head">
         <div>
-          <h2>{tab === "summary" ? t("stats.title") : t("pro.title")}</h2>
-          <p className="stats-page-sub">
-            {tab === "summary" ? t("stats.subtitle") : t("pro.subtitle")}
-          </p>
+          <h2>{headingTitle}</h2>
+          <p className="stats-page-sub">{headingSub}</p>
         </div>
         {hasSession && (
           <div className="stats-mode-tabs" role="tablist" aria-label={t("stats.title")}>
@@ -353,13 +331,24 @@ export function ProAnalyticsPage({
             >
               {t("stats.tabPro")}
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "session"}
+              className={tab === "session" ? "stats-tab active" : "stats-tab"}
+              onClick={() => switchTab("session")}
+            >
+              {t("stats.tabSession")}
+            </button>
           </div>
         )}
       </div>
+
       {!hasSession && <p className={MUTED}>{t("pro.loginRequired")}</p>}
       {hasSession && !loaded && <p role="status">{t("common.loading")}</p>}
       {(failed || resultFailed) && <p className={MUTED} role="alert">{t("common.error")}</p>}
-      {hasSession && tab === "summary" ? (
+
+      {hasSession && tab === "summary" && (
         <PeriodStatsView
           activities={activities}
           volume={volume}
@@ -367,161 +356,341 @@ export function ProAnalyticsPage({
           locale={locale}
           hasSession={hasSession}
         />
-      ) : (
-        <>
-          {loaded && !failed && !activities.length && volume.length < 2 && powerPoints.length < 2 && !thresholds.length && (
-            <p>{t("settings.activitiesEmpty")} <Link className="journal-link" to="/settings">{t("today.import")}</Link></p>
+      )}
+
+      {hasSession && tab === "analytics" && (
+        <div className="trends-stack">
+          {loaded && !failed && !activities.length && volume.length < 2 && !hasPowerData && !thresholds.length && (
+            <div className="stats-card trends-empty-banner">
+              <p>{t("settings.activitiesEmpty")}</p>
+              <Link className="journal-link" to="/settings">{t("today.import")}</Link>
+            </div>
           )}
-          {!requested && hasSession && overview}
+
+          <div className="trends-toolbar">
+            <div className="trends-toolbar-info">
+              <strong>{t("pro.sectionFitness")}</strong>
+              <span>{t("pro.trendsWindowNote")}</span>
+            </div>
+            <div className="trends-toolbar-controls">
+              <PowerUnitToggle unit={powerUnit} onChange={setPowerUnit} />
+              <Link to="/calendar?tool=thresholds" className={`${SECONDARY_BUTTON} !min-h-[34px] !px-3 !py-1 text-xs`}>
+                {t("planner.tool_thresholds")}
+              </Link>
+            </div>
+          </div>
+
+          <div className="analytics-cards">
+            <LoadGuideCard model={loadModel}>
+              <TrainingLoadChart volume={volume} emptyLabel={noData} formatDate={date} />
+            </LoadGuideCard>
+            <KeyMetricsCard
+              thresholds={thresholds}
+              onDate={today}
+              locale={locale}
+              unit={powerUnit}
+              onUnitChange={setPowerUnit}
+              weightKg={weightKg}
+              ftpEstimate={ftpSummary}
+              hideUnitToggle
+            />
+          </div>
+
+          <ZoneDistributionCard
+            sessionPowerZones={result?.power_zones_sec ?? null}
+            sessionHrZones={result?.hr_zones_sec ?? null}
+            sessionHrBasis={result?.hr_zone_basis ?? null}
+            weeklyZones={weeklyZones}
+            locale={locale}
+            defaultScope="weeks"
+            lockedScope="weeks"
+          />
+
+          <div className="trends-section-head">
+            <div>
+              <h3>{t("pro.sectionPower")}</h3>
+              <p className="stats-card-sub">{t("pro.sectionPowerSub")}</p>
+            </div>
+            {!hasPowerData && showPowerPanels && (
+              <button
+                type="button"
+                className="journal-link text-xs"
+                onClick={() => setShowPowerPanels(false)}
+              >
+                {t("pro.hidePowerPanels")}
+              </button>
+            )}
+          </div>
+
+          {hasPowerData || showPowerPanels ? (
+            <div className="analytics-cards">
+              <EfTrendCard trend={efTrend} locale={locale} />
+              <FtpTteCard
+                summary={ftpSummary}
+                unit={powerUnit}
+                weightKg={weightKg}
+                locale={locale}
+                today={today}
+                readOnly={isDemoSession()}
+                onConfirmed={() => refreshSummaries()}
+              />
+              <PowerCurveComparisonCard
+                peaks={peaks}
+                sessionWindows={result?.extended_windows_sec ?? result?.windows_sec}
+                sessionPower={result?.extended_power_watts}
+                unit={powerUnit}
+                weightKg={weightKg}
+                onUnitChange={setPowerUnit}
+                locale={locale}
+                hideUnitToggle
+              />
+              <PowerProfileCard peaks={peaks} locale={locale} unit={powerUnit} weightKg={weightKg} />
+            </div>
+          ) : (
+            <div className="stats-card trends-power-empty">
+              <div className="min-w-0">
+                <h4>{t("pro.powerEmptyTitle")}</h4>
+                <p className="stats-card-sub">{t("pro.powerEmptyHint")}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className={SECONDARY_BUTTON}
+                  onClick={() => setShowPowerPanels(true)}
+                >
+                  {t("pro.showPowerPanels")}
+                </button>
+                <Link to="/calendar?tool=thresholds" className="journal-link text-xs">
+                  {t("pro.metricsAdd")}
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {activities.length > 0 && (
+            <div className="stats-card trends-session-cta">
+              <div className="min-w-0">
+                <h4>{t("pro.sessionCtaTitle")}</h4>
+                <p className="stats-card-sub">{t("pro.sessionCtaHint")}</p>
+              </div>
+              <button
+                type="button"
+                className={SECONDARY_BUTTON}
+                onClick={() => switchTab("session")}
+              >
+                {t("stats.tabSession")} →
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {hasSession && tab === "session" && (
+        <div className="trends-stack">
           {loaded && requested && !activities.some((a) => a.id === requested) && (
             <p role="status">{t("pro.notFound")}</p>
           )}
-      {activity && (
-        <section className="trend-session">
-          <label>
-            {t("pro.chooseWorkout")}
-            <select className={INPUT} value={selected} onChange={(e) => setSelected(e.target.value)}>
-              {activities.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {date(a.start_at)} · {a.name || t("sport." + a.sport)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <dl>
-            <div>
-              <dt>{t("pro.duration")}</dt>
-              <dd>{journalDuration(activity.duration_sec, { hour: t("unit.hour"), minute: t("unit.minute"), sec: t("unit.sec") })}</dd>
-            </div>
-            {activity.distance_m != null && (
-              <div>
-                <dt>{t("pro.distance")}</dt>
-                <dd>{formatDistance(activity.distance_m, noData, t("unit.km"), t("unit.m"))}</dd>
-              </div>
-            )}
-            {result?.score != null && (
-              <div>
-                <dt>{t("pro.sessionScore")}</dt>
-                <dd>{result.score.toFixed(1)}</dd>
-              </div>
-            )}
-            {result?.drift_pct != null && (
-              <div>
-                <dt>{t("pro.drift")}</dt>
-                <dd>{result.drift_pct.toFixed(1)}%</dd>
-              </div>
-            )}
-          </dl>
-          {!result && !resultFailed && <p role="status">{t("common.loading")}</p>}
-          {result && result.samples === 0 && (
-            <p>{t("pro.noSamples")} <a className="journal-link" href="/settings#device-files">{t("pro.upload")}</a></p>
-          )}
-          {result && result.samples > 0 && (
-            <p>{t("pro.measurementBasis", { count: result.samples, date: date(result.threshold_date) })}</p>
-          )}
-          {warnings.length > 0 && (
-            <ul className="pro-warning-list" role="status">
-              {warnings.map((code) => (
-                <li key={code}>{t(WARNING_KEYS[code])}</li>
-              ))}
-            </ul>
-          )}
-          {!isDemoSession() && (
-            <div className="pro-hygiene-bar">
-              <button
-                type="button"
-                className="eh-btn-secondary rounded-xl px-3 py-1.5 text-xs font-semibold"
-                disabled={hygieneBusy}
-                onClick={() => void toggleExclude(activity.id, !excluded)}
-              >
-                {excluded ? t("pro.hygieneInclude") : t("pro.hygieneExclude")}
-              </button>
-              <button
-                type="button"
-                className="eh-btn-secondary rounded-xl px-3 py-1.5 text-xs font-semibold"
-                disabled={hygieneBusy}
-                onClick={() => void recalculate(activity.id, false)}
-              >
-                {t("pro.hygieneRecalcCurrent")}
-              </button>
-              {result?.analytics_threshold_date && (
-                <button
-                  type="button"
-                  className="journal-link text-xs"
-                  disabled={hygieneBusy}
-                  onClick={() => void recalculate(activity.id, true)}
-                >
-                  {t("pro.hygieneRecalcReset")}
-                </button>
-              )}
+          {loaded && !activities.length && (
+            <div className="stats-card trends-empty-banner">
+              <p>{t("settings.activitiesEmpty")}</p>
+              <Link className="journal-link" to="/settings">{t("today.import")}</Link>
             </div>
           )}
-          {hygieneNotice && <p className={MUTED} role="status">{hygieneNotice}</p>}
-          <ActivityContextForm
-            activity={activity}
-            readOnly={isDemoSession()}
-            onSaved={(row) => setActivities((items) => items.map((item) => (item.id === row.id ? row : item)))}
-          />
-          {(activity.merged_activity_ids?.length ?? 0) > 0 && !isDemoSession() && (
-            <p className={MUTED}>
-              {t("settings.merged")}{" "}
-              <button
-                type="button"
-                className="journal-link"
-                disabled={unmergeBusy}
-                onClick={() => void unmerge(activity.id)}
-              >
-                {t("settings.unmerge")}
-              </button>
-            </p>
+          {activity && (
+            <>
+              <section className="stats-card session-header-card">
+                <div className="session-picker-row">
+                  <span className="stats-sport-icon-box is-accent">
+                    <SportIcon sport={normalizeSport(activity.sport)} size={18} />
+                  </span>
+                  <label className="session-picker-label">
+                    <span>{t("pro.chooseWorkout")}</span>
+                    <select
+                      className={INPUT}
+                      value={selected}
+                      onChange={(e) => setSelected(e.target.value)}
+                    >
+                      {activities.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {date(a.start_at)} · {a.name || t("sport." + a.sport)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <dl className="session-kpi-grid">
+                  <div className="session-kpi-tile">
+                    <dt>{t("pro.duration")}</dt>
+                    <dd>{journalDuration(activity.duration_sec, durUnits)}</dd>
+                  </div>
+                  {activity.distance_m != null && (
+                    <div className="session-kpi-tile">
+                      <dt>{t("pro.distance")}</dt>
+                      <dd>{formatDistance(activity.distance_m, noData, t("unit.km"), t("unit.m"))}</dd>
+                    </div>
+                  )}
+                  {result?.score != null && (
+                    <div className="session-kpi-tile">
+                      <dt>{t("pro.sessionScore")}</dt>
+                      <dd>{result.score.toFixed(1)}</dd>
+                    </div>
+                  )}
+                  {result?.drift_pct != null && (
+                    <div className="session-kpi-tile">
+                      <dt>{t("pro.drift")}</dt>
+                      <dd>{result.drift_pct.toFixed(1)}%</dd>
+                    </div>
+                  )}
+                </dl>
+
+                {!result && !resultFailed && <p role="status">{t("common.loading")}</p>}
+                {result && result.samples === 0 && (
+                  <p className="text-sm text-[var(--eh-ink-2)]">
+                    {t("pro.noSamples")}{" "}
+                    <a className="journal-link" href="/settings#device-files">{t("pro.upload")}</a>
+                  </p>
+                )}
+                {result && result.samples > 0 && (
+                  <p className="text-xs text-[var(--eh-ink-3)]">
+                    {t("pro.measurementBasis", { count: result.samples, date: date(result.threshold_date) })}
+                  </p>
+                )}
+
+                {warnings.length > 0 && (
+                  <ul className="pro-warning-list" role="status">
+                    {warnings.map((code) => (
+                      <li key={code}>{t(WARNING_KEYS[code])}</li>
+                    ))}
+                  </ul>
+                )}
+
+                {!isDemoSession() && (
+                  <div className="pro-hygiene-bar">
+                    <button
+                      type="button"
+                      className="eh-btn-secondary rounded-xl px-3 py-1.5 text-xs font-semibold"
+                      disabled={hygieneBusy}
+                      onClick={() => void toggleExclude(activity.id, !excluded)}
+                    >
+                      {excluded ? t("pro.hygieneInclude") : t("pro.hygieneExclude")}
+                    </button>
+                    <button
+                      type="button"
+                      className="eh-btn-secondary rounded-xl px-3 py-1.5 text-xs font-semibold"
+                      disabled={hygieneBusy}
+                      onClick={() => void recalculate(activity.id, false)}
+                    >
+                      {t("pro.hygieneRecalcCurrent")}
+                    </button>
+                    {result?.analytics_threshold_date && (
+                      <button
+                        type="button"
+                        className="journal-link text-xs"
+                        disabled={hygieneBusy}
+                        onClick={() => void recalculate(activity.id, true)}
+                      >
+                        {t("pro.hygieneRecalcReset")}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {hygieneNotice && <p className={MUTED} role="status">{hygieneNotice}</p>}
+
+                <ActivityContextForm
+                  activity={activity}
+                  readOnly={isDemoSession()}
+                  onSaved={(row) => setActivities((items) => items.map((item) => (item.id === row.id ? row : item)))}
+                />
+
+                {(activity.merged_activity_ids?.length ?? 0) > 0 && !isDemoSession() && (
+                  <p className={MUTED}>
+                    {t("settings.merged")}{" "}
+                    <button
+                      type="button"
+                      className="journal-link"
+                      disabled={unmergeBusy}
+                      onClick={() => void unmerge(activity.id)}
+                    >
+                      {t("settings.unmerge")}
+                    </button>
+                  </p>
+                )}
+                {unmergeNotice && <p className={MUTED} role="status">{unmergeNotice}</p>}
+              </section>
+
+              <div className="session-charts-grid">
+                {hasSessionRichZones ? (
+                  <ZoneDistributionCard
+                    sessionPowerZones={result?.power_zones_sec ?? null}
+                    sessionHrZones={result?.hr_zones_sec ?? null}
+                    sessionHrBasis={result?.hr_zone_basis ?? null}
+                    weeklyZones={weeklyZones}
+                    locale={locale}
+                    defaultScope="session"
+                    lockedScope="session"
+                  />
+                ) : zones.length > 0 ? (
+                  <ChartFrame id="zones" title={t("pro.zonesTitle")} note={t("pro.zonesNote")}>
+                    <ZoneBars
+                      emptyLabel={noData}
+                      rows={zones.map((slice) => ({
+                        label: slice.zone,
+                        seconds: slice.seconds,
+                        color: ZONE_COLORS[slice.zone] ?? "var(--eh-ink-3)",
+                      }))}
+                    />
+                    <ul className="trend-key">
+                      {zones.map((s) => (
+                        <li key={s.zone}>
+                          <span style={{ borderColor: ZONE_COLORS[s.zone] }} />
+                          {s.zone} · {journalDuration(s.seconds, durUnits)}
+                        </li>
+                      ))}
+                    </ul>
+                  </ChartFrame>
+                ) : null}
+
+                {hasSessionPower && (
+                  <PowerCurveComparisonCard
+                    peaks={peaks}
+                    sessionWindows={result?.extended_windows_sec ?? result?.windows_sec}
+                    sessionPower={result?.extended_power_watts}
+                    unit={powerUnit}
+                    weightKg={weightKg}
+                    onUnitChange={setPowerUnit}
+                    locale={locale}
+                  />
+                )}
+
+                {pacePoints.length > 1 && (
+                  <ChartFrame id="mmpace" title={t("pro.mmpaceTitle")} note={t("pro.mmpaceNote")}>
+                    <MultiLineChart
+                      series={[{ label: "MMPace", color: "var(--eh-salmon)", points: pacePoints }]}
+                      emptyLabel={noData}
+                      invertY={false}
+                      formatY={(v) => formatPace(v, noData, t("unit.perKm"))}
+                    />
+                  </ChartFrame>
+                )}
+
+                {located.some((p) => p.lat != null && p.lon != null) && (
+                  <ChartFrame id="route" title={t("pro.routeTitle")}>
+                    <RouteMap points={located} emptyLabel={noData} />
+                  </ChartFrame>
+                )}
+              </div>
+
+              <details className="journal-fold">
+                <summary>{t("pro.requirements")}</summary>
+                <p>{t("pro.powerHelp")}</p>
+                <p>{t("pro.paceHelp")}</p>
+                <p>{t("pro.routeHelp")}</p>
+                <Link to="/calendar?tool=thresholds" className="journal-link">{t("planner.tool_thresholds")}</Link>
+              </details>
+            </>
           )}
-          {unmergeNotice && <p className={MUTED} role="status">{unmergeNotice}</p>}
-          <details className="journal-fold">
-            <summary>{t("pro.requirements")}</summary>
-            <p>{t("pro.powerHelp")}</p>
-            <p>{t("pro.paceHelp")}</p>
-            <p>{t("pro.routeHelp")}</p>
-            <Link to="/calendar?tool=thresholds" className="journal-link">{t("planner.tool_thresholds")}</Link>
-          </details>
-        </section>
-      )}
-      {pacePoints.length > 1 && (
-        <ChartFrame id="mmpace" title={t("pro.mmpaceTitle")} note={t("pro.mmpaceNote")}>
-          <MultiLineChart
-            series={[{ label: "MMPace", color: "var(--eh-salmon)", points: pacePoints }]}
-            emptyLabel={noData}
-            invertY={false}
-            formatY={(v) => formatPace(v, noData, t("unit.perKm"))}
-          />
-        </ChartFrame>
-      )}
-      {zones.length > 0 && (
-        <ChartFrame id="zones" title={t("pro.zonesTitle")} note={t("pro.zonesNote")}>
-          <ZoneBars
-            emptyLabel={noData}
-            rows={zones.map((slice) => ({
-              label: slice.zone,
-              seconds: slice.seconds,
-              color: ZONE_COLORS[slice.zone] ?? "var(--eh-ink-3)",
-            }))}
-          />
-          <ul className="trend-key">
-            {zones.map((s) => (
-              <li key={s.zone}>
-                <span style={{ borderColor: ZONE_COLORS[s.zone] }} />
-                {s.zone} · {journalDuration(s.seconds, { hour: t("unit.hour"), minute: t("unit.minute"), sec: t("unit.sec") })}
-              </li>
-            ))}
-          </ul>
-        </ChartFrame>
-      )}
-      {located.some((p) => p.lat != null && p.lon != null) && (
-        <ChartFrame id="route" title={t("pro.routeTitle")}>
-          <RouteMap points={located} emptyLabel={noData} />
-        </ChartFrame>
-      )}
-      {requested && hasSession && overview}
-        </>
+        </div>
       )}
     </main>
   );

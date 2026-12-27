@@ -848,7 +848,17 @@
     "warnMissingFtp": "Задайте FTP на дату тренировки, чтобы рассчитать 7 зон мощности.",
     "warnMissingHrThreshold": "Задайте LTHR или ЧСС макс, чтобы рассчитать 5 зон пульса.",
     "metricTte": "TTE",
-    "metricHrmax": "ЧСС макс"
+    "metricHrmax": "ЧСС макс",
+    "sectionFitness": "Нагрузка, пороги и зоны",
+    "trendsWindowNote": "Динамика формы за 12 недель",
+    "sectionPower": "Мощность и эффективность",
+    "sectionPowerSub": "EF-тренд, оценка FTP/TTE, кривая и профиль мощности",
+    "hidePowerPanels": "Свернуть панели мощности",
+    "showPowerPanels": "Показать панели мощности",
+    "powerEmptyTitle": "Аналитика мощности пока без данных",
+    "powerEmptyHint": "Загрузите тренировку с датчиком мощности или задайте FTP — здесь появятся EF, кривая и профиль мощности.",
+    "sessionCtaTitle": "Нужен разбор конкретной тренировки?",
+    "sessionCtaHint": "Откройте отдельную сессию, чтобы увидеть зоны, темп, дрейф пульса, маршрут и теги."
   },
   "calendar": {
     "watchFile": "Проверить часы и выгрузить занятие",
@@ -1015,7 +1025,25 @@
     "workouts": "Тренировки",
     "cautionLabel": "Внимание",
     "templates": "Готовые тренировки",
-    "scheduleTemplate": "Поставить в календарь"
+    "scheduleTemplate": "Поставить в календарь",
+    "pageTitle": "Библиотека и наука",
+    "pageSubtitle": "Готовые тренировки, подбор методики под ваш стаж и научная база подходов.",
+    "tabTemplates": "Шаблоны тренировок",
+    "tabNavigator": "Подбор сезона",
+    "tabScience": "Наука и пороги",
+    "collectionsSub": "Выберите подборку, чтобы отфильтровать готовые тренировки ниже",
+    "clearCollection": "Показать все тренировки",
+    "templatesSub": "Профиль интенсивности и быстрая отправка в календарь",
+    "filteredByCollection": "Подборка «{{title}}»",
+    "searchPlaceholder": "Поиск тренировки...",
+    "resetFilters": "Сбросить фильтры",
+    "seasonBannerTitle": "Не знаете, с какого подхода начать сезон?",
+    "axesSub": "Сравнение принципов планирования, распределения интенсивности и акцентов",
+    "recBadge": "Рекомендуется",
+    "scienceSub": "Ключевые исследования, на которых строятся планы и зоны",
+    "showSteps": "Структура ▾",
+    "hideSteps": "Скрыть ▴",
+    "showMoreTemplates": "Показать ещё ({{count}})"
   },
   "workout": {
     "title": "Конструктор тренировки",
@@ -1546,7 +1574,9 @@
     "planFactSub": "Выполнение запланированных тренировок календаря за период",
     "planDuration": "Время (факт / план)",
     "planSessions": "Сессии (выполнено / план)",
-    "planDistance": "Дистанция (факт / план)"
+    "planDistance": "Дистанция (факт / план)",
+    "tabSession": "Разбор тренировки",
+    "sessionSubtitle": "Подробный разбор отдельной сессии: зоны, темп, мощность, маршрут и контекст."
   },
   "profile": {
     "title": "Профиль",
@@ -1783,7 +1813,20 @@
     "aiBuiltinSaved": "Настройки встроенного тренера сохранены.",
     "aiBuiltinDeleted": "Ключ удалён.",
     "aiExternalTitle": "Подключить внешний Claude, ChatGPT или Cursor (MCP)",
-    "navAppearance": "Оформление"
+    "navAppearance": "Оформление",
+    "navSystem": "Система и API",
+    "statusNotConnected": "Не подключено",
+    "statusReady": "Готово",
+    "thresholdsCardHint": "Пороги пульса, темпа, мощности и ориентиры по умолчанию для бега, вело и плавания.",
+    "sourceGarminMeta": "Часы и автосинхр.",
+    "sourceIntervalsMeta": "OAuth и API-ключ",
+    "sourceFilesTitle": "Файлы и Strava",
+    "sourceCloudTitle": "Облако и Apple",
+    "sourceCloudCount": "Подключено: {{count}}",
+    "sourceCloudMeta": "WHOOP, Polar, XML",
+    "aiSubTabBuiltin": "Встроенный тренер",
+    "aiSubTabExternal": "Внешний ИИ (MCP)",
+    "sysTabPriority": "Приоритет источников"
   },
   "scope": {
     "read_activities": "Читать тренировки",

@@ -66,6 +66,7 @@ export function PowerCurveComparisonCard({
   weightKg,
   onUnitChange,
   locale,
+  hideUnitToggle = false,
 }: {
   peaks: PowerPeaks | null;
   sessionWindows?: number[];
@@ -74,6 +75,7 @@ export function PowerCurveComparisonCard({
   weightKg: number | null;
   onUnitChange: (next: PowerUnit) => void;
   locale: string;
+  hideUnitToggle?: boolean;
 }) {
   const { t } = useTranslation();
   const baseWindows = peaks?.extended_windows_sec?.length
@@ -143,7 +145,7 @@ export function PowerCurveComparisonCard({
           <div className="analytics-eyebrow">{t("pro.powerCurveTitle")}</div>
           <div className="analytics-title analytics-title-sm">{t("pro.powerCurveSubtitle")}</div>
         </div>
-        <PowerUnitToggle unit={unit} onChange={onUnitChange} />
+        {!hideUnitToggle && <PowerUnitToggle unit={unit} onChange={onUnitChange} />}
       </div>
       {!canConvert ? (
         <p className="analytics-empty">{t("pro.wkgNeedsWeight")}</p>
@@ -239,15 +241,20 @@ export function ZoneDistributionCard({
   sessionHrBasis,
   weeklyZones,
   locale,
+  defaultScope = "session",
+  lockedScope,
 }: {
   sessionPowerZones: number[] | null;
   sessionHrZones: number[] | null;
   sessionHrBasis: string | null;
   weeklyZones: WeeklyZonesSummary | null;
   locale: string;
+  defaultScope?: "session" | "weeks";
+  lockedScope?: "session" | "weeks";
 }) {
   const { t } = useTranslation();
-  const [scope, setScope] = useState<"session" | "weeks">("session");
+  const [internalScope, setInternalScope] = useState<"session" | "weeks">(defaultScope);
+  const scope = lockedScope ?? internalScope;
   const noData = t("common.noData");
   const durUnits = { hour: t("unit.hour"), minute: t("unit.minute"), sec: t("unit.sec") };
 
@@ -279,14 +286,16 @@ export function ZoneDistributionCard({
           <div className="analytics-eyebrow">{t("pro.powerZonesTitle")}</div>
           <div className="analytics-title analytics-title-sm">{t("pro.powerZonesSubtitle")}</div>
         </div>
-        <div className="pro-unit-toggle" role="group" aria-label={t("pro.powerZonesTitle")}>
-          <button type="button" aria-pressed={scope === "session"} onClick={() => setScope("session")}>
-            {t("pro.zonesScopeSession")}
-          </button>
-          <button type="button" aria-pressed={scope === "weeks"} onClick={() => setScope("weeks")}>
-            {t("pro.zonesScopeWeeks")}
-          </button>
-        </div>
+        {!lockedScope && (
+          <div className="pro-unit-toggle" role="group" aria-label={t("pro.powerZonesTitle")}>
+            <button type="button" aria-pressed={scope === "session"} onClick={() => setInternalScope("session")}>
+              {t("pro.zonesScopeSession")}
+            </button>
+            <button type="button" aria-pressed={scope === "weeks"} onClick={() => setInternalScope("weeks")}>
+              {t("pro.zonesScopeWeeks")}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="pro-zone-grid">

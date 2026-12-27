@@ -37,7 +37,8 @@ afterEach(() => {
 it("keeps daily links close and limits history without confusing missing times and zero", async () => {
   history.replaceState(null, "", "/settings");
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: i18n.t("settings.advancedTitle") }));
+  fireEvent.click(await screen.findByRole("tab", { name: i18n.t("settings.navSystem") }));
+  fireEvent.click(screen.getByRole("tab", { name: i18n.t("settings.activitiesTitle") }));
   const list = await screen.findByRole("list", { name: "Мои тренировки" });
   expect(screen.queryByText(/private-/)).toBeNull();
   expect(screen.getByRole("link", { name: "Сегодня" })).toBeVisible();
@@ -56,6 +57,7 @@ it("keeps daily links close and limits history without confusing missing times a
 it("shows the selected activity even when there are no measured series", async () => {
   history.replaceState(null, "", "/pro");
   render(<App />);
+  fireEvent.click(await screen.findByRole("tab", { name: i18n.t("stats.tabSession") }));
   fireEvent.change(await screen.findByLabelText("Тренировка для разбора"), { target: { value: "2" } });
   expect(await screen.findByText("1 ч 15 мин")).toBeVisible();
   expect(await screen.findByText(/В записи нет замеров/)).toBeVisible();
@@ -65,7 +67,8 @@ it("shows the selected activity even when there are no measured series", async (
 it("lets an athlete review a recommendation in the calendar before creating anything", { timeout: 10000 }, async () => {
   history.replaceState(null, "", "/library");
   render(<App />);
-  fireEvent.change(await screen.findByLabelText("Цель"), { target: { value: "speed" } });
+  fireEvent.click(await screen.findByRole("tab", { name: i18n.t("methodology.tabNavigator") }));
+  fireEvent.click(await screen.findByRole("radio", { name: i18n.t("goal.speed") }));
   fireEvent.click(await screen.findByRole("button", { name: "Подготовить сезон" }));
   expect(location.pathname).toBe("/calendar");
   // The calendar route is lazy-loaded on the first navigation.
@@ -84,7 +87,8 @@ it("lets an athlete review a recommendation in the calendar before creating anyt
 it("opens the chosen history row directly in analysis and explains missing measurements", async () => {
   history.replaceState(null, "", "/settings");
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: i18n.t("settings.advancedTitle") }));
+  fireEvent.click(await screen.findByRole("tab", { name: i18n.t("settings.navSystem") }));
+  fireEvent.click(screen.getByRole("tab", { name: i18n.t("settings.activitiesTitle") }));
   const list = await screen.findByRole("list", { name: "Мои тренировки" });
   fireEvent.click(within(list).getAllByRole("link")[2]);
   expect(await screen.findByLabelText("Тренировка для разбора")).toHaveValue("2");

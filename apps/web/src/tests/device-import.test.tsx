@@ -6,8 +6,6 @@ import { SettingsIntegrationsPage } from "../pages/SettingsIntegrationsPage";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const openAdvanced = () => fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.advancedTitle") }));
-
 it("syncs the linked account and processes each selected device file", async () => {
   const names: string[] = [];
   const requests: string[] = [];
@@ -33,19 +31,19 @@ it("syncs the linked account and processes each selected device file", async () 
     return Response.json({ providers: [], tokens: [], items: [] });
   }));
   render(<SettingsIntegrationsPage hasSession />);
-  fireEvent.click(screen.getByText(i18n.t("settings.wearablesTitle")));
+  fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.sourceCloudTitle")) }));
   expect(await screen.findByRole("button", { name: "Подключить WHOOP" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Подключить Garmin" })).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "Загрузить данные за период" }));
   await waitFor(() => expect(requests).toContain("/api/v1/integrations/open-wearables/sync"));
   fireEvent.click(screen.getByRole("button", { name: "Запросить историю Polar" }));
   expect(await screen.findByText(/Запрос на 7 дн/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.sourceFilesTitle")) }));
   const input = screen.getByLabelText(i18n.t("settings.uploadFile"));
   fireEvent.change(input, { target: { files: [new File([], "old.fit"), new File([], "ride.fit")] } });
   fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.uploadSubmit") }));
   await waitFor(() => expect(names).toEqual(["old.fit", "ride.fit"]));
   expect(await screen.findByRole("alert")).toHaveTextContent("old.fit");
-  openAdvanced();
   const archive = screen.getByLabelText(i18n.t("settings.archiveFile"));
   fireEvent.change(archive, { target: { files: [new File([], "history.zip")] } });
   fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.archiveSubmit") }));
@@ -66,8 +64,7 @@ it("imports Intervals events only into the selected calendar using the saved con
     return Response.json({ linked: false, providers: [], tokens: [], items: [] });
   }));
   render(<SettingsIntegrationsPage hasSession />);
-  openAdvanced();
-  fireEvent.click(screen.getByText(i18n.t("settings.intervalsTitle")));
+  fireEvent.click(screen.getByRole("tab", { name: /Intervals\.icu/ }));
   await screen.findByRole("option", { name: "Season" });
   const calendar = screen.getByLabelText("Календарь для занятий Intervals.icu");
   expect(calendar).toHaveValue("");
@@ -105,8 +102,7 @@ it("connects Intervals.icu once and reuses the saved key for imports", async () 
     return Response.json({ linked: false, providers: [], tokens: [], plans: [], items: [], facts: [] });
   }));
   render(<SettingsIntegrationsPage hasSession />);
-  openAdvanced();
-  fireEvent.click(await screen.findByText(i18n.t("settings.intervalsTitle")));
+  fireEvent.click(screen.getByRole("tab", { name: /Intervals\.icu/ }));
   fireEvent.click(await screen.findByRole("button", { name: i18n.t("settings.intervalsApiKey") }));
   fireEvent.change(await screen.findByLabelText(i18n.t("settings.intervalsAthlete")), {
     target: { value: "i42" },
@@ -141,8 +137,7 @@ it("connects Intervals.icu by OAuth when the server has an OAuth app", async () 
   });
   vi.stubGlobal("fetch", fetchMock);
   render(<SettingsIntegrationsPage hasSession />);
-  openAdvanced();
-  fireEvent.click(await screen.findByText(i18n.t("settings.intervalsTitle")));
+  fireEvent.click(screen.getByRole("tab", { name: /Intervals\.icu/ }));
   expect(screen.queryByLabelText(i18n.t("settings.intervalsKey"))).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: i18n.t("settings.intervalsConnect") }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
@@ -164,8 +159,6 @@ it("shows the saved Intervals.icu OAuth connection and consumes the callback not
   }));
   try {
     render(<SettingsIntegrationsPage hasSession />);
-    openAdvanced();
-    fireEvent.click(await screen.findByText(i18n.t("settings.intervalsTitle")));
     expect(await screen.findByText(i18n.t("settings.intervalsOauthConnected"))).toBeVisible();
     expect(await screen.findByRole("status")).toHaveTextContent(i18n.t("settings.intervalsSavedOk"));
     expect(window.location.search).toBe("");
@@ -260,29 +253,38 @@ it("keeps manual Garmin JSON import and measurements available without Garmin Co
   expect(await screen.findByText("47")).toBeInTheDocument();
 });
 
-it.each(["ru", "en"])("separates Quick start from collapsed More options (%s)", async (lang) => {
+it.each(["ru", "en"])("organizes Settings into Devices, AI, Profile and System tabs (%s)", async (lang) => {
   await i18n.changeLanguage(lang);
   try {
-  await i18n.changeLanguage(lang);
-  vi.stubGlobal("fetch", vi.fn(async (path: string) => path.includes("/calendar/sessions")
-    ? Response.json([])
-    : Response.json({ linked: false, providers: [], tokens: [], plans: [], items: [], facts: [] })));
-  render(<SettingsIntegrationsPage hasSession />);
-  expect(screen.getByRole("heading", { name: i18n.t("settings.quickStartTitle") })).toBeVisible();
-  expect(screen.getByLabelText(i18n.t("settings.uploadFile"))).toBeVisible();
-  expect(screen.getByText(i18n.t("settings.wearablesTitle"))).toBeVisible();
-  const more = screen.getByRole("button", { name: i18n.t("settings.advancedTitle") });
-  expect(more).toHaveAttribute("aria-expanded", "false");
-  expect(screen.queryByText(i18n.t("settings.archiveTitle"))).toBeNull();
-  expect(screen.queryByText(i18n.t("settings.intervalsTitle"))).toBeNull();
-  fireEvent.click(more);
-  expect(more).toHaveAttribute("aria-expanded", "true");
-  expect(screen.getByRole("heading", { name: i18n.t("settings.archiveTitle") })).toBeVisible();
-  expect(screen.getByText(i18n.t("settings.intervalsTitle"))).toBeVisible();
-  expect(screen.getByRole("heading", { name: i18n.t("settings.activitiesTitle") })).toBeVisible();
-  expect(screen.getByText(i18n.t("settings.starterTitle"))).toBeVisible();
-  expect(screen.getByText(i18n.t("settings.tokensTitle"))).toBeVisible();
-  expect(screen.getByLabelText(i18n.t("settings.archiveFile"))).toBeVisible();
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => path.includes("/calendar/sessions")
+      ? Response.json([])
+      : Response.json({ linked: false, providers: [], tokens: [], plans: [], items: [], facts: [] })));
+    render(<SettingsIntegrationsPage hasSession />);
+    expect(screen.getByRole("heading", { name: i18n.t("settings.quickStartTitle") })).toBeVisible();
+    expect(screen.getByRole("heading", { name: i18n.t("garmin.title") })).toBeVisible();
+    expect(screen.queryByText(i18n.t("settings.tokensTitle"))).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.sourceFilesTitle")) }));
+    expect(screen.getByLabelText(i18n.t("settings.uploadFile"))).toBeVisible();
+    expect(screen.getByLabelText(i18n.t("settings.archiveFile"))).toBeVisible();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Intervals\.icu/ }));
+    expect(screen.getByText(i18n.t("settings.intervalsTitle"))).toBeVisible();
+
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.sourceCloudTitle")) }));
+    expect(screen.getByText(i18n.t("settings.wearablesTitle"))).toBeVisible();
+
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.navAi")) }));
+    expect(screen.getByText(i18n.t("settings.starterTitle"))).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.factsTitle")) }));
+    expect(screen.getByText(i18n.t("settings.factsHint"))).toBeVisible();
+
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.navSystem")) }));
+    expect(screen.getByRole("heading", { name: i18n.t("settings.priorityTitle") })).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.tokensTitle")) }));
+    expect(screen.getByText(i18n.t("settings.tokenGuide"))).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.activitiesTitle")) }));
+    expect(screen.getByRole("heading", { name: i18n.t("settings.activitiesTitle") })).toBeVisible();
   } finally {
     await i18n.changeLanguage("ru");
   }
