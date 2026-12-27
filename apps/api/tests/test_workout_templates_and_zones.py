@@ -260,3 +260,28 @@ def test_sport_hr_thresholds_target_preferences_and_templates_api(
     assert guide_profile["target_preferences"]["cycling"] == "hr"
     assert "target_preferences" not in guide_profile["thresholds"]
     assert len(guide_profile["templates"]) >= 44
+
+
+def test_science_cards_use_verified_pubmed_sources() -> None:
+    """Every methodology science card points to verified primary sports-science PMIDs."""
+    expected_sources = {
+        "seiler_polarized": (
+            "https://pubmed.ncbi.nlm.nih.gov/20861519/",
+            "https://pubmed.ncbi.nlm.nih.gov/24550842/",
+        ),
+        "issurin_block": (
+            "https://pubmed.ncbi.nlm.nih.gov/20199119/",
+        ),
+        "norwegian_threshold": (
+            "https://pubmed.ncbi.nlm.nih.gov/36900796/",
+        ),
+        "mujika_taper": (
+            "https://pubmed.ncbi.nlm.nih.gov/12840640/",
+        ),
+        "concurrent_strength": (
+            "https://pubmed.ncbi.nlm.nih.gov/23914932/",
+            "https://pubmed.ncbi.nlm.nih.gov/24532151/",
+        ),
+    }
+    actual = {card.id: card.sources for card in methodology_catalog.SCIENCE_CARDS}
+    assert actual == expected_sources
