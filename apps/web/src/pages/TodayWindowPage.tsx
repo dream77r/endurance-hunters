@@ -14,7 +14,7 @@ import { GuestWelcome } from "../components/GuestWelcome";
 import { HelpTip } from "../components/HelpTip";
 import { RecoveryReading } from "../components/RecoveryReading";
 import { SessionFeedback } from "../components/SessionFeedback";
-import { ShareCardModal } from "../components/ShareCardModal";
+import { ShareCardModal } from "../components/LazyShareCardModal";
 import { TagPicker } from "../components/TagPicker";
 import { SessionChange } from "../components/SessionChange";
 import { Link } from "../router";

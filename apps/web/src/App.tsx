@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { apiRequest, isUserProfile, type Navigator, type UserProfile } from "./api";
 import { AuthPanel } from "./components/AuthPanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { FeedbackModal } from "./components/FeedbackModal";
 import { GitHubLink } from "./components/GitHubLink";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { OnboardingTour, TOUR_DONE_KEY } from "./components/OnboardingTour";
@@ -21,6 +20,9 @@ import { Link, navigate, useRoute, type Route } from "./router";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { TodayWindowPage } from "./pages/TodayWindowPage";
 
+const FeedbackModal = lazy(() =>
+  import("./components/FeedbackModal").then(module => ({ default: module.FeedbackModal })),
+);
 const AdminPage = lazy(() =>
   import("./pages/AdminPage").then(module => ({ default: module.AdminPage })),
 );
@@ -188,10 +190,10 @@ export default function App() {
             </svg>{t("brand.name")}
           </Link></h1>
           {primary && <nav className="daily-nav" aria-label={t("nav.label")}>{links(true)}</nav>}
-          {primary && <div className="header-theme"><GitHubLink fetchStars={false} /><ThemeToggle /></div>}
+          {primary && <div className="header-theme"><GitHubLink /><ThemeToggle /></div>}
           {!primary && (
             <div className="journal-header-tools">
-              <GitHubLink fetchStars={false} />
+              <GitHubLink />
               <ThemeToggle />
               <LanguageToggle />
             </div>
@@ -252,8 +254,8 @@ export default function App() {
                   </Link>
                 </div>
               )}
-              {primary && <div className="journal-profile"><GitHubLink fetchStars={false} /><ThemeToggle /><LanguageToggle />{account}</div>}
-              {!primary && <div className="journal-profile"><GitHubLink fetchStars={false} /><ThemeToggle /></div>}
+              {primary && <div className="journal-profile"><GitHubLink /><ThemeToggle /><LanguageToggle />{account}</div>}
+              {!primary && <div className="journal-profile"><GitHubLink /><ThemeToggle /></div>}
             </div>
           </details>
         </div>
@@ -308,12 +310,18 @@ export default function App() {
         </Suspense>
       </ErrorBoundary>
       {showTour && <OnboardingTour key={tourRun} onDone={closeTour} />}
-      <FeedbackModal
-        open={feedbackOpen}
-        onClose={() => setFeedbackOpen(false)}
-        hasSession={hasSession}
-        defaultEmail={profile?.email}
-      />
+      {feedbackOpen && (
+        <ErrorBoundary resetKey={route.name}>
+          <Suspense fallback={<RouteFallback />}>
+            <FeedbackModal
+              open
+              onClose={() => setFeedbackOpen(false)}
+              hasSession={hasSession}
+              defaultEmail={profile?.email}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
     </div>
   );
 }

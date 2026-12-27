@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ShareCardModal } from "./ShareCardModal";
+import { ShareCardModal } from "./LazyShareCardModal";
 import { WeekPlanner, type UndoAction } from "./WeekPlanner";
 import { apiRequest, type Proposal } from "../api";
 import { isDemoSession } from "../authSession";

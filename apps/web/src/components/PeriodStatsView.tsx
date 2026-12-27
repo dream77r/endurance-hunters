@@ -13,7 +13,7 @@ import {
 } from "../periodStats";
 import { Link } from "../router";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "../styles";
-import { ShareCardModal, type ShareModalMode } from "./ShareCardModal";
+import { ShareCardModal, type ShareModalMode } from "./LazyShareCardModal";
 import { KpiIcon, RecoveryIcon, SportIcon } from "./StatsIcons";
 import type { DailyLoadPoint } from "./TrainingLoadChart";
 
