@@ -234,7 +234,15 @@ it("renders curated templates and human titles in collections on MethodologyPage
     return Response.json({
       locale: "ru",
       axes: { season_structure: [], intensity_distribution: [], workout_focus: [] },
-      science: [],
+      science: [
+        {
+          id: "seiler_polarized",
+          title: "Поляризованное распределение",
+          summary: "80% времени в лёгкой зоне и 20% в высокой.",
+          evidence_level: "high",
+          sources: ["Seiler 2010"],
+        },
+      ],
       collections: [
         {
           slug: "base_builder",
@@ -249,7 +257,14 @@ it("renders curated templates and human titles in collections on MethodologyPage
   }));
 
   render(<MethodologyPage />);
+  expect(screen.getByRole("tab", { name: "Шаблоны тренировок" })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByText("Готовые тренировки")).toBeVisible();
   expect(await screen.findAllByText("Лёгкий бег")).not.toHaveLength(0);
   expect(screen.queryByText("easy_run")).toBeNull();
+  expect(document.querySelector(".lib-profile-bars")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("tab", { name: "Наука и пороги" }));
+  expect(await screen.findByText("Поляризованное распределение")).toBeVisible();
+  expect(screen.getByText("Seiler 2010")).toBeVisible();
+  expect(screen.getByText("Что такое пороги и как их найти?")).toBeVisible();
 });

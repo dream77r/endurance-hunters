@@ -270,7 +270,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
       }
       try {
         const data = await apiRequest<{ workouts: Workout[] }>(`/plans/${id}/workouts`);
-        setWorkouts(data.workouts);
+        setWorkouts(Array.isArray(data?.workouts) ? data.workouts : []);
       } catch (caught) {
         fail(caught);
       }
@@ -308,7 +308,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
       .then((data) => { if (!abort.signal.aborted) setAthletes(Array.isArray(data) ? data : []); })
       .catch(() => { if (!abort.signal.aborted) setRosterError(true); });
     void apiRequest<{ thresholds: ThresholdVersion[] }>("/thresholds", { signal: abort.signal })
-      .then((data) => { if (!abort.signal.aborted) setThresholds(data.thresholds); })
+      .then((data) => { if (!abort.signal.aborted && Array.isArray(data?.thresholds)) setThresholds(data.thresholds); })
       .catch((caught) => { if (!abort.signal.aborted) fail(caught); });
     if (!isDemoSession()) {
       void apiRequest<UserProfile>("/profile", { signal: abort.signal })
@@ -320,7 +320,11 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
         .catch(() => { /* optional profile preference fetch */ });
     }
     void apiRequest<{ proposals: Proposal[] }>("/ai/proposals", { signal: abort.signal })
-      .then((data) => { if (!abort.signal.aborted) setProposals(current => current.length ? current : data.proposals); })
+      .then((data) => {
+        if (!abort.signal.aborted && Array.isArray(data?.proposals)) {
+          setProposals(current => current.length ? current : data.proposals);
+        }
+      })
       .catch((caught) => { if (!abort.signal.aborted) fail(caught); });
     return () => abort.abort();
   }, [hasSession]);

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { normalizeSport } from "../analyticsCards";
 import {
   apiRequest,
   type Availability,
@@ -9,23 +10,26 @@ import {
   type WorkoutTemplateItem,
 } from "../api";
 import { isDemoSession, readSessionToken } from "../authSession";
+import { SportIcon } from "../components/StatsIcons";
 import { ThresholdsGuide } from "../components/ThresholdsGuide";
+import { WorkoutProfileBar } from "../components/WorkoutProfileBar";
 import { formatDuration } from "../format";
 import { Link } from "../router";
 import {
   BODY,
-  CARD,
   INPUT,
   LABEL,
   MUTED,
+  PRIMARY_BUTTON,
   SECONDARY_BUTTON,
   SECTION_TITLE,
-  SUBTLE_CARD,
 } from "../styles";
 import { exceedsExperience } from "../workoutTemplates";
 
 const EXPERIENCES = ["beginner_lt_1y", "amateur_1_3y", "experienced_5y_plus"] as const;
 const GOALS = ["endurance", "speed", "strength_power"] as const;
+
+type LibraryTab = "templates" | "navigator" | "science";
 
 const AXIS_LABEL_KEYS: Record<string, string> = {
   season_structure: "methodology.seasonStructure",
@@ -33,17 +37,32 @@ const AXIS_LABEL_KEYS: Record<string, string> = {
   workout_focus: "methodology.workoutFocus",
 };
 
+function readInitialLibraryTab(): LibraryTab {
+  if (typeof window === "undefined") return "templates";
+  const tab = new URLSearchParams(window.location.search).get("tab");
+  if (tab === "navigator" || tab === "science" || tab === "templates") return tab;
+  return "templates";
+}
+
 export function MethodologyCatalogue({
   compact = false,
   onPrepare,
   initialExperience = "beginner_lt_1y",
+  activeTab: controlledTab,
+  onTabChange,
 }: {
   compact?: boolean;
   onPrepare?: (recommendation: Navigator) => void;
   initialExperience?: string;
+  activeTab?: LibraryTab;
+  onTabChange?: (tab: LibraryTab) => void;
 }) {
   const { t, i18n } = useTranslation();
   const locale = (i18n.resolvedLanguage ?? "ru").startsWith("en") ? "en" : "ru";
+  const [internalTab, setInternalTab] = useState<LibraryTab>(readInitialLibraryTab);
+  const tab = controlledTab ?? internalTab;
+  const setTab = onTabChange ?? setInternalTab;
+
   const [catalogue, setCatalogue] = useState<Methodology | null>(null);
   const [experience, setExperience] = useState(initialExperience);
   useEffect(() => {
@@ -56,7 +75,11 @@ export function MethodologyCatalogue({
   const [catalogueError, setCatalogueError] = useState(false);
   const [sportFilter, setSportFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [collectionSlug, setCollectionSlug] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [showAllLevels, setShowAllLevels] = useState(false);
+  const [showAllTemplates, setShowAllTemplates] = useState(false);
+  const [openDslSlug, setOpenDslSlug] = useState<string | null>(null);
   const [savedSlug, setSavedSlug] = useState<string | null>(null);
   const [saveError, setSaveError] = useState(false);
   const canSaveTemplate = !!readSessionToken() && !isDemoSession();
@@ -96,296 +119,630 @@ export function MethodologyCatalogue({
     return () => abort.abort();
   }, [experience, goal, locale]);
 
-  const blocked: string[] = [];
-  if (availability) {
+  const blocked = useMemo(() => {
+    const result: string[] = [];
+    if (!availability) return result;
     for (const [axis, options] of Object.entries(availability)) {
       for (const [code, allowed] of Object.entries(options)) {
         if (allowed) continue;
         const axisOptions = catalogue?.axes[axis as keyof Methodology["axes"]] ?? [];
-        blocked.push(axisOptions.find((option) => option.code === code)?.title ?? code);
+        result.push(axisOptions.find((option) => option.code === code)?.title ?? code);
       }
     }
+    return result;
+  }, [availability, catalogue]);
+
+  const templateTitleBySlug = useMemo(
+    () => new Map((catalogue?.templates ?? []).map((item) => [item.slug, item.title])),
+    [catalogue?.templates],
+  );
+
+  const savePersonal = async (item: WorkoutTemplateItem) => {
+    setSaveError(false);
+    try {
+      await apiRequest("/calendar/templates", {
+        body: { name: item.title, sport: item.sport, dsl: item.dsl },
+      });
+      setSavedSlug(item.slug);
+    } catch {
+      setSaveError(true);
+    }
+  };
+
+  if (compact) {
+    return (
+      <div className="method-content">
+        <section aria-label={t("methodology.navigator")}>
+          <h3 className={SECTION_TITLE}>{t("methodology.navigator")}</h3>
+          <p className={`mt-1 ${BODY}`}>{t("methodology.subtitle")}</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1">
+              <span className={LABEL}>{t("methodology.experience")}</span>
+              <select
+                className={INPUT}
+                value={experience}
+                onChange={(event) => setExperience(event.target.value)}
+              >
+                {EXPERIENCES.map((item) => (
+                  <option key={item} value={item}>
+                    {t(`experience.${item}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className={LABEL}>{t("methodology.goal")}</span>
+              <select className={INPUT} value={goal} onChange={(event) => setGoal(event.target.value)}>
+                {GOALS.map((item) => (
+                  <option key={item} value={item}>
+                    {t(`goal.${item}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {navigator ? (
+            <div className="method-result mt-4" aria-live="polite">
+              <h3>{t("methodology.recommended")}</h3>
+              <p>{t(`methodology.guide.${experience}.${goal}`, { defaultValue: navigator.summary })}</p>
+              {!(experience === "beginner_lt_1y" && goal === "endurance") &&
+                navigator.cautions.map(caution => <p className={BODY} key={caution}>{caution}</p>)}
+              <details className="journal-fold">
+                <summary>{t("methodology.params")}</summary>
+                <p>{navigator.summary}</p>
+                {experience === "beginner_lt_1y" && goal === "endurance" &&
+                  navigator.cautions.map(caution => <p className={BODY} key={caution}>{caution}</p>)}
+                <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs text-[var(--eh-ink-3)]">{t("methodology.seasonStructure")}</dt>
+                    <dd>{t(`season.${navigator.recommended.season_structure}`)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[var(--eh-ink-3)]">{t("methodology.intensityDistribution")}</dt>
+                    <dd>{t(`distribution.${navigator.recommended.intensity_distribution}`)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[var(--eh-ink-3)]">{t("methodology.workoutFocus")}</dt>
+                    <dd>{t(`focus.${navigator.recommended.workout_focus}`)}</dd>
+                  </div>
+                </dl>
+                {blocked.length > 0 ? (
+                  <p className="mt-3 text-xs text-[var(--eh-error)]">
+                    {t("methodology.blocked", { options: blocked.join(", ") })}
+                  </p>
+                ) : (
+                  <p className="mt-3 text-xs text-[var(--eh-ink-2)]">{t("methodology.available")}</p>
+                )}
+              </details>
+            </div>
+          ) : !error && <p role="status">{t("common.loading")}</p>}
+        </section>
+
+        {error || catalogueError ? (
+          <p role="alert" className={MUTED}>
+            {t("common.error")}
+          </p>
+        ) : null}
+      </div>
+    );
   }
 
+  const allTemplates = catalogue?.templates ?? [];
+  const activeCollection = (catalogue?.collections ?? []).find((c) => c.slug === collectionSlug) ?? null;
+  const collectionSet = activeCollection ? new Set(activeCollection.workouts) : null;
+  const sportFiltered = allTemplates.filter(
+    (item) =>
+      (sportFilter === "all" || item.sport === sportFilter) &&
+      (!collectionSet || collectionSet.has(item.slug)),
+  );
+  const categories = [...new Set(sportFiltered.map((item) => item.category))];
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const categoryFiltered = sportFiltered.filter((item) => {
+    if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
+    if (!normalizedQuery) return true;
+    return (
+      item.title.toLowerCase().includes(normalizedQuery) ||
+      item.summary.toLowerCase().includes(normalizedQuery) ||
+      item.dsl.toLowerCase().includes(normalizedQuery)
+    );
+  });
+  const hasAdvanced = categoryFiltered.some((item) => exceedsExperience(item.min_level, experience));
+  const visibleTemplates = showAllLevels
+    ? categoryFiltered
+    : categoryFiltered.filter((item) => !exceedsExperience(item.min_level, experience));
+  const isFiltered = Boolean(collectionSlug || normalizedQuery || sportFilter !== "all" || categoryFilter !== "all");
+  const INITIAL_VISIBLE = 6;
+  const displayedTemplates = showAllTemplates || isFiltered
+    ? visibleTemplates
+    : visibleTemplates.slice(0, INITIAL_VISIBLE);
+  const hiddenCount = visibleTemplates.length - displayedTemplates.length;
+
   return (
-    <div className="method-content">
-      <section aria-label={t("methodology.navigator")}>
-        {compact && <h3 className={SECTION_TITLE}>{t("methodology.navigator")}</h3>}
-        <p className={`mt-1 ${BODY}`}>{t("methodology.subtitle")}</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label className="block space-y-1">
-            <span className={LABEL}>{t("methodology.experience")}</span>
-            <select
-              className={INPUT}
-              value={experience}
-              onChange={(event) => setExperience(event.target.value)}
-            >
-              {EXPERIENCES.map((item) => (
-                <option key={item} value={item}>
-                  {t(`experience.${item}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block space-y-1">
-            <span className={LABEL}>{t("methodology.goal")}</span>
-            <select className={INPUT} value={goal} onChange={(event) => setGoal(event.target.value)}>
-              {GOALS.map((item) => (
-                <option key={item} value={item}>
-                  {t(`goal.${item}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+    <div className="lib-content">
+      {tab === "templates" && (
+        <div className="lib-stack">
+          {catalogue && catalogue.collections.length > 0 && (
+            <section className="lib-section" aria-labelledby="lib-collections-title">
+              <div className="lib-section-head">
+                <div>
+                  <h3 id="lib-collections-title">{t("methodology.collections")}</h3>
+                  <p className="stats-card-sub">{t("methodology.collectionsSub")}</p>
+                </div>
+                {activeCollection && (
+                  <button
+                    type="button"
+                    className="journal-link text-xs"
+                    onClick={() => setCollectionSlug(null)}
+                  >
+                    {t("methodology.clearCollection")}
+                  </button>
+                )}
+              </div>
+              <div className="lib-collections-strip">
+                {catalogue.collections.map((collection) => {
+                  const selected = collectionSlug === collection.slug;
+                  return (
+                    <button
+                      key={collection.slug}
+                      type="button"
+                      aria-pressed={selected}
+                      className={`lib-collection-card${selected ? " is-active" : ""}`}
+                      onClick={() => {
+                        setCollectionSlug(selected ? null : collection.slug);
+                        setSportFilter("all");
+                        setCategoryFilter("all");
+                        if (!selected) setShowAllLevels(true);
+                      }}
+                    >
+                      <div className="lib-collection-top">
+                        <strong>{collection.title}</strong>
+                        <span className="settings-pill">
+                          {t("stats.sessionsCount", { count: collection.workouts.length })}
+                        </span>
+                      </div>
+                      <p className="lib-collection-desc">{collection.description}</p>
+                      <span className="sr-only">
+                        {collection.workouts
+                          .map((slug) => templateTitleBySlug.get(slug) ?? slug)
+                          .join(" · ")}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
-        {navigator ? (
-          <div className="method-result" aria-live="polite">
-            <h3>{t("methodology.recommended")}</h3>
-            <p>{t(`methodology.guide.${experience}.${goal}`, { defaultValue: navigator.summary })}</p>
-            {!(experience === "beginner_lt_1y" && goal === "endurance") &&
-              navigator.cautions.map(caution => <p className={BODY} key={caution}>{caution}</p>)}
-            {!compact && <>
-              {onPrepare && <button className="journal-action" onClick={() => onPrepare({ ...navigator, experience, goal })}>
-                {t("methodology.prepare")}
-              </button>}
-              <p className="text-sm">{t(onPrepare ? "methodology.draft" : "methodology.readOnly")}</p>
-            </>}
-            <details className="journal-fold">
-              <summary>{t("methodology.params")}</summary>
-              <p>{navigator.summary}</p>
-              {experience === "beginner_lt_1y" && goal === "endurance" &&
-                navigator.cautions.map(caution => <p className={BODY} key={caution}>{caution}</p>)}
-              <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-3">
-                <div>
-                  <dt className="text-xs text-[var(--eh-ink-3)]">{t("methodology.seasonStructure")}</dt>
-                  <dd>{t(`season.${navigator.recommended.season_structure}`)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-[var(--eh-ink-3)]">{t("methodology.intensityDistribution")}</dt>
-                  <dd>{t(`distribution.${navigator.recommended.intensity_distribution}`)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-[var(--eh-ink-3)]">{t("methodology.workoutFocus")}</dt>
-                  <dd>{t(`focus.${navigator.recommended.workout_focus}`)}</dd>
-                </div>
-              </dl>
-              {blocked.length > 0 ? (
-                <p className="mt-3 text-xs text-[var(--eh-error)]">
-                  {t("methodology.blocked", { options: blocked.join(", ") })}
+          <section className="lib-section" aria-labelledby="lib-templates-title">
+            <div className="lib-section-head">
+              <div>
+                <h3 id="lib-templates-title">{t("methodology.templates")}</h3>
+                <p className="stats-card-sub">
+                  {activeCollection
+                    ? t("methodology.filteredByCollection", { title: activeCollection.title })
+                    : t("methodology.templatesSub")}
                 </p>
-              ) : (
-                <p className="mt-3 text-xs text-[var(--eh-ink-2)]">{t("methodology.available")}</p>
-              )}
-            </details>
-          </div>
-        ) : !error && <p role="status">{t("common.loading")}</p>}
-        {!compact && <p>{t("methodology.existing")} <Link className="journal-link" to="/calendar">{t("morning.openCalendar")}</Link></p>}
-      </section>
+              </div>
+              <label className="lib-level-select">
+                <span className={LABEL}>{t("methodology.experience")}</span>
+                <select
+                  className={`${INPUT} !min-h-[36px] !py-1 text-xs`}
+                  value={experience}
+                  onChange={(event) => setExperience(event.target.value)}
+                >
+                  {EXPERIENCES.map((item) => (
+                    <option key={item} value={item}>
+                      {t(`experience.${item}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
 
-      {catalogue ? (
-        <>
-          <details className="journal-fold">
-            <summary>{t("methodology.axes")}</summary>
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
-              {(Object.keys(catalogue.axes) as Array<keyof Methodology["axes"]>).map((axis) => (
-                <div key={axis} className={compact ? SUBTLE_CARD : CARD}>
-                  <p className={LABEL}>{t(AXIS_LABEL_KEYS[axis])}</p>
-                  <ul className="mt-2 space-y-3">
-                    {catalogue.axes[axis].map((option) => (
-                      <li key={option.code}>
-                        <p className="text-sm text-[var(--eh-ink)]">{option.title}</p>
-                        <p className="text-xs leading-snug text-[var(--eh-ink-3)]">{option.description}</p>
-                        {option.caution ? (
-                          <p className="mt-1 text-[11px] text-[var(--eh-warn)]">
-                            {t("methodology.cautionLabel")}: {option.caution}
+            <div className="lib-filter-bar">
+              <div className="lib-sport-chips" role="group" aria-label={t("planner.allSports")}>
+                {(["all", "running", "cycling", "swimming"] as const).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    aria-pressed={sportFilter === code}
+                    className={`lib-sport-chip${sportFilter === code ? " is-active" : ""}`}
+                    onClick={() => {
+                      setSportFilter(code);
+                      setCategoryFilter("all");
+                    }}
+                  >
+                    {code !== "all" && <SportIcon sport={normalizeSport(code)} size={14} />}
+                    <span>{code === "all" ? t("planner.allSports") : t(`sport.${code}`)}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="lib-filter-inputs">
+                <input
+                  type="search"
+                  className={`${INPUT} !min-h-[36px] !py-1 text-xs lib-search`}
+                  placeholder={t("methodology.searchPlaceholder")}
+                  aria-label={t("methodology.searchPlaceholder")}
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                />
+                {categories.length > 1 ? (
+                  <select
+                    className={`${INPUT} !min-h-[36px] !w-auto !py-1 text-xs`}
+                    aria-label={t("planner.templateCategoryLabel")}
+                    value={categoryFilter}
+                    onChange={(event) => setCategoryFilter(event.target.value)}
+                  >
+                    <option value="all">{t("templateCategory.all")}</option>
+                    {categories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {t(`templateCategory.${cat}`)}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                {hasAdvanced ? (
+                  <label className="lib-all-levels">
+                    <input
+                      type="checkbox"
+                      checked={showAllLevels}
+                      onChange={(event) => setShowAllLevels(event.target.checked)}
+                    />
+                    <span>{t("planner.showAllLevels")}</span>
+                  </label>
+                ) : null}
+              </div>
+            </div>
+
+            {saveError ? <p role="alert" className={`mt-2 text-xs ${MUTED}`}>{t("common.error")}</p> : null}
+
+            {!catalogue && !catalogueError ? (
+              <p role="status" className={MUTED}>{t("common.loading")}</p>
+            ) : visibleTemplates.length === 0 ? (
+              <div className="stats-card lib-empty-state">
+                <p className="text-sm text-[var(--eh-ink-2)]">
+                  {t(hasAdvanced && !showAllLevels ? "planner.advancedOnlyCategory" : "planner.noTemplatesInFilter")}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {hasAdvanced && !showAllLevels ? (
+                    <button
+                      type="button"
+                      className={SECONDARY_BUTTON}
+                      onClick={() => setShowAllLevels(true)}
+                    >
+                      {t("planner.showAllLevels")}
+                    </button>
+                  ) : null}
+                  {(collectionSlug || searchQuery || sportFilter !== "all" || categoryFilter !== "all") && (
+                    <button
+                      type="button"
+                      className={SECONDARY_BUTTON}
+                      onClick={() => {
+                        setCollectionSlug(null);
+                        setSearchQuery("");
+                        setSportFilter("all");
+                        setCategoryFilter("all");
+                      }}
+                    >
+                      {t("methodology.resetFilters")}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="lib-templates-grid">
+                  {displayedTemplates.map((item) => {
+                    const aboveLevel = exceedsExperience(item.min_level, experience);
+                    const sportGroup = normalizeSport(item.sport);
+                    const dslOpen = openDslSlug === item.slug;
+                    const durationText = item.duration_sec
+                      ? formatDuration(item.duration_sec, t("common.noData"), t("unit.hour"), t("unit.minute"))
+                      : item.distance_m
+                        ? `${Math.round(item.distance_m)} ${t("planner.meters")}`
+                        : null;
+                    return (
+                      <article key={item.slug} className="lib-template-card" data-sport={item.sport}>
+                        <div className="lib-template-head">
+                          <span className={`stats-sport-icon-box stats-sport-icon-sm${item.sport === "running" ? " is-accent" : ""}`}>
+                            <SportIcon sport={sportGroup} size={15} />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <h4 className="lib-template-title">{item.title}</h4>
+                            <div className="lib-template-meta">
+                              <span>{t(`sport.${item.sport}`)}</span>
+                              {durationText ? <span>· {durationText}</span> : null}
+                              <span>· {t(`templateCategory.${item.category}`, { defaultValue: item.category })}</span>
+                            </div>
+                          </div>
+                          <span className={`lib-level-pill${aboveLevel ? " is-warn" : ""}`}>
+                            {t(`experience.${item.min_level}`)}
+                          </span>
+                        </div>
+
+                        <p className="lib-template-summary">{item.summary}</p>
+
+                        <WorkoutProfileBar dsl={item.dsl} />
+
+                        {aboveLevel ? (
+                          <p className="lib-template-warn">
+                            {t("planner.levelWarning", { level: t(`experience.${item.min_level}`) })}
                           </p>
                         ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </details>
 
-          <details className="journal-fold">
-            <summary>{t("methodology.science")}</summary>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              {catalogue.science.map((card) => (
-                <article key={card.id} className={CARD}>
-                  <p className="text-sm font-medium">{card.title}</p>
-                  <p className={`mt-1 ${BODY}`}>{card.summary}</p>
-                  <p className="mt-2 text-[11px] uppercase tracking-[0.12em] text-[var(--eh-ink-3)]">
-                    {t("methodology.evidence")}: {t(`methodology.evidence${card.evidence_level[0].toUpperCase()}${card.evidence_level.slice(1)}`)}
-                  </p>
-                  <p className="mt-1 text-[11px] text-[var(--eh-ink-3)]">
-                    {t("methodology.sources")}: {card.sources.join(" · ")}
-                  </p>
-                </article>
-              ))}
-            </div>
-          </details>
+                        {dslOpen && <code className="lib-template-dsl">{item.dsl}</code>}
 
-          {catalogue.templates && catalogue.templates.length > 0 ? (() => {
-            const sportFiltered = catalogue.templates.filter(
-              (item) => sportFilter === "all" || item.sport === sportFilter,
-            );
-            const categories = [...new Set(sportFiltered.map((item) => item.category))];
-            const categoryFiltered = sportFiltered.filter(
-              (item) => categoryFilter === "all" || item.category === categoryFilter,
-            );
-            const hasAdvanced = categoryFiltered.some((item) => exceedsExperience(item.min_level, experience));
-            const visibleTemplates = showAllLevels
-              ? categoryFiltered
-              : categoryFiltered.filter((item) => !exceedsExperience(item.min_level, experience));
-            const savePersonal = async (item: WorkoutTemplateItem) => {
-              setSaveError(false);
-              try {
-                await apiRequest("/calendar/templates", {
-                  body: { name: item.title, sport: item.sport, dsl: item.dsl },
-                });
-                setSavedSlug(item.slug);
-              } catch {
-                setSaveError(true);
-              }
-            };
-            return (
-              <details className="journal-fold" open={!compact}>
-                <summary>{t("methodology.templates")}</summary>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {(["all", "running", "cycling", "swimming"] as const).map((code) => (
-                    <button
-                      key={code}
-                      type="button"
-                      aria-pressed={sportFilter === code}
-                      className={
-                        sportFilter === code
-                          ? "journal-action !w-auto !px-3 !py-1.5 text-xs"
-                          : `${SECONDARY_BUTTON} !px-3 !py-1.5 text-xs`
-                      }
-                      onClick={() => { setSportFilter(code); setCategoryFilter("all"); }}
-                    >
-                      {code === "all" ? t("planner.allSports") : t(`sport.${code}`)}
-                    </button>
-                  ))}
-                  {categories.length > 1 ? (
-                    <select
-                      className={`${INPUT} !min-h-[34px] !w-auto !py-1 text-xs`}
-                      aria-label={t("planner.templateCategoryLabel")}
-                      value={categoryFilter}
-                      onChange={(event) => setCategoryFilter(event.target.value)}
-                    >
-                      <option value="all">{t("templateCategory.all")}</option>
-                      {categories.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {t(`templateCategory.${cat}`)}
-                        </option>
-                      ))}
-                    </select>
-                  ) : null}
-                  {hasAdvanced ? (
-                    <label className="ml-auto flex items-center gap-1.5 text-xs text-[var(--eh-ink-2)]">
-                      <input
-                        type="checkbox"
-                        checked={showAllLevels}
-                        onChange={(event) => setShowAllLevels(event.target.checked)}
-                      />
-                      {t("planner.showAllLevels")}
-                    </label>
-                  ) : null}
-                </div>
-                {saveError ? <p role="alert" className={`mt-2 text-xs ${MUTED}`}>{t("common.error")}</p> : null}
-                {visibleTemplates.length === 0 ? (
-                  <div className="mt-3 space-y-2 rounded-xl bg-[var(--eh-subtle)] p-3 text-xs">
-                    <p className="text-[var(--eh-ink-2)]">
-                      {t(hasAdvanced ? "planner.advancedOnlyCategory" : "planner.noTemplatesInFilter")}
-                    </p>
-                    {hasAdvanced && !showAllLevels ? (
-                      <button
-                        type="button"
-                        className={`${SECONDARY_BUTTON} !px-3 !py-1.5 text-xs`}
-                        onClick={() => setShowAllLevels(true)}
-                      >
-                        {t("planner.showAllLevels")}
-                      </button>
-                    ) : null}
-                  </div>
-                ) : (
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    {visibleTemplates.map((item) => {
-                      const aboveLevel = exceedsExperience(item.min_level, experience);
-                      const durationText = item.duration_sec
-                        ? formatDuration(item.duration_sec, t("common.noData"), t("unit.hour"), t("unit.minute"))
-                        : item.distance_m
-                          ? `${Math.round(item.distance_m)} ${t("planner.meters")}`
-                          : null;
-                      return (
-                        <article key={item.slug} className={compact ? SUBTLE_CARD : CARD}>
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-sm font-medium">{item.title}</p>
-                            <span className="text-[11px] text-[var(--eh-ink-3)]">
-                              {t(`sport.${item.sport}`)}
-                              {durationText ? ` · ${durationText}` : ""}
-                            </span>
-                          </div>
-                          <p className={`mt-1 text-xs ${BODY}`}>{item.summary}</p>
-                          {aboveLevel ? (
-                            <p className="mt-1.5 text-[11px] text-[var(--eh-warn)]">
-                              {t("planner.levelWarning", { level: t(`experience.${item.min_level}`) })}
-                            </p>
-                          ) : null}
-                          <p className="mt-2 rounded-lg bg-[var(--eh-subtle)] px-2 py-1 text-[11px] text-[var(--eh-ink-2)] whitespace-pre-line">
-                            {item.dsl}
-                          </p>
-                          <div className="mt-2.5 flex flex-wrap gap-2">
-                            <Link
-                              className={`${SECONDARY_BUTTON} !px-3 !py-1.5 text-xs`}
-                              to={`/calendar?template=${encodeURIComponent(item.slug)}`}
+                        <div className="lib-template-actions">
+                          <Link
+                            className={`${PRIMARY_BUTTON} !min-h-[34px] !px-3.5 !py-1 text-xs`}
+                            to={`/calendar?template=${encodeURIComponent(item.slug)}`}
+                          >
+                            {t("methodology.scheduleTemplate")}
+                          </Link>
+                          {canSaveTemplate ? (
+                            <button
+                              type="button"
+                              className={`${SECONDARY_BUTTON} !min-h-[34px] !px-3 !py-1 text-xs`}
+                              onClick={() => void savePersonal(item)}
                             >
-                              {t("methodology.scheduleTemplate")}
-                            </Link>
-                            {canSaveTemplate ? (
-                              <button
-                                type="button"
-                                className={`${SECONDARY_BUTTON} !px-3 !py-1.5 text-xs`}
-                                onClick={() => void savePersonal(item)}
-                              >
-                                {savedSlug === item.slug
-                                  ? t("planner.saved")
-                                  : t("planner.saveTemplate")}
-                              </button>
-                            ) : null}
-                          </div>
-                        </article>
-                      );
-                    })}
+                              {savedSlug === item.slug
+                                ? t("planner.saved")
+                                : t("planner.saveTemplate")}
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="lib-dsl-toggle"
+                            aria-expanded={dslOpen}
+                            onClick={() => setOpenDslSlug(dslOpen ? null : item.slug)}
+                          >
+                            {dslOpen ? t("methodology.hideSteps") : t("methodology.showSteps")}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+                {!isFiltered && visibleTemplates.length > INITIAL_VISIBLE && (
+                  <div className="lib-more-row">
+                    <button
+                      type="button"
+                      className={SECONDARY_BUTTON}
+                      onClick={() => setShowAllTemplates((prev) => !prev)}
+                    >
+                      {showAllTemplates
+                        ? t("settings.less")
+                        : t("methodology.showMoreTemplates", { count: hiddenCount })}
+                    </button>
                   </div>
                 )}
-                {!compact ? <ThresholdsGuide showLink /> : null}
-              </details>
-            );
-          })() : (!compact ? <ThresholdsGuide showLink /> : null)}
+              </>
+            )}
+          </section>
 
-          <details className="journal-fold">
-            <summary>{t("methodology.collections")}</summary>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              {catalogue.collections.map((collection) => {
-                const bySlug = new Map((catalogue.templates ?? []).map((item) => [item.slug, item.title]));
-                return (
-                  <article key={collection.slug} className={SUBTLE_CARD}>
-                    <p className="text-sm font-medium">{collection.title}</p>
-                    <p className="mt-1 text-xs leading-snug text-[var(--eh-ink-2)]">{collection.description}</p>
-                    <p className="mt-2 text-[11px] text-[var(--eh-ink-3)]">
-                      {t("methodology.workouts")}: {collection.workouts.map((slug) => bySlug.get(slug) ?? slug).join(" · ")}
-                    </p>
-                  </article>
-                );
-              })}
+          <div className="stats-card lib-banner-cta">
+            <div className="min-w-0">
+              <h4>{t("methodology.seasonBannerTitle")}</h4>
+              <p className="stats-card-sub">{t("methodology.subtitle")}</p>
             </div>
-          </details>
-        </>
-      ) : null}
+            <button
+              type="button"
+              className={SECONDARY_BUTTON}
+              onClick={() => setTab("navigator")}
+            >
+              {t("methodology.tabNavigator")} →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === "navigator" && (
+        <div className="lib-stack">
+          <section className="stats-card lib-picker-card" aria-label={t("methodology.navigator")}>
+            <div className="stats-card-head">
+              <div>
+                <h3>{t("methodology.navigator")}</h3>
+                <p className="stats-card-sub">{t("methodology.subtitle")}</p>
+              </div>
+            </div>
+
+            <div className="lib-choice-groups">
+              <div className="lib-choice-block">
+                <span className={LABEL} id="lib-exp-label">{t("methodology.experience")}</span>
+                <div className="lib-choice-grid" role="radiogroup" aria-labelledby="lib-exp-label">
+                  {EXPERIENCES.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      role="radio"
+                      aria-checked={experience === item}
+                      className={`lib-choice-tile${experience === item ? " is-active" : ""}`}
+                      onClick={() => setExperience(item)}
+                    >
+                      <strong>{t(`experience.${item}`)}</strong>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="lib-choice-block">
+                <span className={LABEL} id="lib-goal-label">{t("methodology.goal")}</span>
+                <div className="lib-choice-grid" role="radiogroup" aria-labelledby="lib-goal-label">
+                  {GOALS.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      role="radio"
+                      aria-checked={goal === item}
+                      className={`lib-choice-tile${goal === item ? " is-active" : ""}`}
+                      onClick={() => setGoal(item)}
+                    >
+                      <strong>{t(`goal.${item}`)}</strong>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {navigator ? (
+              <div className="lib-rec-panel" aria-live="polite">
+                <div className="lib-rec-head">
+                  <div>
+                    <span className="analytics-eyebrow">{t("methodology.recommended")}</span>
+                    <p className="lib-rec-summary">
+                      {t(`methodology.guide.${experience}.${goal}`, { defaultValue: navigator.summary })}
+                    </p>
+                  </div>
+                </div>
+
+                <dl className="lib-rec-kpis">
+                  <div className="lib-rec-kpi">
+                    <dt>{t("methodology.seasonStructure")}</dt>
+                    <dd>{t(`season.${navigator.recommended.season_structure}`)}</dd>
+                  </div>
+                  <div className="lib-rec-kpi">
+                    <dt>{t("methodology.intensityDistribution")}</dt>
+                    <dd>{t(`distribution.${navigator.recommended.intensity_distribution}`)}</dd>
+                  </div>
+                  <div className="lib-rec-kpi">
+                    <dt>{t("methodology.workoutFocus")}</dt>
+                    <dd>{t(`focus.${navigator.recommended.workout_focus}`)}</dd>
+                  </div>
+                </dl>
+
+                {navigator.cautions.length > 0 && (
+                  <div className="lib-rec-cautions">
+                    {navigator.cautions.map((caution) => (
+                      <p key={caution}>{caution}</p>
+                    ))}
+                  </div>
+                )}
+
+                {blocked.length > 0 ? (
+                  <p className="text-xs text-[var(--eh-error)]">
+                    {t("methodology.blocked", { options: blocked.join(", ") })}
+                  </p>
+                ) : (
+                  <p className="text-xs text-[var(--eh-ink-3)]">{t("methodology.available")}</p>
+                )}
+
+                <div className="lib-rec-actions">
+                  {onPrepare && (
+                    <button
+                      type="button"
+                      className="journal-action"
+                      onClick={() => onPrepare({ ...navigator, experience, goal })}
+                    >
+                      {t("methodology.prepare")}
+                    </button>
+                  )}
+                  <span className="text-xs text-[var(--eh-ink-2)]">
+                    {t(onPrepare ? "methodology.draft" : "methodology.readOnly")}
+                  </span>
+                </div>
+              </div>
+            ) : !error && <p role="status">{t("common.loading")}</p>}
+
+            <p className="mt-4 text-xs text-[var(--eh-ink-2)]">
+              {t("methodology.existing")}{" "}
+              <Link className="journal-link" to="/calendar">{t("morning.openCalendar")}</Link>
+            </p>
+          </section>
+
+          {catalogue && Object.keys(catalogue.axes).length > 0 && (
+            <section className="lib-section" aria-labelledby="lib-axes-title">
+              <div className="lib-section-head">
+                <div>
+                  <h3 id="lib-axes-title">{t("methodology.axes")}</h3>
+                  <p className="stats-card-sub">{t("methodology.axesSub")}</p>
+                </div>
+              </div>
+              <div className="lib-axes-grid">
+                {(Object.keys(catalogue.axes) as Array<keyof Methodology["axes"]>).map((axis) => (
+                  <div key={axis} className="stats-card">
+                    <p className="analytics-eyebrow mb-3">{t(AXIS_LABEL_KEYS[axis])}</p>
+                    <ul className="space-y-3">
+                      {catalogue.axes[axis].map((option) => {
+                        const isRec = navigator?.recommended[axis] === option.code;
+                        return (
+                          <li key={option.code} className={`lib-axis-item${isRec ? " is-rec" : ""}`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <strong className="text-sm text-[var(--eh-ink)]">{option.title}</strong>
+                              {isRec && (
+                                <span className="settings-pill settings-pill-ok">
+                                  {t("methodology.recBadge")}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 text-xs leading-relaxed text-[var(--eh-ink-2)]">
+                              {option.description}
+                            </p>
+                            {option.caution ? (
+                              <p className="mt-1 text-[11px] text-[var(--eh-warn)]">
+                                {t("methodology.cautionLabel")}: {option.caution}
+                              </p>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {tab === "science" && (
+        <div className="lib-stack">
+          <section className="lib-section" aria-labelledby="lib-science-title">
+            <div className="lib-section-head">
+              <div>
+                <h3 id="lib-science-title">{t("methodology.science")}</h3>
+                <p className="stats-card-sub">{t("methodology.scienceSub")}</p>
+              </div>
+            </div>
+            {catalogue ? (
+              catalogue.science.length > 0 ? (
+                <div className="lib-science-grid">
+                  {catalogue.science.map((card) => {
+                    const level = card.evidence_level.toLowerCase();
+                    const levelKey = `methodology.evidence${card.evidence_level[0].toUpperCase()}${card.evidence_level.slice(1)}`;
+                    return (
+                      <article key={card.id} className="stats-card lib-science-card">
+                        <div className="lib-science-top">
+                          <span className={`lib-evidence-pill is-${level}`}>
+                            {t("methodology.evidence")}: {t(levelKey)}
+                          </span>
+                        </div>
+                        <h4 className="lib-science-title">{card.title}</h4>
+                        <p className={`lib-science-body ${BODY}`}>{card.summary}</p>
+                        <div className="lib-science-sources">
+                          <span className="analytics-eyebrow">{t("methodology.sources")}</span>
+                          <div className="lib-source-chips">
+                            {card.sources.map((src) => (
+                              <span key={src} className="lib-source-chip">{src}</span>
+                            ))}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className={MUTED}>{t("common.noData")}</p>
+              )
+            ) : !catalogueError ? (
+              <p role="status" className={MUTED}>{t("common.loading")}</p>
+            ) : null}
+          </section>
+
+          <ThresholdsGuide expanded showLink />
+        </div>
+      )}
 
       {error || catalogueError ? (
         <p role="alert" className={MUTED}>
@@ -398,12 +755,51 @@ export function MethodologyCatalogue({
 
 export function MethodologyPage({ onPrepare }: { onPrepare?: (recommendation: Navigator) => void }) {
   const { t } = useTranslation();
+  const [tab, setTab] = useState<LibraryTab>(readInitialLibraryTab);
+
   return (
     <main className="journal-page journal-guide">
-      <h2 className="text-2xl font-medium tracking-tight">{t("methodology.title")}</h2>
-      <div className="mt-2">
-        <MethodologyCatalogue onPrepare={onPrepare} />
+      <div className="stats-page-head">
+        <div>
+          <h2>{t("methodology.pageTitle")}</h2>
+          <p className="stats-page-sub">{t("methodology.pageSubtitle")}</p>
+        </div>
+        <div className="stats-mode-tabs" role="tablist" aria-label={t("methodology.pageTitle")}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "templates"}
+            className={tab === "templates" ? "stats-tab active" : "stats-tab"}
+            onClick={() => setTab("templates")}
+          >
+            {t("methodology.tabTemplates")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "navigator"}
+            className={tab === "navigator" ? "stats-tab active" : "stats-tab"}
+            onClick={() => setTab("navigator")}
+          >
+            {t("methodology.tabNavigator")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "science"}
+            className={tab === "science" ? "stats-tab active" : "stats-tab"}
+            onClick={() => setTab("science")}
+          >
+            {t("methodology.tabScience")}
+          </button>
+        </div>
       </div>
+
+      <MethodologyCatalogue
+        onPrepare={onPrepare}
+        activeTab={tab}
+        onTabChange={setTab}
+      />
     </main>
   );
 }

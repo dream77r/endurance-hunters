@@ -281,7 +281,7 @@ describe("Pro analytics P0 panels", () => {
       }),
     );
 
-    render(<ProAnalyticsPage hasSession />);
+    render(<ProAnalyticsPage hasSession initialTab="session" />);
     expect(await screen.findByText(/Задайте FTP на дату тренировки/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Исключить из аналитики" }));
     await waitFor(() => expect(calls.some((c) => c.startsWith("PATCH /api/v1/activities/act-1/analytics"))).toBe(true));

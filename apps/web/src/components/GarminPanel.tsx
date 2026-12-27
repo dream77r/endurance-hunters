@@ -169,11 +169,23 @@ export function GarminPanel({ hasSession, connect, connecting, reloadActivities 
   const daily = reports.daily && typeof reports.daily === "object"
     ? reports.daily as Record<string, unknown> : {};
   const available = Boolean(status?.personal || status?.ready || status?.connected);
+  const garminLinked = Boolean(status?.connected || (status?.personal && status?.saved_key));
   return <section id="garmin" className={`journal-garmin${available ? "" : " journal-garmin-quiet"}`}>
-    <h4 className={SECTION_TITLE}>{t("garmin.title")}</h4>
+    <div className="settings-card-head">
+      <div className="min-w-0">
+        <h4 className={SECTION_TITLE}>{t("garmin.title")}</h4>
+        {hasSession && (
+          <p className={`mt-1 ${MUTED}`}>{t(statusFailed || status?.catalog_error ? "garmin.statusError" : !status ? "garmin.checking" :
+            status.personal && status.saved_key ? "garmin.saved" : status.personal && !status.ready ? "garmin.personalAvailable" : status.connected ? "garmin.connected" : status.ready ? "garmin.ready" : "garmin.unavailable")}</p>
+        )}
+      </div>
+      {hasSession && status ? (
+        <span className={garminLinked ? "settings-pill settings-pill-ok" : "settings-pill"}>
+          {garminLinked ? t("settings.cloudLinked") : t("settings.statusNotConnected")}
+        </span>
+      ) : null}
+    </div>
     {hasSession && <>
-      <p className={MUTED}>{t(statusFailed || status?.catalog_error ? "garmin.statusError" : !status ? "garmin.checking" :
-        status.personal && status.saved_key ? "garmin.saved" : status.personal && !status.ready ? "garmin.personalAvailable" : status.connected ? "garmin.connected" : status.ready ? "garmin.ready" : "garmin.unavailable")}</p>
       {status?.ready && !status.connected && <button className={SECONDARY_BUTTON} disabled={connecting} onClick={connect}>
         {t("settings.cloudAuthorize", { name: "Garmin" })}</button>}
       {status?.ready && status.connected && <a href="#wearables-sync" className="underline">{t("garmin.history")}</a>}
