@@ -20,10 +20,13 @@ export function IntegrationsPage() {
   const items = [
     ["Obsidian", "obsidian", "obsidianAction", "https://community.obsidian.md/plugins/endurance-hunters"],
     ["ChatGPT · Codex · BB · OpenCode", "AI", "aiAction", "/ai"],
+    ["FIT · GPX · TCX · ZWO · ERG · MRC", "filesTools", "openTool", "/tools/fit-converter"],
     ["Zwift · Intervals.icu · TrainerDay", "indoor", "indoorAction", "/workouts/builder"],
     [t("widgets.heading"), "widgets", "widgetAction", "/widgets"],
     [t("hub.partners"), "partnersBody", "partnerAction", "/tools/race-plan"],
     [t("hub.templates"), "templatesBody", "templateAction", repo + "/releases/tag/community-kit-v1.0.0"],
+    ["CasaOS · Runtipi · Coolify · GHCR", "selfhosted", "manual", repo + "/tree/main/deploy/selfhosted"],
+    ["AI Coach Benchmark & Dataset", "benchmark", "manual", repo + "/tree/main/benchmarks/ai-coach"],
     [t("hub.browser"), "browserBody", "manual", sources + "browser"],
     ["Raycast", "raycast", "manual", "https://github.com/dream77r/extensions/tree/endurance-hunters/extensions/endurance-hunters"],
     ["VS Code", "vscode", "manual", sources + "vscode"],

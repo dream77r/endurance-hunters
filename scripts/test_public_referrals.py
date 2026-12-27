@@ -24,7 +24,7 @@ class PublicReferralsTests(unittest.TestCase):
                          {(path, "unknown"): 1 for path in paths})
 
     def test_resources(self):
-        self.assertEqual(len(PATHS), 90)
+        self.assertEqual(len(PATHS), 106)
         self.assertEqual(report([
             event("/tools/pace?discard"),
             event("/en/guides/10k-pacing", "https://community.obsidian.md/test"),

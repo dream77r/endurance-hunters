@@ -16,9 +16,17 @@ const guides: Record<typeof guideSlugs[number], Guide> = {
       "https://runalyze.com/help/article/vo2max",
     ],
   },
+  "intervals-icu-alternative": {
+    next: "/guides/docker-self-host",
+    sources: [
+      "https://www.intervals.icu/features/open-api/",
+      "https://www.intervals.icu/pricing/",
+      project,
+    ],
+  },
   "strava-archive": { next: "/guides/fit-gpx-tcx", sources: [strava] },
   "fit-gpx-tcx": {
-    next: "/tools/tcx-to-gpx",
+    next: "/tools/fit-converter",
     sources: [
       "https://developer.garmin.com/fit/file-types/activity",
       "https://www.topografix.com/GPX.asp",
@@ -36,9 +44,27 @@ const guides: Record<typeof guideSlugs[number], Guide> = {
       "https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization",
     ],
   },
+  "chatgpt-claude-ai-coach": {
+    next: "/ai",
+    sources: [
+      "https://modelcontextprotocol.io/registry/about",
+      "https://developers.openai.com/plugins/concepts/plugins",
+      "https://claude.com/docs/directory/publish",
+    ],
+  },
   "10k-pacing": {
     next: "/tools/pace",
     sources: [roadRules],
+  },
+  "marathon-pacing-330": {
+    next: "/tools/race-plan#marathon",
+    sources: [roadRules],
+  },
+  "half-ironman-5h": {
+    next: "/tools/triathlon#half",
+    sources: [
+      "https://www.ironman.com/training/getting-started/first-ironman-703-triathlon-experience",
+    ],
   },
   "zwift-zwo": { next: "/workouts", sources: ["https://support.zwift.com/en_us/-ryGOTVEPs"] },
   "compare-training-diaries": {

@@ -1,0 +1,48 @@
+services:
+  endurance-hunters-db:
+    image: timescale/timescaledb:latest-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: endurance
+      POSTGRES_USER: endurance
+      POSTGRES_PASSWORD: ${EH_DB_PASSWORD}
+    volumes:
+      - ${APP_DATA_DIR}/data/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U endurance -d endurance"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - tipi_main_network
+
+  api:
+    image: ghcr.io/dream77r/endurance-hunters-api:latest
+    restart: unless-stopped
+    environment:
+      INGESTION_WORKER: "true"
+      ENDURANCE_ENV: selfhost
+      DATABASE_URL: postgresql+asyncpg://endurance:${EH_DB_PASSWORD}@endurance-hunters-db:5432/endurance
+      SECRET_KEY: ${EH_SECRET_KEY}
+      WEBAUTHN_RP_ID: ${APP_DOMAIN}
+      WEBAUTHN_ORIGIN: https://${APP_DOMAIN}
+      PUBLIC_ORIGIN: https://${APP_DOMAIN}
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_PATH: /data/activities
+    volumes:
+      - ${APP_DATA_DIR}/data/activities:/data/activities
+    depends_on:
+      endurance-hunters-db:
+        condition: service_healthy
+    networks:
+      - tipi_main_network
+
+  endurance-hunters:
+    image: ghcr.io/dream77r/endurance-hunters-web:latest
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - ${APP_PORT}:80
+    networks:
+      - tipi_main_network
