@@ -1,5 +1,6 @@
 export const SESSION_STORAGE_KEY = "eh_access_token";
 export const SESSION_USER_KEY = "eh_user_id";
+export const SESSION_CHANGED_EVENT = "eh-session-changed";
 export const SESSION_CLEARED_EVENT = "eh-session-cleared";
 
 export function readSessionToken(): string | null {
@@ -30,6 +31,7 @@ export function saveSessionToken(token: string, userId?: string, demo = false): 
     if (demo) window.localStorage.setItem(DEMO_KEY, "1");
     else window.localStorage.removeItem(DEMO_KEY);
     if (userId) window.localStorage.setItem(SESSION_USER_KEY, userId);
+    window.dispatchEvent(new Event(SESSION_CHANGED_EVENT));
   } catch {
     // Ignore storage quota or private-mode restrictions; in-memory auth still works.
   }
@@ -49,6 +51,7 @@ export function clearSessionToken(): void {
     window.localStorage.removeItem(SESSION_STORAGE_KEY);
     window.localStorage.removeItem(SESSION_USER_KEY);
     window.localStorage.removeItem(DEMO_KEY);
+    window.dispatchEvent(new Event(SESSION_CHANGED_EVENT));
   } catch {
     // Ignore storage access errors.
   }

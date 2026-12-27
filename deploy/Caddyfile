@@ -1,13 +1,20 @@
 # Caddy для self-host: статика PWA + reverse proxy к FastAPI.
 # Compose публикует HTTP на 127.0.0.1. Внешний HTTPS обслуживает прокси на хосте.
-
 {
 	admin off
 	auto_https off
 }
 
+(app_shell) {
+	header X-Robots-Tag "noindex, nofollow"
+	header Cache-Control "no-store"
+	rewrite * /app.html
+	file_server
+}
+
 :80 {
 	encode zstd gzip
+	root * /srv/web
 
 	header {
 		X-Content-Type-Options nosniff
@@ -18,17 +25,37 @@
 	# REST + WebSocket + MCP живут за /api/*
 	@api path /api/* /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server
 	handle @api {
+		header X-Robots-Tag "noindex, nofollow"
 		reverse_proxy api:8000
 	}
 
 	handle /mcp/* {
+		header X-Robots-Tag "noindex, nofollow"
 		reverse_proxy api:8000
 	}
 
-	# SPA-фолбэк для React Router / TanStack Router
-	handle {
-		root * /srv/web
-		try_files {path} /index.html
+	# Only these pages have public HTML. Never fall back to the landing for missing files.
+	redir /en /en/ 308
+	@page path /library /privacy /en/library /en/privacy
+	handle @page {
+		rewrite * {path}.html
 		file_server
+	}
+
+	@static path / /en/ /robots.txt /sitemap.xml /icon.svg /manifest.webmanifest /preview-ru.png /preview-en.png /assets/* /fonts/*
+	handle @static {
+		file_server
+	}
+
+	@app path /calendar /coach /clubs /stats /pro /settings /admin /admin/ /dream /dream/ /oauth/consent
+	@shared path_regexp shared ^/(c/[^/]+|coaches/[^/]+/showcase)/?$
+	handle @app {
+		import app_shell
+	}
+	handle @shared {
+		import app_shell
+	}
+	handle {
+		respond 404
 	}
 }

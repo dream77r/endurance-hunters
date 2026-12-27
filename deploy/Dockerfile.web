@@ -7,7 +7,13 @@ WORKDIR /src/apps/web
 COPY apps/web/package.json apps/web/pnpm-workspace.yaml apps/web/pnpm-lock.yaml ./
 RUN corepack pnpm install --frozen-lockfile
 COPY apps/web ./
-RUN corepack pnpm build
+ARG VITE_PUBLIC_ORIGIN=""
+ARG SERVICE_ORIGIN=""
+# The official service uses a separate OAuth issuer. Other installations opt in.
+RUN case "$SERVICE_ORIGIN" in \
+      https://endurance-hunters.org|https://endurance-hunters.ru) \
+        export VITE_PUBLIC_ORIGIN="${VITE_PUBLIC_ORIGIN:-https://endurance-hunters.ru}" ;; \
+    esac && corepack pnpm build
 
 FROM caddy:2-alpine AS runtime
 

@@ -16,7 +16,8 @@ afterEach(async () => {
 
 it.each(["ru", "en"])("serves a public privacy policy at /privacy (%s)", async (lang) => {
   await i18n.changeLanguage(lang);
-  window.history.replaceState({}, "", "/privacy");
+  const home = lang === "en" ? "/en/" : "/";
+  window.history.replaceState({}, "", home + "privacy");
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({
     demo_enabled: true,
     email_registration_enabled: false,
@@ -26,12 +27,12 @@ it.each(["ru", "en"])("serves a public privacy policy at /privacy (%s)", async (
 
   expect(i18n.t("privacy.operatorBody").includes("@")).toBe(false);
   expect(i18n.t("privacy.rightsBody")).toContain("privacy@endurance-hunters.org");
-  expect(parseRoute("/privacy")).toEqual({ name: "privacy" });
+  expect(parseRoute(home + "privacy")).toEqual({ name: "privacy" });
   render(<App />);
 
   expect(screen.getByRole("heading", { name: i18n.t("privacy.title") })).toBeVisible();
   expect(screen.getByText(i18n.t("privacy.updated"))).toBeVisible();
   expect(screen.getByText(i18n.t("privacy.dataTitle"))).toBeVisible();
   expect(screen.getByText(i18n.t("privacy.rightsTitle"))).toBeVisible();
-  expect(screen.getByRole("link", { name: i18n.t("privacy.back") })).toHaveAttribute("href", "/");
+  expect(screen.getByRole("link", { name: i18n.t("privacy.back") })).toHaveAttribute("href", home);
 });

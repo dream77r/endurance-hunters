@@ -7,6 +7,12 @@ import sys
 from pathlib import PurePosixPath
 
 REVIEWED = {
+    "apps/web/public/preview-ru.png": (
+        "8443a0af8e6223b9dd07d0d5c75c7c43509a6e2bfffc7b739c4a7ea46ed51244"
+    ),
+    "apps/web/public/preview-en.png": (
+        "63296112be376bb6e50e85eb1d763163e32f25241d858798cb7faa5eb8be83ae"
+    ),
     "apps/api/tests/fixtures/run_relative.fit": (
         "ae893718b2d2ece417e74b272b78ed648e5346ce8de1722b04ac06110aeddcdd"
     ),

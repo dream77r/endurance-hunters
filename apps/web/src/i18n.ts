@@ -64,10 +64,11 @@ void i18n.use(initReactI18next).init({
 
 i18n.on("languageChanged", (language) => {
   const resolved: AppLanguage = language.startsWith("en") ? "en" : "ru";
+  if (typeof document === "undefined") return;
   document.documentElement.lang = resolved;
   writeStoredLanguage(resolved);
 });
 
-document.documentElement.lang = initialLanguage;
+if (typeof document !== "undefined") document.documentElement.lang = initialLanguage;
 
 export default i18n;

@@ -17,6 +17,7 @@ import { formatDuration } from "../format";
 import { Link } from "../router";
 import {
   BODY,
+  CARD,
   INPUT,
   LABEL,
   MUTED,
@@ -764,7 +765,7 @@ export function MethodologyPage({ onPrepare }: { onPrepare?: (recommendation: Na
           <h2>{t("methodology.pageTitle")}</h2>
           <p className="stats-page-sub">{t("methodology.pageSubtitle")}</p>
         </div>
-        <div className="stats-mode-tabs" role="tablist" aria-label={t("methodology.pageTitle")}>
+        {!import.meta.env.SSR && <div className="stats-mode-tabs" role="tablist" aria-label={t("methodology.pageTitle")}>
           <button
             type="button"
             role="tab"
@@ -792,14 +793,22 @@ export function MethodologyPage({ onPrepare }: { onPrepare?: (recommendation: Na
           >
             {t("methodology.tabScience")}
           </button>
-        </div>
+        </div>}
       </div>
 
-      <MethodologyCatalogue
+      {!import.meta.env.SSR && <MethodologyCatalogue
         onPrepare={onPrepare}
         activeTab={tab}
         onTabChange={setTab}
-      />
+      />}
+      <section className={CARD}>
+        <h3>{t("publicPage.guide")}</h3>
+        <p className={BODY}>{t("publicPage.libraryDescription")}</p>
+        <ul className="mt-3 list-disc space-y-2 pl-5">
+          {[0, 1, 2].map(i => <li key={i} className={BODY}>{t(`publicPage.goals.${i}`)}</li>)}
+        </ul>
+        {import.meta.env.SSR && <p className={MUTED}>{t("publicPage.js")}</p>}
+      </section>
     </main>
   );
 }

@@ -187,10 +187,10 @@ export default function App() {
             </svg>{t("brand.name")}
           </Link></h1>
           {primary && <nav className="daily-nav" aria-label={t("nav.label")}>{links(true)}</nav>}
-          {primary && <div className="header-theme"><GitHubLink /><ThemeToggle /></div>}
+          {primary && <div className="header-theme"><GitHubLink fetchStars={false} /><ThemeToggle /></div>}
           {!primary && (
             <div className="journal-header-tools">
-              <GitHubLink />
+              <GitHubLink fetchStars={false} />
               <ThemeToggle />
               <LanguageToggle />
             </div>
@@ -251,8 +251,8 @@ export default function App() {
                   </Link>
                 </div>
               )}
-              {primary && <div className="journal-profile"><GitHubLink /><ThemeToggle /><LanguageToggle />{account}</div>}
-              {!primary && <div className="journal-profile"><GitHubLink /><ThemeToggle /></div>}
+              {primary && <div className="journal-profile"><GitHubLink fetchStars={false} /><ThemeToggle /><LanguageToggle />{account}</div>}
+              {!primary && <div className="journal-profile"><GitHubLink fetchStars={false} /><ThemeToggle /></div>}
             </div>
           </details>
         </div>

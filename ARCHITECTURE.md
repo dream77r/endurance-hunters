@@ -34,6 +34,14 @@ endurance-hunters/
 - **Python API (`apps/api`):** owns PostgreSQL 17 + TimescaleDB transactions (UUIDv7 primary keys, 1 Hz hypertables, `SELECT ... FOR UPDATE SKIP LOCKED` queue with no required Redis), Argon2id / Passkey (WebAuthn) / Telegram OIDC auth, co-coach ACLs with row-locked instant revocation, and the OAuth 2.1 MCP gateway.
 - **Web PWA (`apps/web`):** static Vite build served by Caddy; bilingual (`en`/`ru`) editorial UI with a calm noise-free morning view and separate Pro Analytics charts.
 
+### Public HTML and private sessions
+
+`corepack pnpm build` in `apps/web` renders the landing, library and privacy policy in Russian and English from the local React components and translations. The build reads no training data. Caddy serves these six documents, static assets and an explicit list of SPA routes. Unknown paths return 404. API authorization remains independent of crawler instructions. Shared challenge and coach pages use the unindexed shell.
+
+Self-hosted builds default to `noindex` with no sitemap. Set the build argument `VITE_PUBLIC_ORIGIN` only for a public site (bare HTTPS origin, no trailing slash). Compose passes it through from the environment. Rebuild to change the origin. The sitemap lists only the six public URLs. The wildcard rule permits search crawlers on public pages and the separate GPTBot rule opts out of training. Run `node scripts/check-public.mjs` from `apps/web` with the same environment and Caddy on PATH to check local HTTP responses.
+
+For the official service origins only, the Docker build defaults to the public .ru domain independently of the OAuth issuer.
+
 ## 3. Open-Core boundary (`ExtensionRegistry`)
 
 | Port (`core/extensions.py`) | Purpose | Self-host default |
