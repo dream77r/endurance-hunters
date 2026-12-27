@@ -213,6 +213,11 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
     value: "",
     effective_from: todayIso(),
   });
+  type PlanTool = "all" | "workout" | "thresholds" | "shift" | "proposals";
+  const [activeTool, setActiveTool] = useState<PlanTool>(() =>
+    new URLSearchParams(location.search).get("tool") === "thresholds" ? "thresholds" : "all",
+  );
+  const planSettingsRef = useRef<HTMLDetailsElement>(null);
 
   const locale = i18n.language.startsWith("en") ? "en" : "ru";
   const withLocale = (path: string) =>
@@ -230,11 +235,12 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
     return () => exportRequest.current?.abort();
   }, [planId, workoutForm.device, exportFormat, workouts, locale, hasSession]);
 
-  function openTool(id: string) {
+  function openTool(id: Exclude<PlanTool, "all">) {
+    setActiveTool(id);
+    const tools = planSettingsRef.current ?? document.getElementById("tool-" + id)?.closest("details");
+    if (tools) tools.open = true;
     const heading = document.getElementById("tool-" + id);
-    const tools = heading?.closest("details");
-    if (tools && heading) {
-      tools.open = true;
+    if (heading) {
       heading.focus();
       heading.scrollIntoView?.({ block: "start" });
     }
@@ -897,16 +903,31 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
           setCreatingFirst(true);
           if (seasonForm.current) { seasonForm.current.open = true; seasonForm.current.querySelector("input")?.focus(); }
         }} onChanged={() => { if (!athlete) void loadWorkouts(planId); }} />}
-      {hasSession && !athlete && <details className="journal-fold calendar-plan-settings mt-8">
-      <summary>{t("planner.planSettings")}</summary>
+      {hasSession && !athlete && <details ref={planSettingsRef} className="journal-fold calendar-plan-settings mt-8">
+      <summary>
+        <span>{t("planner.planSettings")}</span>
+        {proposals.length > 0 && <span className="calendar-tools-badge">{proposals.length}</span>}
+      </summary>
       <div className="calendar-plan-panel">
       <nav className="season-tools" aria-label={t("planner.tools")}>
+        {(["all", "workout", "thresholds", "shift", "proposals"] as const).map((tool) => (
+          <button
+            key={tool}
+            type="button"
+            aria-pressed={activeTool === tool}
+            className={activeTool === tool ? "season-tool-pill is-active" : "season-tool-pill"}
+            onClick={() => setActiveTool(tool)}
+          >
+            {tool === "all" ? t("planner.toolAll") : t(`planner.tool_${tool}`)}
+            {tool === "proposals" && proposals.length > 0 ? ` (${proposals.length})` : ""}
+          </button>
+        ))}
         <Link to="/library">{t("planner.chooseSeason")}</Link>
       </nav>
       {planId && workouts.length > 0 && <details className="mt-4"><summary>{t("calendar.workoutsTitle")}</summary>
         <ul>{workouts.map(w => <li key={w.id}>{w.scheduled_date} · {w.name}</li>)}</ul></details>}
 
-      <section className={`mt-6 ${CARD}`}>
+      <section className={`mt-6 ${CARD}`} hidden={activeTool !== "all" && activeTool !== "workout"}>
         <h3 id="tool-workout" tabIndex={-1} className={SECTION_TITLE}>{t("workout.title")}</h3>
         <form className="mt-4 grid gap-3" onSubmit={previewDevice}>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -1093,8 +1114,11 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
         ) : null}
       </section>
 
-      <section className="mt-6 grid gap-4 sm:grid-cols-2 season-settings">
-        <div className={CARD}>
+      <section
+        className={`mt-6 grid gap-4 season-settings${activeTool === "all" ? " sm:grid-cols-2" : ""}`}
+        hidden={activeTool !== "all" && activeTool !== "thresholds" && activeTool !== "shift"}
+      >
+        <div className={CARD} hidden={activeTool !== "all" && activeTool !== "thresholds"}>
           <h3 id="tool-thresholds" tabIndex={-1} className={SECTION_TITLE}>{t("thresholds.title")}</h3>
           <p className={`mt-1 text-xs ${MUTED}`}>{t("thresholds.hint")}</p>
           {thresholds.length === 0 ? (
@@ -1217,7 +1241,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
           <ThresholdsGuide />
         </div>
 
-        <div className={CARD}>
+        <div className={CARD} hidden={activeTool !== "all" && activeTool !== "shift"}>
           <h3 id="tool-shift" tabIndex={-1} className={SECTION_TITLE}>{t("shift.title")}</h3>
           <p className={MUTED}>{t(planId ? "shift.hint" : "shift.choose")}</p>
           <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -1257,7 +1281,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
         </div>
       </section>
 
-      <section className={`mt-6 ${CARD}`}>
+      <section className={`mt-6 ${CARD}`} hidden={activeTool !== "all" && activeTool !== "proposals"}>
         <h3 id="tool-proposals" tabIndex={-1} className={SECTION_TITLE}>{t("proposals.title")}</h3>
         {proposals.length === 0 ? (
           <p className={`mt-2 ${MUTED}`}>{t("proposals.empty")}</p>

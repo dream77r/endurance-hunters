@@ -17,6 +17,7 @@ import { SessionFeedback } from "../components/SessionFeedback";
 import { ShareCardModal } from "../components/LazyShareCardModal";
 import { TagPicker } from "../components/TagPicker";
 import { SessionChange } from "../components/SessionChange";
+import { WorkoutProfileBar } from "../components/WorkoutProfileBar";
 import { Link } from "../router";
 import {
   BODY,
@@ -454,9 +455,6 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                 >
                   {t(refreshing ? "morning.refreshing" : "morning.refresh")}
                 </button>
-                <Link to="/settings#garmin" className="today-btn-ghost">
-                  {t("morning.manageSync")}
-                </Link>
               </div>
             )}
           </div>
@@ -475,7 +473,14 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
               </li>
             ))}
           </ul>
-          {!demo && fresh.count < 3 && <p className="mt-2 text-xs text-[var(--eh-ink-2)]">{t("morning.retryHint")}</p>}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            {!demo && fresh.count < 3 && <p className="text-xs text-[var(--eh-ink-2)]">{t("morning.retryHint")}</p>}
+            {!demo && (
+              <Link to="/settings#garmin" className="today-card-link">
+                {t("morning.manageSync")}
+              </Link>
+            )}
+          </div>
         </div>
       )}
 
@@ -489,98 +494,101 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
       )}
 
       <div className="today-layout">
-        <div className="today-main">
-          {windowData && (
-            <section className="today-hero-card" data-tone={verdictTone} aria-label={t("morning.recovery")}>
-              <div className="today-hero-head">
+        {windowData && (
+          <section className="today-hero-card" data-tone={verdictTone} aria-label={t("morning.recovery")}>
+            <div className="today-hero-head">
+              <div className="today-eyebrow-row">
+                <span className="today-tone-dot" data-tone={verdictTone} aria-hidden="true" />
                 <h3 className="today-eyebrow">{t("today.stateTitle")}</h3>
-                <h4 className="today-verdict">{headline}</h4>
-                {todaySentence && <p data-sentence="today" className="today-verdict-explain">{todaySentence}</p>}
-                {visibleReasons.length > 0 && (
-                  <ul className="today-reasons" aria-label={t("verdict.label")}>
-                    {visibleReasons.map(reason => (
-                      <li key={reason} className="today-reason-chip">{t(`reasons.${reason}`)}</li>
-                    ))}
-                  </ul>
-                )}
               </div>
-
-              {hasCoreMeasurements ? (
-                <div className="today-metrics-block">
-                  <ul className="today-metrics-grid">
-                    {sleep && readingRow("sleep_duration_minutes", t("today.sleep"), duration(Math.round(sleep.value) * 60))}
-                    {hrv && readingRow(hrvKey, t("morning.hrv"), Math.round(hrv.value) + " " + t("unit.ms"))}
-                    {rhr && readingRow("resting_heart_rate_bpm", t("today.rhr"), Math.round(rhr.value) + " " + t("unit.bpm"))}
-                    {stress && readingRow("daytime_stress", t("today.stress"), String(Math.round(stress.value)))}
-                  </ul>
-
-                  <div className="today-metrics-footer">
-                    {Boolean(windowData.range_days) && Object.keys(windowData.personal_ranges ?? {}).length > 0 && (
-                      <button
-                        type="button"
-                        className="today-inline-toggle"
-                        aria-expanded={rangeHelpOpen}
-                        onClick={() => setRangeHelpOpen(open => !open)}
-                      >
-                        {t("morning.rangeWindow", { days: windowData.range_days })}
-                      </button>
-                    )}
-                    {dailyDetails.some(key => windowData.metrics[key] != null) && (
-                      <button
-                        type="button"
-                        className="today-inline-toggle"
-                        aria-expanded={moreMeasurementsOpen}
-                        aria-controls="today-more-measurements"
-                        onClick={() => setMoreMeasurementsOpen(open => !open)}
-                      >
-                        {t("today.measurementDetails")}
-                      </button>
-                    )}
-                  </div>
-
-                  {rangeHelpOpen && Boolean(windowData.range_days) && (
-                    <p className="today-range-help">{t("morning.rangeHelp", { min: windowData.range_min_days })}</p>
-                  )}
-
-                  {dailyDetails.some(key => windowData.metrics[key] != null) && (
-                    <ul
-                      id="today-more-measurements"
-                      className="today-extra-metrics divide-y divide-[var(--eh-border)]"
-                      hidden={!moreMeasurementsOpen}
-                    >
-                      {dailyDetails.map(key => {
-                        const reading = windowData.metrics[key];
-                        return reading && readingRow(key, t("garmin." + key), String(reading.value), "row");
-                      })}
-                    </ul>
-                  )}
-                </div>
-              ) : (
-                <div className="today-empty-metrics">
-                  <p className={BODY}>{t("morning.noMeasurements")}</p>
-                  {!demo && !firstStep && !hasSource && !needsConnection && (
-                    <Link to="/settings#garmin" className="journal-link mt-1">{t("today.import")}</Link>
-                  )}
-                </div>
-              )}
-            </section>
-          )}
-
-          <section className="today-card" aria-label={t("today.planTitle")}>
-            <div className="today-card-head">
-              <h3>{t("today.planTitle")}</h3>
-              {windowData && (demo || hasPlan || sessions == null) && (
-                <Link to="/calendar" className="today-card-link">
-                  {t(sessions?.length ? "today.openWorkout" : "morning.openCalendar")}
-                </Link>
+              <h4 className="today-verdict">{headline}</h4>
+              {todaySentence && <p data-sentence="today" className="today-verdict-explain">{todaySentence}</p>}
+              {visibleReasons.length > 0 && (
+                <ul className="today-reasons" aria-label={t("verdict.label")}>
+                  {visibleReasons.map(reason => (
+                    <li key={reason} className="today-reason-chip">{t(`reasons.${reason}`)}</li>
+                  ))}
+                </ul>
               )}
             </div>
 
-            {sessions && sessions.length > 0 && (
-              <div className="today-sessions-list">
-                {sessions.map(session => (
-                  <details key={session.id} className="today-session-item">
-                    <summary className="today-session-summary">
+            {hasCoreMeasurements ? (
+              <div className="today-metrics-block">
+                <ul className="today-metrics-grid">
+                  {sleep && readingRow("sleep_duration_minutes", t("today.sleep"), duration(Math.round(sleep.value) * 60))}
+                  {hrv && readingRow(hrvKey, t("morning.hrv"), Math.round(hrv.value) + " " + t("unit.ms"))}
+                  {rhr && readingRow("resting_heart_rate_bpm", t("today.rhr"), Math.round(rhr.value) + " " + t("unit.bpm"))}
+                  {stress && readingRow("daytime_stress", t("today.stress"), String(Math.round(stress.value)))}
+                </ul>
+
+                <div className="today-metrics-footer">
+                  {Boolean(windowData.range_days) && Object.keys(windowData.personal_ranges ?? {}).length > 0 && (
+                    <button
+                      type="button"
+                      className="today-inline-toggle"
+                      aria-expanded={rangeHelpOpen}
+                      onClick={() => setRangeHelpOpen(open => !open)}
+                    >
+                      {t("morning.rangeWindow", { days: windowData.range_days })}
+                    </button>
+                  )}
+                  {dailyDetails.some(key => windowData.metrics[key] != null) && (
+                    <button
+                      type="button"
+                      className="today-inline-toggle"
+                      aria-expanded={moreMeasurementsOpen}
+                      aria-controls="today-more-measurements"
+                      onClick={() => setMoreMeasurementsOpen(open => !open)}
+                    >
+                      {t("today.measurementDetails")}
+                    </button>
+                  )}
+                </div>
+
+                {rangeHelpOpen && Boolean(windowData.range_days) && (
+                  <p className="today-range-help">{t("morning.rangeHelp", { min: windowData.range_min_days })}</p>
+                )}
+
+                {dailyDetails.some(key => windowData.metrics[key] != null) && (
+                  <ul
+                    id="today-more-measurements"
+                    className="today-extra-metrics divide-y divide-[var(--eh-border)]"
+                    hidden={!moreMeasurementsOpen}
+                  >
+                    {dailyDetails.map(key => {
+                      const reading = windowData.metrics[key];
+                      return reading && readingRow(key, t("garmin." + key), String(reading.value), "row");
+                    })}
+                  </ul>
+                )}
+              </div>
+            ) : (
+              <div className="today-empty-metrics">
+                <p className={BODY}>{t("morning.noMeasurements")}</p>
+                {!demo && !firstStep && !hasSource && !needsConnection && (
+                  <Link to="/settings#garmin" className="journal-link mt-1">{t("today.import")}</Link>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        <section className="today-card today-plan-card" aria-label={t("today.planTitle")}>
+          <div className="today-card-head">
+            <h3 className="today-section-kicker">{t("today.planTitle")}</h3>
+            {windowData && (demo || hasPlan || sessions == null) && (
+              <Link to="/calendar" className="today-card-link">
+                {t(sessions?.length ? "today.openWorkout" : "morning.openCalendar")}
+              </Link>
+            )}
+          </div>
+
+          {sessions && sessions.length > 0 && (
+            <div className="today-sessions-list">
+              {sessions.map(session => (
+                <details key={session.id} className="today-session-item">
+                  <summary className="today-session-summary">
+                    <span className="today-session-head">
                       <span className="today-session-name">{session.name}</span>
                       <span className="today-session-meta">
                         {[
@@ -588,19 +596,21 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                           session.done && t("availability.linked"),
                         ].filter(Boolean).join(" · ")}
                       </span>
-                    </summary>
-                    <div className="today-session-body">
-                      <p className="whitespace-pre-line text-sm text-[var(--eh-ink-2)] [overflow-wrap:anywhere]">{session.dsl}</p>
-                      <SessionFeedback
-                        path={`/calendar/${session.owner}/plans/${session.plan_id}/workouts/${session.id}/feedback`}
-                        athlete
-                        readOnly={demo}
-                      />
-                    </div>
-                  </details>
-                ))}
-              </div>
-            )}
+                    </span>
+                    {session.dsl && <WorkoutProfileBar dsl={session.dsl} as="span" />}
+                  </summary>
+                  <div className="today-session-body">
+                    <p className="whitespace-pre-line text-sm text-[var(--eh-ink-2)] [overflow-wrap:anywhere]">{session.dsl}</p>
+                    <SessionFeedback
+                      path={`/calendar/${session.owner}/plans/${session.plan_id}/workouts/${session.id}/feedback`}
+                      athlete
+                      readOnly={demo}
+                    />
+                  </div>
+                </details>
+              ))}
+            </div>
+          )}
 
             {garminEvents.map((title, index) => (
               <div className="today-garmin-plan" key={index}>
@@ -730,131 +740,72 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                 </p>
               </div>
             )}
-          </section>
-        </div>
+        </section>
 
-        <aside className="today-side">
-          {showChecklist && (
-            <section className="today-card" aria-label={t("today.checklistTitle")}>
-              <div className="today-card-head">
-                <h3>{t("today.checklistTitle")}</h3>
-                <button type="button" className="today-card-link" onClick={hideChecklist}>
-                  {t("today.checklistHide")}
-                </button>
-              </div>
-              <p className="text-xs text-[var(--eh-ink-2)]">
-                {t("today.checklistProgress", { done: checklistDone, total: checklistSteps.length })}
-              </p>
-              <div
-                role="progressbar"
-                aria-label={t("today.checklistProgress", { done: checklistDone, total: checklistSteps.length })}
-                aria-valuemin={0}
-                aria-valuemax={checklistSteps.length}
-                aria-valuenow={checklistDone}
-                className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--eh-border)]"
-              >
-                <div
-                  className="h-full rounded-full bg-[var(--eh-salmon)] transition-all"
-                  style={{ width: `${(checklistDone / checklistSteps.length) * 100}%` }}
-                />
-              </div>
-              <ul className="mt-3 space-y-2">
-                {checklistSteps.map(step => (
-                  <li key={step.key} className="flex items-start gap-2 text-sm leading-snug">
-                    <span
-                      aria-label={step.done ? t("today.checklistDone") : t("today.checklistTodo")}
-                      className={step.done ? "mt-0.5 text-[var(--eh-salmon)]" : "mt-0.5 text-[var(--eh-ink-3)]"}
-                    >
-                      {step.done ? "✓" : "○"}
-                    </span>
-                    {step.to ? (
-                      <Link
-                        to={step.to}
-                        className={step.done ? "text-[var(--eh-ink-3)] line-through" : "text-[var(--eh-ink)] underline underline-offset-4"}
-                      >
-                        {step.label}
-                      </Link>
-                    ) : (
-                      <span className={step.done ? "text-[var(--eh-ink-3)] line-through" : "text-[var(--eh-ink)]"}>
-                        {step.label}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {firstStep && (
-            <section className="today-first-card" aria-label={t("today.firstStepTitle")}>
-              <h3>{t("today.firstStepTitle")}</h3>
-              <p className="mt-1 text-sm text-[var(--eh-ink-2)]">{t("today.firstStepBody")}</p>
-              <Link className="journal-action mt-3" to="/settings#device-files">
-                {t("today.firstStepAction")}
-              </Link>
-            </section>
-          )}
-
-          {windowData && (!demo || checkinState) && (
-            <section className="today-card today-checkin-card" aria-label={t("today.feelingTitle")}>
-              <div className="today-card-head">
-                <div>
-                  <div className="today-title-with-tip">
-                    <h3>{t("today.feelingTitle")}</h3>
-                    <HelpTip text={t("helpTip.today")} />
-                  </div>
-                  <p className="mt-0.5 text-xs text-[var(--eh-ink-3)]">{t("checkin.dayHint")}</p>
-                  {checkinState && !checkinOpen && (
-                    <p className="mt-0.5 text-xs font-semibold text-[var(--eh-salmon-deep)]">{t("checkin.saved")}</p>
-                  )}
+        {windowData && (!demo || checkinState) && (
+          <section className="today-card today-checkin-card" aria-label={t("today.feelingTitle")}>
+            <div className="today-card-head">
+              <div>
+                <div className="today-title-with-tip">
+                  <h3 className="today-section-kicker">{t("today.feelingTitle")}</h3>
+                  <HelpTip text={t("helpTip.today")} />
                 </div>
-                {checkinState && (
-                  <button
-                    type="button"
-                    className="today-card-link"
-                    aria-expanded={checkinOpen}
-                    onClick={() => setCheckinOpen(open => !open)}
-                  >
-                    {t(checkinOpen ? "common.close" : demo ? "morning.feeling" : "planner.edit")}
-                  </button>
+                {!checkinState && (
+                  <p className="mt-0.5 text-xs text-[var(--eh-ink-3)]">{t("checkin.dayHint")}</p>
+                )}
+                {checkinState && !checkinOpen && (
+                  <p className="mt-0.5 text-xs font-semibold text-[var(--eh-salmon-deep)]">{t("checkin.saved")}</p>
                 )}
               </div>
-
-              {checkinState && !checkinOpen && (
-                <dl className="today-checkin-summary">
-                  <div>
-                    <dt>{t("checkin.fatigue")}</dt>
-                    <dd>{checkinState.fatigue} · {t("checkin.fatigue_" + checkinState.fatigue)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t("checkin.sleepQuality")}</dt>
-                    <dd>
-                      {checkinState.sleep_quality != null
-                        ? `${checkinState.sleep_quality} · ${t("checkin.sleep_" + checkinState.sleep_quality)}`
-                        : noData}
-                    </dd>
-                  </div>
-                  {checkinState.note && (
-                    <div className="today-checkin-note">
-                      <dt>{t("checkin.note")}</dt>
-                      <dd>{checkinState.note}</dd>
-                    </div>
-                  )}
-                  {checkinState.tags && checkinState.tags.length > 0 && (
-                    <div className="today-checkin-tags">
-                      {checkinState.tags.map(tag => (
-                        <span key={tag} className="today-reason-chip">{t("contextTags." + tag)}</span>
-                      ))}
-                    </div>
-                  )}
-                </dl>
+              {checkinState && (
+                <button
+                  type="button"
+                  className="today-card-link"
+                  aria-expanded={checkinOpen}
+                  onClick={() => setCheckinOpen(open => !open)}
+                >
+                  {t(checkinOpen ? "common.close" : demo ? "morning.feeling" : "planner.edit")}
+                </button>
               )}
+            </div>
 
-              {checkinOpen && (
-                <form className="today-checkin-form" onSubmit={submitCheckin}>
-                  <label className="block space-y-1">
+            {checkinState && !checkinOpen && (
+              <dl className="today-checkin-summary">
+                <div>
+                  <dt>{t("checkin.fatigue")}</dt>
+                  <dd>{checkinState.fatigue} · {t("checkin.fatigue_" + checkinState.fatigue)}</dd>
+                </div>
+                <div>
+                  <dt>{t("checkin.sleepQuality")}</dt>
+                  <dd>
+                    {checkinState.sleep_quality != null
+                      ? `${checkinState.sleep_quality} · ${t("checkin.sleep_" + checkinState.sleep_quality)}`
+                      : noData}
+                  </dd>
+                </div>
+                {checkinState.note && (
+                  <div className="today-checkin-note">
+                    <dt>{t("checkin.note")}</dt>
+                    <dd>{checkinState.note}</dd>
+                  </div>
+                )}
+                {checkinState.tags && checkinState.tags.length > 0 && (
+                  <div className="today-checkin-tags">
+                    {checkinState.tags.map(tag => (
+                      <span key={tag} className="today-reason-chip">{t("contextTags." + tag)}</span>
+                    ))}
+                  </div>
+                )}
+              </dl>
+            )}
+
+            {checkinOpen && (
+              <form className="today-checkin-form" onSubmit={submitCheckin}>
+                <div className="today-scale-field">
+                  <label className="today-scale-head">
                     <span className={LABEL}>{t("checkin.fatigue")}</span>
                     <select
-                      className={INPUT}
+                      className="today-compact-select"
                       aria-label={t("checkin.fatigue")}
                       disabled={demo || saving}
                       value={fatigue}
@@ -867,10 +818,28 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                       ))}
                     </select>
                   </label>
-                  <label className="block space-y-1">
+                  <div className="today-scale-pills" data-scale="fatigue">
+                    {[1, 2, 3, 4, 5].map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={fatigue === value ? "today-scale-pill is-active" : "today-scale-pill"}
+                        aria-pressed={fatigue === value}
+                        aria-label={`${t("checkin.fatigue")}: ${value} · ${t("checkin.fatigue_" + value)}`}
+                        disabled={demo || saving}
+                        onClick={() => editDraft({ fatigue: value })}
+                      >
+                        {value}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="today-scale-field">
+                  <label className="today-scale-head">
                     <span className={LABEL}>{t("checkin.sleepQuality")}</span>
                     <select
-                      className={INPUT}
+                      className="today-compact-select"
                       aria-label={t("checkin.sleepQuality")}
                       disabled={demo || saving}
                       value={sleepQuality ?? ""}
@@ -884,42 +853,122 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                       ))}
                     </select>
                   </label>
-                  <label className="block space-y-1">
-                    <span className={LABEL}>
-                      {t("checkin.note")} · {t("common.optional")}
-                    </span>
-                    <textarea
-                      rows={3}
-                      className={INPUT}
-                      aria-label={t("checkin.note")}
-                      placeholder={t("checkin.notePlaceholder")}
-                      maxLength={280}
-                      disabled={demo || saving}
-                      value={note}
-                      onChange={(event) => editDraft({ note: event.target.value })}
-                    />
-                  </label>
-                  <div>
-                    <TagPicker
-                      tags={tags}
-                      options={CHECKIN_TAGS}
-                      onChange={(value) => { editDraft({ tags: value }); setSaved(false); }}
-                      disabled={demo || saving}
-                      label={t("contextTags.checkinTitle")}
-                    />
+                  <div className="today-scale-pills" data-scale="sleep">
+                    {[1, 2, 3, 4, 5].map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={sleepQuality === value ? "today-scale-pill is-active" : "today-scale-pill"}
+                        aria-pressed={sleepQuality === value}
+                        aria-label={`${t("checkin.sleepQuality")}: ${value} · ${t("checkin.sleep_" + value)}`}
+                        disabled={demo || saving}
+                        onClick={() => editDraft({ sleep_quality: sleepQuality === value ? null : value })}
+                      >
+                        {value}
+                      </button>
+                    ))}
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <button type="submit" className={PRIMARY_BUTTON} disabled={demo || saving}>
-                      {t("checkin.submit")}
-                    </button>
-                    {saved ? <span className="text-xs text-[var(--eh-ink-2)]">{t("common.saved")}</span> : null}
-                  </div>
-                </form>
-              )}
-            </section>
-          )}
-          {windowData && !demo && <WeightJournal key={owner} revision={weightRevision} />}
-        </aside>
+                </div>
+
+                <label className="block space-y-1">
+                  <span className={LABEL}>
+                    {t("checkin.note")} · {t("common.optional")}
+                  </span>
+                  <textarea
+                    rows={2}
+                    className={INPUT}
+                    aria-label={t("checkin.note")}
+                    placeholder={t("checkin.notePlaceholder")}
+                    maxLength={280}
+                    disabled={demo || saving}
+                    value={note}
+                    onChange={(event) => editDraft({ note: event.target.value })}
+                  />
+                </label>
+                <div>
+                  <TagPicker
+                    tags={tags}
+                    options={CHECKIN_TAGS}
+                    onChange={(value) => { editDraft({ tags: value }); setSaved(false); }}
+                    disabled={demo || saving}
+                    label={t("contextTags.checkinTitle")}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button type="submit" className={PRIMARY_BUTTON} disabled={demo || saving}>
+                    {t("checkin.submit")}
+                  </button>
+                  {saved ? <span className="text-xs text-[var(--eh-ink-2)]">{t("common.saved")}</span> : null}
+                </div>
+              </form>
+            )}
+          </section>
+        )}
+
+        {(showChecklist || firstStep || (windowData && !demo)) && (
+          <aside className="today-aux">
+            {showChecklist && (
+              <section className="today-card" aria-label={t("today.checklistTitle")}>
+                <div className="today-card-head">
+                  <h3 className="today-section-kicker">{t("today.checklistTitle")}</h3>
+                  <button type="button" className="today-card-link" onClick={hideChecklist}>
+                    {t("today.checklistHide")}
+                  </button>
+                </div>
+                <p className="text-xs text-[var(--eh-ink-2)]">
+                  {t("today.checklistProgress", { done: checklistDone, total: checklistSteps.length })}
+                </p>
+                <div
+                  role="progressbar"
+                  aria-label={t("today.checklistProgress", { done: checklistDone, total: checklistSteps.length })}
+                  aria-valuemin={0}
+                  aria-valuemax={checklistSteps.length}
+                  aria-valuenow={checklistDone}
+                  className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--eh-border)]"
+                >
+                  <div
+                    className="h-full rounded-full bg-[var(--eh-salmon)] transition-all"
+                    style={{ width: `${(checklistDone / checklistSteps.length) * 100}%` }}
+                  />
+                </div>
+                <ul className="mt-3 space-y-2">
+                  {checklistSteps.map(step => (
+                    <li key={step.key} className="flex items-start gap-2 text-sm leading-snug">
+                      <span
+                        aria-label={step.done ? t("today.checklistDone") : t("today.checklistTodo")}
+                        className={step.done ? "mt-0.5 text-[var(--eh-salmon)]" : "mt-0.5 text-[var(--eh-ink-3)]"}
+                      >
+                        {step.done ? "✓" : "○"}
+                      </span>
+                      {step.to ? (
+                        <Link
+                          to={step.to}
+                          className={step.done ? "text-[var(--eh-ink-3)] line-through" : "text-[var(--eh-ink)] underline underline-offset-4"}
+                        >
+                          {step.label}
+                        </Link>
+                      ) : (
+                        <span className={step.done ? "text-[var(--eh-ink-3)] line-through" : "text-[var(--eh-ink)]"}>
+                          {step.label}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {firstStep && (
+              <section className="today-first-card" aria-label={t("today.firstStepTitle")}>
+                <h3>{t("today.firstStepTitle")}</h3>
+                <p className="mt-1 text-sm text-[var(--eh-ink-2)]">{t("today.firstStepBody")}</p>
+                <Link className="journal-action mt-3" to="/settings#device-files">
+                  {t("today.firstStepAction")}
+                </Link>
+              </section>
+            )}
+            {windowData && !demo && <WeightJournal key={owner} revision={weightRevision} />}
+          </aside>
+        )}
       </div>
 
       {error ? (

@@ -256,7 +256,6 @@ export default function App() {
             </svg>{t("brand.name")}
           </Link></Brand>
           {primary && <nav className="daily-nav" aria-label={t("nav.label")}>{links(true)}</nav>}
-          {primary && <div className="header-theme"><GitHubLink /><ThemeToggle /></div>}
           {!primary && (
             <div className="journal-header-tools">
               <GitHubLink />
@@ -273,7 +272,13 @@ export default function App() {
               }
             }}>
             <summary>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+              {primary && profile ? (
+                <span className="journal-menu-avatar" aria-hidden="true">
+                  <ProfileAvatar profile={profile} />
+                </span>
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+              )}
               <span className={primary ? "" : "sr-only"}>{t(primary ? "nav.more" : "nav.label")}</span>
             </summary>
             <div>

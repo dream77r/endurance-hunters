@@ -52,6 +52,7 @@ describe("App", () => {
     try {
       render(<App />);
       expect(screen.getByRole("link", { name: "Статистика" })).toHaveAttribute("href", "/stats");
+      expect(document.querySelector(".header-theme")).toBeNull();
       fireEvent.click(screen.getByText(i18n.t("nav.more")));
       expect(screen.queryByRole("link", { name: "Тренды Pro" })).not.toBeInTheDocument();
       expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t("common.error"));
