@@ -36,7 +36,7 @@ endurance-hunters/
 
 ### Public HTML and private sessions
 
-`corepack pnpm build` in `apps/web` renders the landing, library, tools, widgets, indoor workouts, workout builder, guides, extensions, AI connection guide and privacy policy in Russian and English from the local React components and translations. The build reads no training data. Caddy serves these 90 documents, static assets and an explicit list of SPA routes. Unknown paths return 404. API authorization remains independent of crawler instructions. Shared challenge and coach pages use the unindexed shell.
+`corepack pnpm build` in `apps/web` renders the landing, library, tools, widgets, indoor workouts, workout builder, guides, extensions, AI connection guide and privacy policy in Russian and English from the local React components and translations. The build reads no training data. Caddy serves these 106 documents, static assets and an explicit list of SPA routes. Unknown paths return 404. API authorization remains independent of crawler instructions. Shared challenge and coach pages use the unindexed shell.
 
 The new routes live in `apps/web/src/resources.ts`. When adding a page, also update the Caddy allowlist and the permitted paths in `scripts/public_referrals.py`. This optional script reads existing JSON access logs on stdin. It only prints public paths, source groups and counts of successful GET requests, including bots and reloads. It does not enable logging.
 
@@ -44,7 +44,7 @@ Calculations, PNG recaps and workout exports run in the browser. Embeds use a sa
 
 The MCP server filters tool discovery by scope and checks access again on invocation. Wellness details and existing plan entries in previews each require their own read permission.
 
-Self-hosted builds default to `noindex` with no sitemap. Set the build argument `VITE_PUBLIC_ORIGIN` only for a public site (bare HTTPS origin, no trailing slash). Compose passes it through from the environment. Rebuild to change the origin. The sitemap lists only those 90 public URLs. The wildcard rule permits search crawlers on public pages and the separate GPTBot rule opts out of training. Run `node scripts/check-public.mjs` from `apps/web` with the same environment and Caddy on PATH to check local HTTP responses.
+Self-hosted builds default to `noindex` with no sitemap. Set the build argument `VITE_PUBLIC_ORIGIN` only for a public site (bare HTTPS origin, no trailing slash). Compose passes it through from the environment. Rebuild to change the origin. The sitemap lists only those 106 public URLs. The wildcard rule permits search crawlers on public pages and the separate GPTBot rule opts out of training. Run `node scripts/check-public.mjs` from `apps/web` with the same environment and Caddy on PATH to check local HTTP responses.
 
 For the official service origins only, the Docker build defaults to the public .ru domain independently of the OAuth issuer.
 

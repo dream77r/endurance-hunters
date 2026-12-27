@@ -37,7 +37,9 @@ try {
   const paths = (await readdir("dist", { recursive: true }))
     .filter(file => file.endsWith(".html") && file !== "app.html")
     .map(file => "/" + file.replace(/(?:index)?\.html$/, "")).sort();
-  assert.equal(paths.length, 90);
+  // Matches publicPaths in src/tests/public-pages.test.ts (53 RU + 53 EN = 106).
+  // Update together with public-pages.test.ts and deploy/Caddyfile when adding or removing public routes.
+  assert.equal(paths.length, 106, "Expected 106 prerendered public pages");
   // The two large dictionaries should be independently cacheable on code-only releases.
   const bundles = await readdir("dist/assets");
   for (const lang of ["ru", "en"])
@@ -46,7 +48,8 @@ try {
   const pattern = new RegExp(config.match(/@page path_regexp page (\S+)/)[1]);
   const wrongSections = paths.filter(path => /\/(tools|guides)\//.test(path))
     .map(path => path.replace(/\/(tools|guides)\//, (_, section) => section === "tools" ? "/guides/" : "/tools/"));
-  assert.equal(wrongSections.length, 70);
+  // Cross-section /tools/ <-> /guides/ swaps must stay off the allowlist and return 404.
+  assert.equal(wrongSections.length, 86, "Expected 86 cross-section /tools/ <-> /guides/ paths");
   for (const url of [...wrongSections, "/guides/unknown", "/tools/unknown"]) {
     assert.ok(!pattern.test(url), "not on the public allowlist " + url);
     await get(url, 404);
@@ -58,7 +61,7 @@ try {
   assert.match(robots.headers.get("content-type"), /^text\/plain/);
   const rules = await robots.text();
   assert.match(rules, /User-agent: GPTBot\nDisallow: \/\n/);
-  assert.match(rules, /User-agent: \*\nAllow: \/\n/);
+  assert.match(rules, /User-agent: \*\nAllow: \/\nDisallow: \/api\/\nDisallow: \/mcp\/\nDisallow: \/oauth\/\n/);
   if (origin) {
     assert.ok(rules.includes("Sitemap: " + origin + "/sitemap.xml"));
     const xml = await get("/sitemap.xml");
