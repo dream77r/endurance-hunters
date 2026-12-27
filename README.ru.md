@@ -1,14 +1,43 @@
 # Endurance Hunters
 
-Общие вопросы и CLA — [hello@endurance-hunters.org](mailto:hello@endurance-hunters.org) · [privacy@endurance-hunters.org](mailto:privacy@endurance-hunters.org) · [security@endurance-hunters.org](mailto:security@endurance-hunters.org)
+**Спокойный open-source дневник и планировщик для бега, велоспорта, плавания и триатлона.**
 
-[English version](README.md) · [Архитектура](ARCHITECTURE.ru.md) · [Участие в разработке](CONTRIBUTING.ru.md) · [Безопасность](SECURITY.ru.md) · [CLA](CLA.ru.md)
+[![Лицензия: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
+[![Живое демо RU](https://img.shields.io/badge/демо-endurance--hunters.ru-16a34a.svg)](https://endurance-hunters.ru)
+[![Self-host RAM](https://img.shields.io/badge/self--host-%3C500%20МБ%20RAM-0f172a.svg)](#первый-запуск-на-своём-компьютере)
+[![MCP OAuth 2.1](https://img.shields.io/badge/ИИ--тренер-MCP%20OAuth%202.1-7c3aed.svg)](#подключение-своего-ии-тренера-по-mcp)
+[![Rust FIT](https://img.shields.io/badge/Rust%20FIT-без%20Garmin%20SDK-ea580c.svg)](ARCHITECTURE.ru.md)
 
-**«Моё утро» помогает решить, что делать с сегодняшней тренировкой.**
+**[Открыть демо без регистрации](https://endurance-hunters.ru)** · **[English version (endurance-hunters.org)](README.md)** · **[Запустить у себя за 3 шага](#первый-запуск-на-своём-компьютере)** · **[Архитектура](ARCHITECTURE.ru.md)** · **[Участие в разработке](CONTRIBUTING.ru.md)**
 
-Откройте дневник и проверьте, за какой день пришли сон, вариабельность сердечного ритма (HRV) и пульс покоя. Рядом видны занятие из календаря и записанная нагрузка. Разверните подробности, чтобы понять подсказку и сравнить показатели с личным диапазоном. Подсказка не заменяет медицинскую консультацию.
+---
 
-Endurance Hunters подходит для бега, велоспорта, плавания и триатлона. Живая версия: **[endurance-hunters.ru](https://endurance-hunters.ru)** (для пользователей из РФ и на русском) · **[endurance-hunters.org](https://endurance-hunters.org)** (основной международный домен). Можно загрузить FIT, GPX и TCX, общаться со встроенным ИИ-тренером (с голосовой диктовкой и форматированным Markdown), подключить своего ИИ-тренера через MCP или создать закрытую Связку для 2–6 человек. Интерфейс и диктовка работают на русском и английском (с автоопределением и запоминанием языка браузера).
+### «Моё утро» — решение по сегодняшней тренировке за 10 секунд
+
+Проверьте свежесть сна, HRV и пульса покоя относительно **личного 30-дневного диапазона**, отметьте самочувствие за 10 секунд и посмотрите сегодняшнюю сессию без визуального шума. *Подсказки носят тренировочный характер и не заменяют врача.*
+
+![Endurance Hunters — экран «Моё утро»](docs/screenshots/my-morning-ru.png)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Календарь, планировщик сезона и предохранители</strong><br />
+      3 оси периодизации, навигатор «Опыт × Цель», Workout DSL, проверка совместимости часов (Garmin, Wahoo, COROS, Suunto, Apple Watch) и предохранитель скачка нагрузки (&gt;12%/нед).
+      <br /><br />
+      <img src="docs/screenshots/calendar-ru.png" alt="Endurance Hunters — Календарь и планировщик сезона" />
+    </td>
+    <td width="50%" valign="top">
+      <strong>Тренды и Аналитика Pro (отдельно от первого экрана)</strong><br />
+      Чистое Rust-ядро 1 Гц: 13 окон MMP, 7 зон мощности Coggan, 5 зон ЧСС Friel, W'bal, decoupling, Durability, тренд EF и история порогов с датами (FTP, LTHR, темп, CSS).
+      <br /><br />
+      <img src="docs/screenshots/analytics-ru.png" alt="Endurance Hunters — Тренды и Аналитика Pro" />
+    </td>
+  </tr>
+</table>
+
+Живая версия: **[endurance-hunters.ru](https://endurance-hunters.ru)** (для пользователей на русском и из РФ) · **[endurance-hunters.org](https://endurance-hunters.org)** (основной международный домен). Загружайте `.fit`, `.gpx` и `.tcx`, общайтесь со встроенным ИИ-тренером (с голосовой диктовкой RU/EN), подключайте своего ИИ-тренера по **MCP** или ведите дисциплину плана в закрытой **Связке** из 2–6 человек.
+
+---
 
 ## Первый запуск на своём компьютере
 
@@ -44,7 +73,7 @@ HTTP доступен на `127.0.0.1`. Для внешнего доступа �
 
 ## Возможности версии 0.1
 
-- **Моё утро** показывает план и фактическую нагрузку, сон, ВСР и пульс покоя относительно личного диапазона за 30 дней. Подробные графики доступны в разделе «Про-аналитика».
+- **Моё утро** показывает план и фактическую нагрузку, сон, ВСР и пульс покоя относительно личного диапазона за 30 дней. Подробные графики доступны в разделе «Тренды → Аналитика Pro».
 - **Импорт тренировок** поддерживает FIT, GPX, TCX, ZIP-архив Strava и Intervals.icu. Дневник учитывает этапы триатлона и транзитные зоны, объединяет дубликаты с разных устройств и позволяет отменить объединение.
 - **Планирование** учитывает цель, опыт и историю порогов. Можно выбрать периодизацию, проверить совместимость с часами и выгрузить тренировки в FIT, ZWO, ERG, MRC или ICS.
 - **ИИ-тренер** принимает голосовые сообщения на русском и английском. Вы решаете, применять ли предложенные изменения плана.
@@ -84,8 +113,10 @@ uv run maturin develop --manifest-path crates/endurance-core/Cargo.toml
 
 Браузерные E2E smoke-тесты на Playwright с моками API: один раз установите Chromium `(cd apps/web && corepack pnpm exec playwright install chromium)`, затем запускайте `(cd apps/web && corepack pnpm test:e2e)`.
 
-## Сторонние компоненты
+## Сторонние компоненты и контакты
 
 В [перечне лицензий зависимостей](DEPENDENCY-LICENSES.tsv) собраны сведения из метаданных пакетов для версий, зафиксированных в Cargo, uv и pnpm. В перечень входят инструменты разработки и пакеты для разных платформ. [Лицензия JetBrains Mono](apps/web/public/fonts/jetbrains-mono/OFL.txt) поставляется вместе со шрифтами.
 
 Образы контейнеров загружаются отдельно. Компоненты [TimescaleDB](https://github.com/timescale/timescaledb/blob/main/LICENSE) распространяются под разными лицензиями. Облачный профиль использует `redis:7-alpine`. У версий 7.2 и 7.4 разные [условия Redis](https://redis.io/legal/licenses/). Перед распространением образов проверьте версии и лицензии их содержимого.
+
+Общие вопросы и CLA — [hello@endurance-hunters.org](mailto:hello@endurance-hunters.org) · [privacy@endurance-hunters.org](mailto:privacy@endurance-hunters.org) · [security@endurance-hunters.org](mailto:security@endurance-hunters.org) · [Безопасность](SECURITY.ru.md) · [CLA](CLA.ru.md)

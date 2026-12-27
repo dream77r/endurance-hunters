@@ -1,14 +1,43 @@
 # Endurance Hunters
 
-General questions and CLA — [hello@endurance-hunters.org](mailto:hello@endurance-hunters.org) · [privacy@endurance-hunters.org](mailto:privacy@endurance-hunters.org) · [security@endurance-hunters.org](mailto:security@endurance-hunters.org)
+**A calm, self-hosted training diary and season planner for running, cycling, swimming and triathlon.**
 
-[Русская версия](README.ru.md) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [CLA](CLA.md)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
+[![Live Demo](https://img.shields.io/badge/demo-endurance--hunters.org-16a34a.svg)](https://endurance-hunters.org)
+[![Self-host RAM](https://img.shields.io/badge/self--host-%3C500%20MB%20RAM-0f172a.svg)](#try-it-locally)
+[![MCP OAuth 2.1](https://img.shields.io/badge/AI%20Coach-MCP%20OAuth%202.1-7c3aed.svg)](#connect-your-ai-coach-via-mcp-claude-desktop--codex--cursor--opencode)
+[![FIT Parser](https://img.shields.io/badge/Rust%20FIT-no%20Garmin%20SDK-ea580c.svg)](ARCHITECTURE.md)
 
-**My Morning helps you decide what to do with today's workout.**
+**[Try Live Demo (no signup)](https://endurance-hunters.org)** · **[Русская версия (endurance-hunters.ru)](README.ru.md)** · **[Self-host in 3 commands](#try-it-locally)** · **[Architecture](ARCHITECTURE.md)** · **[Contributing](CONTRIBUTING.md)**
 
-Check whether sleep, heart rate variability (HRV) and resting heart rate are up to date. See today's session and recorded training time alongside the recovery summary. Expand the details to see what informed the suggestion and compare readings with your personal range. Training suggestions do not replace medical advice.
+---
 
-Endurance Hunters is a self-hosted diary for running, cycling, swimming and triathlon. Live beta: **[endurance-hunters.org](https://endurance-hunters.org)** (primary / EN) · **[endurance-hunters.ru](https://endurance-hunters.ru)** (RU). Import FIT, GPX or TCX files, chat with the built-in AI coach (with voice dictation and formatted Markdown replies), connect your own AI coach over MCP, or share plan progress in a private Training Pod of 2–6 people. The interface and voice dictation support English and Russian (auto-detected and saved per browser).
+### My Morning — decide what to do with today's workout in 10 seconds
+
+Check whether sleep, heart rate variability (HRV) and resting heart rate are up to date, compare them with your **personal 30-day range**, log a 10-second check-in, and see today's session without chart noise. *Training suggestions do not replace medical advice.*
+
+![Endurance Hunters — My Morning calm readiness view](docs/screenshots/my-morning-en.png)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Calendar, Season Planner & Guardrails</strong><br />
+      3 periodization axes, Experience × Goal navigator, Workout DSL, watch compatibility matrix (Garmin, Wahoo, COROS, Suunto, Apple Watch), and automatic load-jump checks (&gt;12%/week).
+      <br /><br />
+      <img src="docs/screenshots/calendar-en.png" alt="Endurance Hunters — Calendar and season planner" />
+    </td>
+    <td width="50%" valign="top">
+      <strong>Trends & Pro Analytics (separated from the first screen)</strong><br />
+      Pure Rust 1 Hz physiology: 13-window MMP, Coggan 7 power zones, Friel 5 HR zones, W'bal, aerobic decoupling, Durability, EF trend, and dated thresholds (FTP, LTHR, Pace, CSS).
+      <br /><br />
+      <img src="docs/screenshots/analytics-en.png" alt="Endurance Hunters — Trends and Pro Analytics" />
+    </td>
+  </tr>
+</table>
+
+Live beta: **[endurance-hunters.org](https://endurance-hunters.org)** (primary / EN) · **[endurance-hunters.ru](https://endurance-hunters.ru)** (RU). Import `.fit`, `.gpx` or `.tcx` files, chat with the built-in AI coach (with RU/EN voice dictation), connect your own AI coach over **MCP**, or share plan discipline in a private **Training Pod** of 2–6 athletes.
+
+---
 
 ## Try it locally
 
@@ -44,7 +73,7 @@ Your AI coach can read your state window, full season & mesoblocks, training his
 
 ## Key features in v0.1
 
-- **My Morning (Noise-Free State Window):** blends planned vs. actual load, sleep/HRV/RHR against your personal 30-day range, daily stress, and a 10-second check-in into one calm verdict. Multi-series PMC/MMP/decoupling charts live separately under **Pro Analytics**.
+- **My Morning (Noise-Free State Window):** blends planned vs. actual load, sleep/HRV/RHR against your personal 30-day range, daily stress, and a 10-second check-in into one calm verdict. Multi-series PMC/MMP/decoupling charts live separately under **Trends → Pro Analytics**.
 - **Multi-Device Ingestion & Deduplication:** `.fit`/`.gpx`/`.tcx` batch upload, Strava ZIP archive import, `Intervals.icu` bridge, triathlon `Swim/T1/Bike/T2/Run` without double-counting, and automatic cross-device duplicate merging with manual unmerge.
 - **Cycle Planner & Sports-Science Navigator:** 3 independent periodization axes, Experience × Goal navigator (`en`/`ru`), dated threshold versioning (`FTP`, running/cycling `CP`, `CSS`, threshold pace/HR), Workout DSL, Watch Compatibility Matrix (e.g., Wahoo dual-target warnings, Garmin swim rest handling), and `.fit`/`.zwo`/`.erg`/`.mrc`/`.ics` export.
 - **Built-in AI Coach & Voice Dictation:** chat directly inside the app with formatted Markdown replies (tables, workout lists, inline DSL), live RU/EN voice dictation, and guardrail-checked plan proposals you approve or reject in one click.
@@ -86,8 +115,10 @@ uv run maturin develop --manifest-path crates/endurance-core/Cargo.toml
 
 Browser E2E smoke tests use Playwright with mocked API responses: `(cd apps/web && corepack pnpm exec playwright install chromium)` once, then `(cd apps/web && corepack pnpm test:e2e)`.
 
-## Third-party software
+## Third-party software & contacts
 
 See the [dependency license inventory](DEPENDENCY-LICENSES.tsv) for the versions in the Rust, Python and web lockfiles, including development tools and platform variants. It records package metadata. The [JetBrains Mono license](apps/web/public/fonts/jetbrains-mono/OFL.txt) ships with the web fonts.
 
 Container images are fetched separately. [TimescaleDB](https://github.com/timescale/timescaledb/blob/main/LICENSE) includes components under different licenses. The optional cloud profile uses `redis:7-alpine`. [Redis terms](https://redis.io/legal/licenses/) differ between 7.2 and 7.4. Check the actual image versions and licenses before redistributing containers.
+
+General questions and CLA — [hello@endurance-hunters.org](mailto:hello@endurance-hunters.org) · [privacy@endurance-hunters.org](mailto:privacy@endurance-hunters.org) · [security@endurance-hunters.org](mailto:security@endurance-hunters.org) · [Security policy](SECURITY.md) · [CLA](CLA.md)
