@@ -74,6 +74,7 @@ it("lets the server owner save a shared AI key and daily token limit", async () 
             },
           ],
           users: [
+            { id: "new", contact: "new@example.org", key_mode: "server", model: "new-default", models_used: [], tokens_today: 0, tokens_total: 0, requests_total: 0, requests_today: 0, daily_limit: 500000 },
             {
               id: "01940000-0000-7000-8000-000000000001",
               contact: "athlete@example.org",
@@ -143,6 +144,7 @@ it("lets the server owner save a shared AI key and daily token limit", async () 
 
   render(<AdminPage hasSession />);
   expect(await screen.findByText("athlete@example.org")).toBeInTheDocument();
+  expect(screen.getByText("new-default")).toBeInTheDocument();
   for (const [key, count] of [["nearLimit", 2], ["limitReached", 1], ["subscriptions", 4]] as const) {
     expect(screen.getByText(i18n.t(`admin.${key}`)).parentElement).toHaveTextContent(String(count));
   }

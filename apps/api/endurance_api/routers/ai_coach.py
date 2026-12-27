@@ -30,6 +30,7 @@ from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from endurance_api.core.db import DB
+from endurance_api.core.extensions import daily_limit as effective_limit
 from endurance_api.core.security import DEMO_IDS, Actor, decode_bearer_token
 from endurance_api.models.ai_coach import (
     AiCoachConfig,
@@ -109,6 +110,8 @@ def _config_response(db: DB, request: Request, owner_id):
     settings = request.app.state.settings
     row = db.get(AiCoachConfig, owner_id)
     default_ready, limit = llm.server_default_status(db, settings)
+    if default_ready and row is None:
+        limit = effective_limit(db, owner_id, limit)
     usage = llm.get_daily_usage(db, owner_id) if default_ready else None
     used_today = usage.total_tokens if usage is not None else 0
     remaining = max(0, limit - used_today) if (default_ready and limit > 0) else None
@@ -880,6 +883,12 @@ def admin_overview(request: Request, db: DB, actor: Actor):
         else (settings.ai_coach_default_model or None)
     )
 
+    ready, _ = llm.server_default_status(db, settings)
+    if not ready:
+        server_model = None
+    elif not server_model and server_provider:
+        server_model = llm.PROVIDERS[server_provider].default_model  # type: ignore[index]
+
     users = db.scalars(select(User)).all()
     configs = {cfg.owner_id: cfg for cfg in db.scalars(select(AiCoachConfig)).all()}
 
@@ -959,7 +968,7 @@ def admin_overview(request: Request, db: DB, actor: Actor):
         else:
             provider = server_provider
             model = server_model
-            daily_limit = default_limit
+            daily_limit = effective_limit(db, user.id, default_limit) if ready else default_limit
             t_today, r_today = server_today_by_user.get(user.id, (0, 0))
             t_total, r_total = server_total_by_user.get(user.id, (0, 0))
         if not is_demo and daily_limit and daily_limit > 0:

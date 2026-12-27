@@ -11,6 +11,7 @@ class Base(DeclarativeBase):
 
 def session(request: Request) -> Iterator[Session]:
     with Session(request.app.state.engine) as db, db.begin():
+        db.info["extensions"] = request.app.state.extensions
         yield db
 
 

@@ -7,8 +7,12 @@ AGPL-код знает только протоколы, но не реализа
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, fields
 from typing import Protocol, runtime_checkable
+from uuid import UUID
+
+from sqlalchemy.orm import Session
 
 
 @runtime_checkable
@@ -66,6 +70,7 @@ class ExtensionRegistry:
     billing: BillingAndPayoutPort | None = None
     managed_ai_coach: ManagedAICoachPort | None = None
     anti_cheat: GlobalAntiCheatPort | None = None
+    coach_limit: Callable[[Session, UUID, int], int] | None = None
 
     def set_oauth_relay(self, port: OAuthRelayPort) -> None:
         self.oauth_relay = port
@@ -82,3 +87,11 @@ class ExtensionRegistry:
     def enabled_ports(self) -> tuple[str, ...]:
         """Имена заполненных портов — для диагностики и `/api/v1/health`."""
         return tuple(field.name for field in fields(self) if getattr(self, field.name) is not None)
+
+
+def daily_limit(db: Session, owner: UUID, base: int) -> int:
+    """Resolve the server allowance using the current application's policy."""
+    registry = getattr(db, "info", {}).get("extensions")
+    if isinstance(registry, ExtensionRegistry) and registry.coach_limit is not None:
+        return registry.coach_limit(db, owner, base)
+    return base
