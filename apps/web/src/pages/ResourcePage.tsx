@@ -1,11 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { GuidesPage } from "../guides/GuidesPage";
-import { coreToolSlugs, resourceSections } from "../resources";
+import { coreToolSlugs, fileToolSlugs, resourceSections } from "../resources";
 import { Link } from "../router";
 import { BODY, PAGE, SECONDARY_BUTTON } from "../styles";
 import { LabCalculator } from "../tools/lab";
 import { labGroups, labSlugs } from "../tools/lab/catalog";
 import { BuilderPage } from "./BuilderPage";
+import { FileToolPanel } from "./FileToolsPage";
 import { IntegrationsPage } from "./IntegrationsPage";
 import { RacePlanPage } from "./RacePlanPage";
 import { SummaryPage } from "./SummaryPage";
@@ -24,6 +25,7 @@ export function ResourcePage({ path }: { path: string }) {
   if (path === "/tools/race-plan") return <RacePlanPage />;
   if (path === "/tools/summary") return <SummaryPage />;
   const core = coreToolSlugs.find(value => value === slug);
+  const fileTool = fileToolSlugs.find(value => value === slug);
   const lab = labSlugs.find(value => value === slug);
   const group = lab ? labGroups[lab] : core === "watts-per-kg" ? "bike" : core === "triathlon" ? "multi" : "run";
   return <main className={PAGE + " space-y-5"}>
@@ -36,10 +38,17 @@ export function ResourcePage({ path }: { path: string }) {
     {core ? <>
       <CoreCalculator slug={core} />
       <p className={BODY}>{t(section + ".example")}</p>
+    </> : fileTool ? <>
+      <FileToolPanel slug={fileTool} />
+      <p className={BODY}>{t(section + ".example")}</p>
     </> : <LabCalculator slug={slug} />}
     <h3 className="font-bold">{t("discovery.related")}</h3>
     <nav className="flex flex-wrap gap-2">
-      {core === "tcx-to-gpx" ? <Link to="/guides/fit-gpx-tcx" className={SECONDARY_BUTTON}>{t("guides.fit-gpx-tcx.heading")}</Link> :
+      {core === "tcx-to-gpx" || fileTool ? <>
+        {fileToolSlugs.filter(id => id !== slug).map(id =>
+          <Link key={id} className={SECONDARY_BUTTON} to={"/tools/" + id}>{t("fileTools." + id + ".heading")}</Link>)}
+        <Link to="/guides/fit-gpx-tcx" className={SECONDARY_BUTTON}>{t("guides.fit-gpx-tcx.heading")}</Link>
+      </> :
         labSlugs.filter(id => labGroups[id] === group && id !== slug).slice(0, 3).map(id =>
           <Link key={id} className={SECONDARY_BUTTON} to={"/tools/" + id}>{t("lab." + id + ".heading")}</Link>)}
     </nav>

@@ -7,7 +7,18 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-SKILLS = {"plan-vs-actual", "training-week", "running-pace", "watts-per-kg", "triathlon-splits"}
+SKILLS = {
+    "plan-vs-actual",
+    "training-week",
+    "running-pace",
+    "watts-per-kg",
+    "triathlon-splits",
+    "swimming-css",
+    "workout-builder",
+    "workout-export",
+    "training-data-import",
+    "race-preparation",
+}
 
 
 class Harness(unittest.TestCase):
@@ -38,7 +49,7 @@ class Harness(unittest.TestCase):
                 self.assertEqual(meta["name"], plugin["name"])
                 diary = plugin["name"] == "endurance-hunters"
                 self.assertEqual((directory / ".mcp.json").exists(), diary)
-                self.assertEqual(len(list(directory.glob("skills/*/SKILL.md"))), 5 if diary else 3)
+                self.assertEqual(len(list(directory.glob("skills/*/SKILL.md"))), 10 if diary else 7)
                 self.assertEqual(plugin["policy"]["installation"], "AVAILABLE")
 
     def test_install_docs(self):

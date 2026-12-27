@@ -5,8 +5,16 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
-CALCULATORS = ("running-pace", "triathlon-splits", "watts-per-kg")
-ALL_SKILLS = (*CALCULATORS, "training-week", "plan-vs-actual")
+CALCULATORS = (
+    "running-pace",
+    "triathlon-splits",
+    "watts-per-kg",
+    "swimming-css",
+    "workout-builder",
+    "workout-export",
+    "training-data-import",
+)
+ALL_SKILLS = (*CALCULATORS, "training-week", "plan-vs-actual", "race-preparation")
 
 
 def build(target: str, output: Path) -> None:

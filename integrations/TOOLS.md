@@ -13,7 +13,7 @@ npx skills@1.12.2 add dream77r/endurance-hunters --list
 npx skills@1.12.2 add dream77r/endurance-hunters -a opencode --skill running-pace watts-per-kg triathlon-splits
 ```
 
-Two further skills are available. Use `--skill training-week plan-vs-actual` to summarize workouts and compare a plan to completed sessions. Supply anonymous rows in chat. Only the weekly summary supports a connected diary and only on explicit request.
+Two further diary skills and five extra standalone skills are available: `swimming-css`, `workout-builder`, `workout-export`, `training-data-import`, `race-preparation`, `training-week` and `plan-vs-actual` (10 skills total). Supply anonymous rows in chat; only the weekly review and race-preparation skills optionally support a connected diary on explicit request.
 
 ## Codex CLI marketplace
 

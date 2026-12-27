@@ -13,7 +13,15 @@ REPO = "https://github.com/dream77r/endurance-hunters"
 SERVER = "https://endurance-hunters.org/api/mcp"
 OAUTH = "https://endurance-hunters.org/api/v1/oauth/"
 SITE = "https://endurance-hunters.ru/en/"
-CALCULATORS = {"running-pace", "triathlon-splits", "watts-per-kg"}
+CALCULATORS = {
+    "running-pace",
+    "triathlon-splits",
+    "watts-per-kg",
+    "swimming-css",
+    "workout-builder",
+    "workout-export",
+    "training-data-import",
+}
 
 
 class Packages(unittest.TestCase):
@@ -46,7 +54,7 @@ class Packages(unittest.TestCase):
         self.assertEqual(plugin["license"], "AGPL-3.0-only")
         self.assertRegex(plugin["version"], r"^\d+\.\d+\.\d+$")
         self.assertTrue(plugin["author"]["name"] and plugin["description"])
-        skills = CALCULATORS | ({"training-week", "plan-vs-actual"} if connected else set())
+        skills = CALCULATORS | ({"training-week", "plan-vs-actual", "race-preparation"} if connected else set())
         expected = {"LICENSE", manifest}
         for name in skills:
             path = f"skills/{name}/SKILL.md"

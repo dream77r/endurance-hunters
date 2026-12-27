@@ -1,0 +1,70 @@
+name: endurance-hunters
+
+x-casaos:
+  architectures:
+    - amd64
+  main: caddy
+  author: Endurance Hunters
+  developer: Endurance Hunters Contributors
+  category: Lifestyle
+  tagline:
+    en_us: Open-source training diary for running, cycling, swimming and triathlon
+    ru_ru: Открытый дневник тренировок для бега, велоспорта, плавания и триатлона
+  description:
+    en_us: Self-hosted AGPL-3.0 endurance diary with FIT/GPX/TCX import, load and recovery tracking, workout export (ZWO/ERG/MRC/ICS) and optional MCP server for AI assistants.
+    ru_ru: Дневник выносливости под AGPL-3.0 с импортом FIT/GPX/TCX, анализом нагрузки и восстановления, экспортом ZWO/ERG/MRC/ICS и MCP-сервером для ИИ-ассистентов.
+  icon: https://endurance-hunters.ru/icon.svg
+  index: /
+  port_map: "8080"
+  scheme: http
+  title:
+    en_us: Endurance Hunters
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: endurance
+      POSTGRES_USER: endurance
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-endurance-db}
+    volumes:
+      - type: bind
+        source: /DATA/AppData/endurance-hunters/db
+        target: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U endurance -d endurance"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: ghcr.io/dream77r/endurance-hunters-api:latest
+    restart: unless-stopped
+    environment:
+      INGESTION_WORKER: "true"
+      ENDURANCE_ENV: selfhost
+      DATABASE_URL: postgresql+asyncpg://endurance:${POSTGRES_PASSWORD:-change-me-endurance-db}@db:5432/endurance
+      SECRET_KEY: ${SECRET_KEY:-change-me-generate-32-byte-secret}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+      WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:8080}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_PATH: /data/activities
+    volumes:
+      - type: bind
+        source: /DATA/AppData/endurance-hunters/activities
+        target: /data/activities
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: ghcr.io/dream77r/endurance-hunters-web:latest
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - target: 80
+        published: "8080"
+        protocol: tcp

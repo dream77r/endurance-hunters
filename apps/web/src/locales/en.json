@@ -3383,6 +3383,102 @@
         "World Athletics road race distances",
         "IRONMAN 70.3 distances"
       ]
+    },
+    "intervals-icu-alternative": {
+      "heading": "Open-source self-hosted alternative to Intervals.icu",
+      "shortTitle": "Intervals.icu OSS alternative",
+      "intro": "When you want a calm AGPL-3.0 endurance training diary on your own server, full PostgreSQL data ownership and native MCP access for your own AI coach.",
+      "action": "Self-host Endurance Hunters with Docker",
+      "sections": [
+        {
+          "title": "Calm daily focus instead of dashboard overload",
+          "body": "Intervals.icu excels at deep chart customisation and power modelling, but its backend is proprietary and its screens pack dozens of metrics at once. Endurance Hunters keeps the main screen focused on today's session, plan-versus-actual balance and recovery readiness, while shipping the entire core calculation engine and web app under AGPL-3.0-only."
+        },
+        {
+          "title": "Migration or side-by-side sync without lock-in",
+          "body": "You do not have to abandon your existing workflow overnight. Endurance Hunters imports FIT, GPX and TCX files, processes Strava archive exports, and connects to Intervals.icu via API key or OAuth so you can mirror activities and structured workouts while keeping an independent PostgreSQL copy on your own machine."
+        },
+        {
+          "title": "Built as training infrastructure for AI agents",
+          "body": "Out of the box, Endurance Hunters includes a scoped MCP server with OAuth consent so ChatGPT, Claude, Codex, OpenCode or BB can review your training week and propose plan adjustments with explicit approval. Browser-local FIT, GPS privacy and ZWO/ERG/MRC tools also run without creating an account."
+        }
+      ],
+      "references": [
+        "Intervals.icu Open API overview",
+        "Intervals.icu pricing",
+        "Endurance Hunters GitHub repository"
+      ]
+    },
+    "chatgpt-claude-ai-coach": {
+      "heading": "Connect your training log to ChatGPT, Claude and Codex via MCP",
+      "shortTitle": "AI coach in ChatGPT & Claude",
+      "intro": "How to link your Endurance Hunters diary to external AI assistants over Model Context Protocol with scoped OAuth permissions and explicit plan-change approval.",
+      "action": "Open AI setup and MCP commands",
+      "sections": [
+        {
+          "title": "Why MCP beats pasting screenshots into chat",
+          "body": "Copying numbers by hand loses multi-week load trends, mixes up missed days with zero values and hides your upcoming race calendar. Over MCP, your assistant queries structured training history, recovery windows and methodology guides directly, with missing measurements explicitly represented as null instead of fabricated zeros."
+        },
+        {
+          "title": "Scoped OAuth permissions and human-in-the-loop edits",
+          "body": "Access is split into narrow scopes so you can expose training history without sensitive sleep or HRV metrics. Plan updates never silently overwrite your calendar: the assistant submits a structured diff proposal that you inspect and approve or reject inside the diary, and any OAuth token can be revoked immediately."
+        },
+        {
+          "title": "Ten open-source endurance skills for any harness",
+          "body": "Install the ten open Endurance Hunters skills — covering pace, watts/kg, swim CSS, triathlon splits, workout building, file import and weekly reviews — in Codex, OpenCode, Claude Code or BB. Calculation skills work offline with zero account, and unlock diary insights once you connect MCP."
+        }
+      ],
+      "references": [
+        "Official Model Context Protocol Registry",
+        "OpenAI plugin architecture for ChatGPT and Codex",
+        "Anthropic Claude directory publishing guide"
+      ]
+    },
+    "marathon-pacing-330": {
+      "heading": "Sub-3:30 marathon pacing chart and aid-station split strategy",
+      "shortTitle": "3:30 marathon pacing plan",
+      "intro": "Exact 4:58/km (8:00/mi) target splits across 42.195 km, accounting for city GPS drift, aid-station slowdowns and a controlled even or slight negative split.",
+      "action": "Build your custom marathon plan",
+      "sections": [
+        {
+          "title": "The exact numbers behind 3:30:00",
+          "body": "A certified marathon measures 42.195 km, which requires an average pace of 4:58.6 per km (8:00.5 per mile, 12.06 km/h). Because city corners and tall buildings often push watch distance to 42.5–42.7 km, anchor your pacing to physical course markers: 10K in 49:46, halfway in 1:45:00 and 30K in 2:29:18."
+        },
+        {
+          "title": "Budgeting aid stations and early restraint",
+          "body": "Slowing by 10 seconds through six water stations costs a full minute. Build those seconds into your moving pace upfront rather than trying to make them back after 35 km. Run the opening 5 km smoothly around 5:00–5:02/km, then settle into 4:57–4:58/km once the crowd thins."
+        },
+        {
+          "title": "Fitness checkpoints before taper",
+          "body": "A realistic indicator for a 3:30 marathon is a 1:38–1:40 half marathon or a 30–32 km long run finishing with 10 km at goal marathon pace without steep cardiac drift. Reduce weekly mileage across the final 14 days while keeping short marathon-pace strides to stay sharp."
+        }
+      ],
+      "references": [
+        "World Athletics — official 42.195 km marathon distance rules"
+      ]
+    },
+    "half-ironman-5h": {
+      "heading": "Sub-5-hour 70.3 half-distance triathlon split breakdown",
+      "shortTitle": "Sub-5h 70.3 triathlon splits",
+      "intro": "A balanced time budget across the 1.9 km swim, 90 km bike, 21.1 km run and both transitions to break 5:00:00 without blowing up on the half marathon.",
+      "action": "Customize your 70.3 split budget",
+      "sections": [
+        {
+          "title": "A realistic 5:00:00 stage breakdown",
+          "body": "One well-balanced blueprint for a 113 km triathlon is a 36:00 swim (1:54/100 m), 3:30 in T1, a 2:30:00 bike leg (36.0 km/h), 2:30 in T2 and a 1:48:00 half marathon (5:07/km). That lands on 5:00:00 exactly, and you can shift 5–8 minutes toward your stronger leg in the calculator."
+        },
+        {
+          "title": "Bike pacing protects the run",
+          "body": "Most sub-5 attempts are won or lost in the final 30 km on the bike. Pushing above 78–80% of FTP or falling behind on 60–90 g of carbs per hour leads to a steep run fade worth 10–15 minutes. Giving up 3 minutes on the bike to start the run fresh is almost always faster overall."
+        },
+        {
+          "title": "Transitions are free speed",
+          "body": "Losing 6–8 minutes across T1 and T2 is common and painfully hard to recover on foot. Rehearse wetsuit removal, helmet order and shoe swaps in training so calm 2:30–3:30 transitions become automatic even on a windy or hot race day."
+        }
+      ],
+      "references": [
+        "IRONMAN 70.3 first-timer distance and pacing overview"
+      ]
     }
   },
   "racePlan": {
@@ -3494,7 +3590,11 @@
       "indoor-rides": "12 workouts ZIP",
       "club-widgets": "All widgets ZIP",
       "workouts": "VS Code VSIX"
-    }
+    },
+    "selfhosted": "GHCR container workflow and ready-to-run templates for CasaOS, Runtipi and Coolify.",
+    "benchmark": "Open synthetic endurance dataset (GPX/TCX/ZWO) and deterministic AI coach benchmark.",
+    "filesTools": "Browser-local FIT/GPX/TCX viewer and converter, GPS privacy trimmer, track merger and ZWO/ERG/MRC converter.",
+    "openTool": "Open tool"
   },
   "find": {
     "label": "Find a page or action",
@@ -3539,5 +3639,62 @@
     "buildHint": "Build a regular easy routine first. Compare volume and pace with your usual sessions.",
     "hardHint": "Check interval intensity and duration. Start with an easy session if you are new to training.",
     "testHint": "This is a fitness assessment. Review the protocol and plan recovery before adding it."
+  },
+  "fileTools": {
+    "chooseActivity": "Choose a .fit, .gpx or .tcx file",
+    "chooseMultiple": "Choose two or more .fit, .gpx or .tcx files",
+    "chooseWorkout": "Upload a .zwo, .erg or .mrc workout",
+    "pasteWorkout": "Or paste ZWO, ERG or MRC text",
+    "ftpInput": "FTP (W) for ERG format",
+    "localOnly": "All parsing and conversion run locally in your browser. Files never leave your device.",
+    "activityError": "Could not read this file. Make sure it is a valid .fit, .gpx or .tcx activity.",
+    "mergeFileError": "Could not add {{name}}.",
+    "workoutError": "Could not parse this workout. Check that it is valid ZWO, ERG or MRC.",
+    "noGpsNote": "This file has no GPS coordinates, so TCX export is available without a map route.",
+    "sport": "Sport",
+    "duration": "Duration",
+    "distance": "Distance",
+    "gpsPoints": "GPS points",
+    "avgHr": "Avg HR",
+    "avgPower": "Avg power",
+    "elevation": "Elevation gain",
+    "laps": "Laps",
+    "downloadGpx": "Download GPX",
+    "downloadTcx": "Download TCX",
+    "startRadius": "Hide start (metres)",
+    "endRadius": "Hide finish (metres)",
+    "removedStart": "Trimmed at start: {{count}}",
+    "removedEnd": "Trimmed at finish: {{count}}",
+    "remainingPoints": "Points kept: {{count}}",
+    "trimEmpty": "The privacy radius covers the whole track. Reduce the radius to keep points.",
+    "downloadCleanGpx": "Download cleaned GPX",
+    "downloadCleanTcx": "Download cleaned TCX",
+    "sourceFormat": "Source format",
+    "downloadMergedGpx": "Download merged GPX",
+    "downloadMergedTcx": "Download merged TCX",
+    "fit-converter": {
+      "heading": "Local FIT, GPX and TCX viewer and converter",
+      "shortTitle": "Local FIT to GPX & TCX tool",
+      "intro": "Inspect any FIT, GPX or TCX activity right in your browser without uploading it: check duration, distance, heart rate, power, elevation and export GPX or TCX.",
+      "example": "Binary FIT CRC checks and conversions run locally on your device. Indoor sessions without GPS still export cleanly to TCX."
+    },
+    "gps-privacy": {
+      "heading": "GPS privacy zone trimmer for FIT, GPX and TCX",
+      "shortTitle": "GPS privacy zone trimmer",
+      "intro": "Strip the first and last hundreds of metres around your home or office from FIT, GPX or TCX files before sharing a route, completely offline in your browser.",
+      "example": "Defaults to 300 m around the first and last GPS points using great-circle Haversine distance, with one-click 200 m, 500 m and 1000 m presets."
+    },
+    "workout-converter": {
+      "heading": "ZWO, ERG and MRC workout file converter",
+      "shortTitle": "ZWO, ERG & MRC converter",
+      "intro": "Convert structured cycling workouts between Zwift ZWO, TrainerRoad/Wahoo ERG and MRC locally with an interval chart and FTP watt scaling.",
+      "example": "Upload or paste a workout file. ZWO and MRC store targets relative to FTP, while ERG writes absolute watts for your chosen FTP."
+    },
+    "track-merge": {
+      "heading": "Merge multiple FIT, GPX and TCX tracks locally",
+      "shortTitle": "Merge FIT, GPX & TCX tracks",
+      "intro": "Combine an interrupted GPS recording or multi-segment ride from multiple FIT, GPX or TCX files into one chronological GPX or TCX without server uploads.",
+      "example": "Files are automatically ordered by start timestamp. Useful when a watch restarts mid-race or you want one continuous GPX file."
+    }
   }
 }

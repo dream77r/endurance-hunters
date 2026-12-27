@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { BODY, CARD, INPUT, LABEL, PAGE, PRIMARY_BUTTON, SECTION_TITLE } from "../styles";
 import { Link } from "../router";
-import { coreToolSlugs, type CoreToolSlug } from "../resources";
+import { coreToolSlugs, fileToolSlugs, type CoreToolSlug } from "../resources";
 import { labSlugs, labGroups } from "../tools/lab/catalog";
 import { tcxToGpx } from "../tools/gpx";
 import { clock, positive, running, seconds, triathlon } from "../tools/race";
@@ -228,7 +228,11 @@ export function CoreCalculator({ slug }: { slug: CoreToolSlug }) {
 
 const groups = ["run", "bike", "swim", "multi", "files"] as const;
 const extraTools = {
-  run: ["pace", "race-plan"], bike: ["watts-per-kg"], swim: [], multi: ["triathlon"], files: ["tcx-to-gpx", "summary"],
+  run: ["pace", "race-plan"],
+  bike: ["watts-per-kg"],
+  swim: [],
+  multi: ["triathlon"],
+  files: ["fit-converter", "gps-privacy", "workout-converter", "track-merge", "tcx-to-gpx", "summary"],
 };
 
 function ToolDirectory() {
@@ -241,7 +245,8 @@ function ToolDirectory() {
         <ul className={BODY + " mt-3 space-y-2"}>
           {[...extraTools[group], ...labSlugs.filter(id => labGroups[id] === group)].map(id => {
             const key = id === "race-plan" ? "racePlan" : id === "summary" ? "summaryCard" :
-              coreToolSlugs.some(slug => slug === id) ? "discovery." + id : "lab." + id;
+              coreToolSlugs.some(slug => slug === id) ? "discovery." + id :
+              fileToolSlugs.some(slug => slug === id) ? "fileTools." + id : "lab." + id;
             return <li key={id}><Link className="block underline underline-offset-4" to={"/tools/" + id}>{t(key + ".heading")}</Link></li>;
           })}
         </ul>

@@ -40,7 +40,7 @@ it("keeps all four sports in the landing page snippets", () => {
 it("limits discovery to the public catalogue in both languages", () => {
   const paths = ["/", "/library", "/privacy", "/ai", "/tools", "/workouts", ...resourceSections.keys()];
   expect(publicPaths).toEqual([...paths, ...paths.map(path => "/en" + path)]);
-  expect(new Set(publicPaths).size).toBe(90);
+  expect(new Set(publicPaths).size).toBe(106);
   expect(parseRoute("/en/tools")).toEqual({ name: "tools" });
   expect(parseRoute("/workouts")).toEqual({ name: "workouts" });
   expect(parseRoute("/en/ai")).toEqual({ name: "agents" });
