@@ -49,6 +49,7 @@ from endurance_api.services.workout_matching import (
     load_choices,
     match_overrides,
     match_workouts,
+    morning_query,
     plan_query,
 )
 
@@ -272,7 +273,11 @@ def week(
             )
     settings = request.app.state.settings
     garmin = titles_by_day(
-        db, settings.garmin_personal_enabled_for(actor), actor, owner, monday, sunday
+        db, settings.garmin_personal_enabled_for(actor), actor, owner, monday, sunday,
+        local=lambda: (
+            (day, row["name"]) for day, rows in planned.items()
+            for row in rows if row["status"] != "skipped"
+        ),
     )
     dates = [monday + timedelta(days=n) for n in range(7)]
     return {
@@ -861,12 +866,7 @@ def edit(
 @router.get("/sessions")
 def own_sessions(actor: Actor, db: DB, day: Annotated[date, Query(alias="date")]):
     workouts = db.scalars(
-        select(PlannedWorkout)
-        .where(
-            PlannedWorkout.owner_id == actor,
-            PlannedWorkout.scheduled_date == day,
-            PlannedWorkout.status == "planned",
-        )
+        morning_query(actor, day)
         .order_by(PlannedWorkout.created_at, PlannedWorkout.id)
     )
     return [

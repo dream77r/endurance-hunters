@@ -12,9 +12,11 @@ from pydantic import BaseModel, Field, field_validator
 from endurance_api.core.db import DB
 from endurance_api.core.security import Actor
 from endurance_api.integrations.garmin_calendar import titles_by_day
+from endurance_api.models.planning import PlannedWorkout
 from endurance_api.models.wellness import SubjectiveCheckin
 from endurance_api.services import state_window as service
 from endurance_api.services.context_tags import normalize_tags
+from endurance_api.services.workout_matching import morning_query
 
 router = APIRouter(prefix="/state-window")
 
@@ -312,7 +314,12 @@ def read_state_window(
     if morning:
         settings = request.app.state.settings
         result.garmin_events = titles_by_day(
-            db, settings.garmin_personal_enabled_for(actor), actor, actor, day, day
+            db, settings.garmin_personal_enabled_for(actor), actor, actor, day, day,
+            local=lambda: (
+                (day, name) for name in db.scalars(
+                    morning_query(actor, day).with_only_columns(PlannedWorkout.name)
+                )
+            ),
         ).get(day, [])
         result.freshness = service.morning_freshness(db, actor, state)
         for metric in result.metrics.values():
