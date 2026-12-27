@@ -270,6 +270,21 @@ class GarminConnectClient:
     def delete_workout(self, workout_id: int) -> None:
         self._request("DELETE", f"workout-service/workout/{int(workout_id)}")
 
+    def daily_weights(self, day: date) -> list[float]:
+        """Return the selected local day's scale readings in kg, without profile data."""
+        payload = self._request(
+            "GET", f"weight-service/weight/dayview/{day.isoformat()}?includeAll=true"
+        )
+        rows = payload.get("dateWeightList") if isinstance(payload, dict) else None
+        if not isinstance(rows, list):
+            raise GarminConnectError("Invalid Garmin weight response")
+        weights: list[float] = []
+        for row in rows:
+            grams = row.get("weight") if isinstance(row, dict) else None
+            if isinstance(grams, int | float) and 1000 <= grams <= 700000:
+                weights.append(grams / 1000)
+        return weights
+
     def scheduled_workouts(self, day: date) -> list[dict[str, Any]]:
         query = {
             "query": (

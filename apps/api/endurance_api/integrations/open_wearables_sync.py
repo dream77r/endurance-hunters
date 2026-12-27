@@ -72,7 +72,10 @@ def fetch(client: httpx.Client, remote: UUID, oldest: str, newest: str) -> Impor
                     "start_time": oldest,
                     "end_time": newest,
                     "resolution": "1day",
-                    "types": ["steps", "resting_heart_rate", "garmin_stress_level"],
+                    "types": [
+                        "steps", "resting_heart_rate", "garmin_stress_level",
+                        "weight", "oxygen_saturation", "respiratory_rate",
+                    ],
                 },
             ),
         }

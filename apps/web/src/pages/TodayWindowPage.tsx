@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, apiRequest, type Activity, type Checkin, type StateWindow } from "../api";
 import { isDemoSession, readSessionUserId } from "../authSession";
 import { AvailabilityChange } from "../components/AvailabilityChange";
+import { WeightJournal } from "../components/WeightJournal";
 import { CHECKIN_TAGS } from "../contextTags";
 import { calendarWeek, morningSessions, yesterdaySummary, type MorningSession } from "../morningCalendar";
 import type { Week } from "../components/TrainingWeek";
@@ -113,6 +114,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
   }
 
   const [sessions, setSessions] = useState<MorningSession[] | null>(null);
+  const [weightRevision, setWeightRevision] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState("");
   const [needsConnection, setNeedsConnection] = useState(false);
@@ -212,33 +214,49 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
     setRefreshMessage("");
     let personal = false;
     try {
-      const status = await apiRequest<{
-        personal: boolean; saved_key: boolean; connected: boolean;
-        cloud_connected: boolean; catalog_error: boolean;
-      }>("/integrations/garmin/status");
-      personal = status.personal && status.saved_key;
-      let resultKey = "morning.checked";
-      if (personal || status.cloud_connected || status.connected) {
-        const result = await apiRequest<{
-          created: number; updated: number;
-          rate_limited?: boolean; hrv_unavailable?: boolean; unavailable?: string[];
-        }>(
+      const [status, intervals] = await Promise.all([
+        apiRequest<{
+          personal: boolean; saved_key: boolean; connected: boolean;
+          cloud_connected: boolean; catalog_error: boolean;
+        }>("/integrations/garmin/status").catch(() => null),
+        apiRequest<{configured: boolean}>("/integrations/intervals/config").catch(() => null),
+      ]);
+      personal = Boolean(status?.personal && status.saved_key);
+      const wearables = personal || status?.cloud_connected || status?.connected;
+      const body = { oldest: yesterday, newest: day };
+      type SyncCounts = { created: number; updated: number };
+      type SyncReport = SyncCounts & {
+        rate_limited?: boolean; hrv_unavailable?: boolean; unavailable?: string[];
+      };
+      const [device, history] = await Promise.allSettled([
+        wearables ? apiRequest<SyncReport>(
           personal ? "/integrations/garmin/personal" : "/integrations/open-wearables/sync",
-          { body: { oldest: yesterday, newest: day } }
-        );
-        if (result.rate_limited) {
-          resultKey = "garmin.rateLimit";
-          setRefreshFailed(true);
-        } else if (result.hrv_unavailable || result.unavailable?.length) {
-          resultKey = "morning.partialSync";
-        } else if (result.created || result.updated) {
-          resultKey = personal ? "morning.imported" : "morning.cloudChecked";
-        } else {
-          resultKey = "morning.unchanged";
-        }
-      } else if (status.catalog_error) {
-        resultKey = "morning.refreshError";
+          { body }
+        ) : null,
+        intervals?.configured ? apiRequest<{wellness: SyncCounts}>("/integrations/intervals/import", {
+          body: { ...body, include_wellness: true, include_activities: false },
+        }) : null,
+      ]);
+      const result = device.status === "fulfilled" ? device.value : null;
+      const wellness = history.status === "fulfilled" ? history.value?.wellness : null;
+      let resultKey = "morning.checked";
+      if (result || wellness) setWeightRevision(n => n + 1);
+      if (device.status === "rejected" && !wellness) throw device.reason;
+      if (result?.rate_limited) {
+        resultKey = "garmin.rateLimit";
         setRefreshFailed(true);
+      } else if (device.status === "rejected" || history.status === "rejected" ||
+          !status || !intervals || (!wearables && status.catalog_error)) {
+        resultKey = result || wellness ? "morning.partialSync" : "morning.refreshError";
+        setRefreshFailed(true);
+      } else if (result?.hrv_unavailable || result?.unavailable?.length) {
+        resultKey = "morning.partialSync";
+      } else if (wellness && (wellness.created || wellness.updated)) {
+        resultKey = "morning.syncedMeasurements";
+      } else if (result?.created || result?.updated) {
+        resultKey = personal ? "morning.imported" : "morning.cloudChecked";
+      } else if (result || wellness) {
+        resultKey = "morning.unchanged";
       } else {
         setNeedsConnection(true);
       }
@@ -900,6 +918,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
               )}
             </section>
           )}
+          {windowData && !demo && <WeightJournal key={owner} revision={weightRevision} />}
         </aside>
       </div>
 

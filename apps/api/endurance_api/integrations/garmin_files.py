@@ -18,10 +18,20 @@ def wellness_payload(data: object, *, allow_empty: bool = False) -> GarminSummar
     source = {"provider": "garmin", "source": "Garmin Connect"}
     sleep, recovery, steps, stress = [], [], [], []
     details: dict[str, dict[str, float]] = {}
+    weight_times: dict[str, int] = {}
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get("calendarDate"), str):
             raise ValueError("Missing Garmin calendar date")
         day = date.fromisoformat(row["calendarDate"]).isoformat()
+        raw_weight = row.get("weight")
+        timestamp = number(row, "timestampGMT") or 0
+        if (isinstance(raw_weight, int | float) and not isinstance(raw_weight, bool)
+                and timestamp >= weight_times.get(day, 0)):
+            # Personal API uses kg, Connect exports also use grams.
+            kg = raw_weight / 1000 if 1000 <= raw_weight <= 700000 else raw_weight
+            if 1 <= kg <= 700:
+                details.setdefault(day, {})["weight_kg"] = round(kg, 3)
+                weight_times[day] = timestamp
         sleep_scores = row.get("sleepScores")
         overall = sleep_scores.get("overall") if isinstance(sleep_scores, dict) else None
         readings = [

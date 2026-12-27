@@ -1508,15 +1508,9 @@ def resolve_credentials(
     )
 
 
-def chat_with_coach(
-    db: Session,
-    settings: Settings,
-    owner: UUID,
-    *,
-    messages: list[dict[str, str]],
-    locale: Locale,
-    week_context: str | None = None,
-) -> tuple[ChatResult, bool, int | None, str]:
+def checked_credentials(
+    db: Session, settings: Settings, owner: UUID
+) -> tuple[ProviderPreset, str, str, str, bool, int]:
     preset, base_url, api_key, model, using_server_key, limit = resolve_credentials(
         db, settings, owner
     )
@@ -1534,6 +1528,21 @@ def chat_with_coach(
                 },
             )
 
+    return preset, base_url, api_key, model, using_server_key, limit
+
+
+def chat_with_coach(
+    db: Session,
+    settings: Settings,
+    owner: UUID,
+    *,
+    messages: list[dict[str, str]],
+    locale: Locale,
+    week_context: str | None = None,
+) -> tuple[ChatResult, bool, int | None, str]:
+    preset, base_url, api_key, model, using_server_key, limit = checked_credentials(
+        db, settings, owner
+    )
     system = _system_prompt(db, owner, locale, week_context)
     if preset.transport == "anthropic":
         result = _run_anthropic_loop(

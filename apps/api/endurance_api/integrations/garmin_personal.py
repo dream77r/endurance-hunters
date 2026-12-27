@@ -336,6 +336,21 @@ def fetch(
         hrv_unavailable = True
     if reports is not None:
         reports.collect(oldest, read)
+        weights = reports.data.get("weight")
+    else:
+        try:
+            weights = read(f"/weight-service/weight/all/{oldest}/{newest}", {})
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in (401, 429):
+                raise
+            weights = None
+        except (httpx.RequestError, ValueError):
+            weights = None
+    if isinstance(weights, list):
+        for row in weights:
+            if (isinstance(row, dict) and isinstance(day := row.get("calendarDate"), str)
+                    and oldest.isoformat() <= day <= newest.isoformat()):
+                wellness.append({k: row.get(k) for k in ("calendarDate", "weight", "timestampGMT")})
     return wellness, activities, hrv_unavailable
 
 
