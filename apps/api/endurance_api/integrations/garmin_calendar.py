@@ -4,8 +4,8 @@ import asyncio
 import json
 import logging
 import re
-from collections import defaultdict
-from collections.abc import Callable
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, date, datetime, timedelta
@@ -212,7 +212,9 @@ def refresh_due(db: Session, key: str, transport: httpx.AsyncBaseTransport | Non
 
 
 def titles_by_day(db: Session, allowed: bool, actor: UUID, owner: UUID,
-                  first: date, last: date) -> dict[date, list[str]]:
+                  first: date, last: date, *,
+                  local: Callable[[], Iterable[tuple[date, str | None]]]) -> dict[date, list[str]]:
+    """Return only extra Garmin events, matching visible sessions once per day."""
     if not allowed or owner != actor or actor in DEMO_IDS:
         return {}
     row = db.execute(text("SELECT timezone, events FROM garmin_calendars WHERE owner_id=:id"),
@@ -224,4 +226,19 @@ def titles_by_day(db: Session, allowed: bool, actor: UUID, owner: UUID,
             day = date.fromisoformat(event["day"])
             if start <= day <= last:
                 titles[day].append(event["title"])
-    return titles
+    if not titles:
+        return {}
+
+    def key(title: str) -> str:
+        return " ".join(title.casefold().split())
+
+    remaining = Counter((day, key(name)) for day, name in local() if name)
+    extra: dict[date, list[str]] = defaultdict(list)
+    for day, names in titles.items():
+        for title in names:
+            pair = (day, key(title))
+            if remaining[pair]:
+                remaining[pair] -= 1
+            else:
+                extra[day].append(title)
+    return dict(extra)
