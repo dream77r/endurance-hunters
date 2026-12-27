@@ -26,7 +26,7 @@ it("lets a journal member join independently and leave only after reviewing the 
   });
   render(<CommunityPage hasSession />);
   await click("Вступить в клуб");
-  expect(await screen.findByText("Участник")).toBeVisible();
+  expect(await screen.findByText("Вы участник")).toBeVisible();
   expect(requests.some(r => r.path === "dashboard")).toBe(false);
   await click("Выйти из клуба");
   expect(joined).toBe(true);
@@ -137,7 +137,7 @@ it("allows creating a club in a linked diary and cancelling a session after conf
   fireEvent.click(await screen.findByText("Создать клуб"));
   fill("Название клуба", "Вечерняя пробежка");
   await click("Открыть клуб");
-  await screen.findByText("Клуб создан.");
+  await screen.findByText("Вы создали клуб «Вечерняя пробежка».");
   expect(requests.find(r => r.method === "POST")?.body).toEqual({ name: "Вечерняя пробежка" });
   fireEvent.click(screen.getByRole("link", { name: /Расписание/ }));
   await click("Отменить встречу");
@@ -235,7 +235,7 @@ it("previews a hidden club before acceptance, clears a stale preview and keeps t
   const calls = mockCommunity("clubs", path => path === "groups" ? answer(response)
     : path.endsWith("/preview") ? answer({ id: "s", name: "Тайга" }) : answer({ ok: true }));
   render(<CommunityPage hasSession />);
-  fireEvent.click(await screen.findByText("Ввести приглашение"));
+  fireEvent.click(await screen.findByText("Ввести код клуба"));
   fill("Код приглашения в клуб", code);
   await click("Проверить код");
   expect(await screen.findByText("Тайга · #s")).toBeVisible();

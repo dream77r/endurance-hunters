@@ -364,7 +364,7 @@ it.each([
   }));
   try {
     render(<TodayWindowPage hasSession />);
-    fireEvent.click(await screen.findByText("Сегодня есть 1 из 3 измерений"));
+    fireEvent.click(await screen.findByText("Измерения за сегодня · 1 из 3"));
     expect(screen.getByText(i18n.t("morning.retryHint"))).toBeVisible();
     expect(screen.getByText(/garmin/i)).toHaveTextContent("01.01.2026");
     fireEvent.change(screen.getByLabelText("Заметка"), { target: { value: "Черновик" } });
@@ -401,7 +401,7 @@ it("reloads saved measurements even when Garmin reports a partial rate limit", a
     await screen.findByText(/За сегодня пока нет измерений/);
     fireEvent.click(screen.getByRole("button", { name: "Обновить данные" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Garmin ограничил");
-    expect(screen.getByText("Сегодня есть 1 из 3 измерений")).toBeVisible();
+    expect(screen.getByText("Измерения за сегодня · 1 из 3")).toBeVisible();
     expect(screen.getByText(/51 уд/)).toBeVisible();
   } finally {
     vi.unstubAllGlobals();

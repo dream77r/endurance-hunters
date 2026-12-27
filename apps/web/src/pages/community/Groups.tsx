@@ -31,7 +31,8 @@ export function Groups({ view, data, run, withdrawals, origin }: {
   const matches = data.groups.filter(c => c.name.toLowerCase().includes(search.toLowerCase().trim()));
   const sections = [
     { title: "groups.invited", items: matches.filter(c => c.id === invited) },
-    { title: "groups.mine", items: matches.filter(c => c.id !== invited && c.role) },
+    { title: "groups.organized", items: matches.filter(c => c.id !== invited && c.role === "owner") },
+    { title: "groups.mine", items: matches.filter(c => c.id !== invited && c.role === "member") },
     { title: "groups.directoryTitle", items: matches.filter(c => c.id !== invited && !c.role) },
   ];
   return <>

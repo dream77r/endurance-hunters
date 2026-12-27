@@ -59,6 +59,44 @@ const CommunityPage = lazy(() =>
   import("./pages/CommunityPage").then(module => ({ default: module.CommunityPage })),
 );
 
+const destinations = {
+  today: "/", week: "/calendar", coach: "/coach", library: "/library", thresholds: "/calendar?tool=thresholds",
+  summary: "/stats", trends: "/pro", activity: "/pro?view=session",
+  clubs: "/community?view=clubs", challenges: "/community", meetings: "/community?view=events",
+  awards: "/community?view=stats", records: "/community?view=segments", group: "/clubs?view=group",
+  localClub: "/clubs?view=club", feed: "/clubs", share: "/clubs?view=share", survey: "/clubs?view=coach",
+  profile: "/settings#profile", appearance: "/settings#appearance", garmin: "/settings#garmin",
+  files: "/settings#device-files", cloud: "/settings#wearables-sync", intervals: "/settings#intervals",
+  assistant: "/settings#ai-coach", facts: "/settings#athlete-facts", history: "/settings#activities-history",
+  priority: "/settings#priority", tokens: "/settings#tokens",
+};
+
+function ActionSearch({ close }: { close: () => void }) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const normalize = (value: string) => value.toLowerCase().replaceAll("ё", "е").replaceAll("₂", "2").trim();
+  const words = normalize(query).split(/\s+/);
+  const results = query.trim() ? Object.entries(destinations).filter(([key]) =>
+    words.every(word => normalize(t("find." + key)).includes(word))) : [];
+  return <div className="action-search">
+    <input type="search" aria-label={t("find.label")} placeholder={t("find.label")}
+      value={query} onChange={event => setQuery(event.target.value)}
+      onKeyDown={event => {
+        if (event.key === "Enter" && results.length && !event.nativeEvent.isComposing) {
+          close();
+          setQuery("");
+          navigate(results[0][1]);
+        }
+      }} />
+    {query.trim() && <nav aria-label={t("find.label")}>
+      {!results.length && <p role="status">{t("find.empty")}</p>}
+      {results.map(([key, to]) => <Link key={key} to={to} onClick={() => { close(); setQuery(""); }}>
+        {t("find." + key)}
+      </Link>)}
+    </nav>}
+  </div>;
+}
+
 const NAV: Array<{ to: string; key: string; route: Route["name"] }> = [
   { to: "/", key: "today", route: "today" },
   { to: "/calendar", key: "calendar", route: "calendar" },
@@ -239,6 +277,7 @@ export default function App() {
               <span className={primary ? "" : "sr-only"}>{t(primary ? "nav.more" : "nav.label")}</span>
             </summary>
             <div>
+              {primary && <ActionSearch close={() => { if (menu.current) menu.current.open = false; }} />}
               <nav aria-label={t(primary ? "nav.more" : "nav.label")}>{links(false)}</nav>
               {primary && (
                 <button

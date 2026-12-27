@@ -79,8 +79,10 @@ export function ProAnalyticsPage({
   const [activities, setActivities] = useState<Activity[]>([]);
   const [volume, setVolume] = useState<DailyVolume[]>([]);
   const [thresholds, setThresholds] = useState<ThresholdVersion[]>([]);
-  const requested = new URLSearchParams(window.location.search).get("activity");
-  const [tab, setTab] = useState<StatsTab>(requested ? "session" : initialTab);
+  const params = new URLSearchParams(window.location.search);
+  const requested = params.get("activity");
+  const sessionView = !!requested || params.get("view") === "session";
+  const [tab, setTab] = useState<StatsTab>(sessionView ? "session" : initialTab);
   const [selected, setSelected] = useState("");
   const [result, setResult] = useState<Performance | null>(null);
   const [failed, setFailed] = useState(false);
@@ -100,8 +102,8 @@ export function ProAnalyticsPage({
   const locale = i18n.language;
 
   useEffect(() => {
-    setTab(requested ? "session" : initialTab);
-  }, [initialTab, requested]);
+    setTab(sessionView ? "session" : initialTab);
+  }, [initialTab, sessionView, requested]);
 
   function switchTab(next: StatsTab) {
     setTab(next);
@@ -114,8 +116,8 @@ export function ProAnalyticsPage({
         navigate("/pro");
       }
     } else if (next === "session") {
-      const target = selected ? `/pro?activity=${encodeURIComponent(selected)}` : "/pro";
-      if (window.location.pathname + window.location.search !== target && window.location.pathname !== "/pro") {
+      const target = selected ? `/pro?activity=${encodeURIComponent(selected)}` : "/pro?view=session";
+      if (window.location.pathname + window.location.search !== target) {
         navigate(target);
       }
     }
@@ -291,12 +293,7 @@ export function ProAnalyticsPage({
   );
   const durUnits = { hour: t("unit.hour"), minute: t("unit.minute"), sec: t("unit.sec") };
 
-  const headingTitle =
-    tab === "summary"
-      ? t("stats.title")
-      : tab === "analytics"
-        ? t("pro.title")
-        : t("stats.tabSession");
+  const headingTitle = t("stats.title");
   const headingSub =
     tab === "summary"
       ? t("stats.subtitle")

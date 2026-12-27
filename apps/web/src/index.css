@@ -2167,3 +2167,33 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
   .race-plan { padding: 0; }
   .race-plan tr { break-inside: avoid; }
 }
+
+.action-search input {
+  width:100%;min-height:44px;padding:.6rem .75rem;border-radius:12px;
+  background:var(--eh-subtle);border:1px solid var(--eh-border);color:var(--eh-ink);font-size:1rem;
+}
+.action-search nav {padding:.4rem 0;border-bottom:1px solid var(--eh-border);font-size:.9rem}
+.action-search p {padding:.5rem;color:var(--eh-ink-2)}
+.community-identity {display:flex;flex-wrap:wrap;align-items:center;column-gap:.8rem;overflow-wrap:anywhere}
+.community-identity>span,.community-identity>form {flex-basis:100%}
+.community-identity>strong {font-size:1.15rem}
+.wk-library .lib-level-select {display:grid;gap:.25rem;margin-bottom:.6rem;width:100%}
+.wk-library .lib-level-select select {width:100%}
+
+.settings-source-body :is(strong, small) {white-space:normal;overflow-wrap:anywhere}
+.settings-subtabs-bar .stats-period-tabs {flex-wrap:wrap}
+.settings-subtabs-bar .stats-seg {white-space:normal}
+@media (max-width:859px) {
+  .settings-nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
+  .journal-page .settings-nav-btn {white-space:normal;padding:.45rem .55rem;gap:.35rem}
+}
+@media (max-width:640px) {
+  .stats-mode-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .journal-page .stats-tab {white-space:normal;padding:.35rem .15rem;line-height:1.3}
+  .lib-sport-chips {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .journal-page .lib-sport-chip {white-space:normal;padding:.35rem;justify-content:center}
+  .lib-template-head {flex-wrap:wrap}
+  .lib-template-head>div {min-width:min(10rem,70%)}
+  .journal-page .settings-source-tile {padding:.55rem;gap:.35rem}
+  .settings-source-icon {display:none}
+}

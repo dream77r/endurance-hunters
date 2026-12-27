@@ -216,6 +216,7 @@ it("shows a calm trial indicator and 3-way fork on 429, and submits a subscripti
   expect(screen.queryByText(/deepseek|opencode/i)).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: i18n.t("aiChat.quickWeek") }));
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("aiChat.send") }));
   expect(await screen.findByText(i18n.t("aiChat.limitReached"))).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(
@@ -297,6 +298,7 @@ it("shows the provider error instead of the trial fork when a configured own key
   render(<AiCoachChat hasSession />);
   await screen.findByLabelText(i18n.t("aiChat.placeholder"));
   fireEvent.click(screen.getByRole("button", { name: i18n.t("aiChat.quickWeek") }));
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("aiChat.send") }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "AI provider rate limit exceeded",
@@ -903,6 +905,9 @@ it("shows onboarding welcome and sport chips on /coach?onboarding=1 and sends a 
     expect(await screen.findByText(i18n.t("aiChat.onboardingWelcome"))).toBeInTheDocument();
     const chip = screen.getByRole("button", { name: i18n.t("aiChat.onboardingRunning") });
     fireEvent.click(chip);
+    expect(screen.getByLabelText(i18n.t("aiChat.placeholder"))).toHaveValue(i18n.t("aiChat.onboardingRunning"));
+    expect(calls.some(call => call.path.endsWith("/ai/coach/chat"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("aiChat.send") }));
     expect(await screen.findByText("Отлично, начнём с бега.")).toBeInTheDocument();
     const chatCall = calls.find((call) => call.path.endsWith("/ai/coach/chat"));
     expect(chatCall?.body).toMatchObject({

@@ -670,6 +670,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
           <Link to="/settings#garmin" className="underline">
             {t("calendar.garminPlanHintLink")}
           </Link>
+          <Link to="/library" className="ml-3 underline">{t("calendar.browse")}</Link>
         </p>
       ) : null}
 
@@ -696,7 +697,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
       ) : null}
 
       {hasSession && !athlete && showSeasonForm && <div className="calendar-plan-bar mt-4 flex flex-wrap items-center gap-2">
-        {plans.length > 0 && <select className={INPUT + " max-w-full sm:max-w-[18rem]"} aria-label={t("calendar.select")} value={planId}
+        {plans.length > 0 && <label className="flex flex-wrap items-center gap-2"><span className={LABEL}>{t("calendar.select")}</span><select className={INPUT + " max-w-full sm:max-w-[18rem]"} aria-label={t("calendar.select")} value={planId}
           onChange={e => {
             const selected = plans.find(p => p.id === e.target.value);
             if (selected) {
@@ -707,7 +708,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
           }}>
           <option value="">{t("common.none")}</option>
           {plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>}
+        </select></label>}
         {activePlan && (
           <label className="flex items-center gap-2 text-sm">
             <span className={LABEL}>{t("calendar.experience")}</span>

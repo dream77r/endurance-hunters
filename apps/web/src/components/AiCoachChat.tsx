@@ -118,6 +118,7 @@ export function AiCoachChat({
     void loadCoachHistory(sessionKey);
   }, [hasSession]);
 
+  const composer = useRef<HTMLTextAreaElement>(null);
   const draftRef = useRef(draft);
   const voiceBaseDraftRef = useRef<string | null>(null);
   useEffect(() => {
@@ -537,14 +538,19 @@ export function AiCoachChat({
           <p className="text-sm text-[var(--eh-ink)]">
             {t(onboardingMode ? "aiChat.onboardingWelcome" : "aiChat.welcome")}
           </p>
+          <p className="text-xs text-[var(--eh-ink-2)]">{t("aiChat.draftHint")}</p>
           <div className="flex flex-wrap gap-2">
             {(onboardingMode ? ONBOARDING_PROMPTS : QUICK_PROMPTS).map((key) => (
               <button
                 key={key}
                 type="button"
                 className={SECONDARY_BUTTON}
-                disabled={sending}
-                onClick={() => void sendText(t(key))}
+                disabled={sending || voiceBusy || voice.listening || !!draft.trim()}
+                onClick={() => {
+                  draftRef.current = t(key);
+                  setDraft(draftRef.current);
+                  composer.current?.focus();
+                }}
               >
                 {t(key)}
               </button>
@@ -917,7 +923,7 @@ export function AiCoachChat({
         }}
       >
         <div className="flex min-w-0 flex-1 items-end gap-2">
-          <textarea
+          <textarea ref={composer}
             className={`${INPUT} min-w-0 flex-1`}
             rows={2}
             maxLength={4000}

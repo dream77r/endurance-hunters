@@ -1,19 +1,19 @@
 export type TemplateChannel = "auto" | "pace" | "cp" | "ftp" | "css" | "hr";
 
-export const EXPERIENCE_RANK: Record<string, number> = {
-  beginner_lt_1y: 0,
-  amateur_1_3y: 1,
-  experienced_5y_plus: 2,
-};
+// The load describes the session. Years of training are only used by season planning.
+export const loads = ["all", "base", "build", "hard", "test"] as const;
+export type LoadFilter = typeof loads[number];
 
-export function exceedsExperience(
-  minLevel: string | undefined,
-  athleteExperience: string | undefined,
-): boolean {
-  if (!minLevel) return false;
-  const required = EXPERIENCE_RANK[minLevel] ?? 0;
-  const current = EXPERIENCE_RANK[athleteExperience ?? "beginner_lt_1y"] ?? 0;
-  return required > current;
+export function templateLoad(item: { category?: string; slug?: string }) {
+  if (item.category === "test") return "test";
+  if (item.category === "vo2" || item.slug === "bike_over_unders" ||
+      item.slug === "bike_sprint_starts" || item.slug === "hill_sprints_8x20") return "hard";
+  if (item.category === "recovery") return "base";
+  if (item.category === "endurance") {
+    return ["easy_run", "run_easy_45", "steady_ride", "swim_easy"].includes(item.slug ?? "") ? "base" : "build";
+  }
+  // Includes threshold, tempo and short accelerations.
+  return "build";
 }
 
 const CYCLING_PCT: Record<string, number> = {
