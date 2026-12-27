@@ -33,6 +33,8 @@ services:
     restart: unless-stopped
     environment:
       INGESTION_WORKER: "true"
+      COMMUNITY_HUB: ${COMMUNITY_HUB:-false}
+      COMMUNITY_URL: ${COMMUNITY_URL:-}
       ENDURANCE_ENV: ${ENDURANCE_ENV:-selfhost}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       SECRET_KEY: ${SECRET_KEY:-}

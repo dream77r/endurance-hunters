@@ -60,7 +60,7 @@ For the official service origins only, the Docker build defaults to the public .
 - `caddy` (`deploy/Dockerfile.web`): `mem_limit: 48m` (bound to `127.0.0.1:${HTTP_PORT:-8080}`; put a host HTTPS reverse proxy in front for production)
 - `redis` (`profiles: ["cloud"]`): `mem_limit: 64m` (not started in self-host)
 
-## 5. Key domain modules (migrations `0001`–`0042`)
+## 5. Key domain modules (migrations `0001`–`0045`)
 
 - **AI Coach Threads & History Search (`0042`):** groups `ai_coach_messages` into persistent per-owner `ai_coach_threads` (`title`, `created_at`, `updated_at`, `archived_at`). `POST /api/v1/ai/coach/chat` creates a new thread when `thread_id` is omitted and appends to the existing active thread otherwise; `GET /api/v1/ai/coach/threads` lists active threads with counts and previews; `GET /api/v1/ai/coach/messages` supports `thread_id`, `limit` (default 200, max 500) and `before_id` pagination. Starting a new chat in the UI never deletes server history; `DELETE /api/v1/ai/coach/threads/{id}`, `POST /api/v1/ai/coach/threads/{id}/archive` and `DELETE /api/v1/ai/coach/messages` perform soft-archiving (`archived_at`) so rows stay in PostgreSQL until the owning user account is deleted (`ON DELETE CASCADE`). The coach tool `search_coach_history` lets the assistant recall context across past active and archived threads for the same owner.
 
@@ -91,3 +91,28 @@ uv run maturin develop --manifest-path crates/endurance-core/Cargo.toml
 # Optional realistic demo athlete & Training Pod (DEMO2026):
 docker compose exec api .venv/bin/python -m endurance_api.seed_demo
 ```
+
+## Community protocol v1
+
+The opt-in hub is an ordinary AGPL deployment. It accepts the same community facts from a hosted diary or a fork. Migration `0044` adds schema `community`. The only foreign key into the diary is the profile's owner in `public.users`. Standings never query diary tables. Migration `0045` adds local `community_links` and `community_outbox`. This is logical separation in the API. Use a dedicated deployment with a separate database for physical isolation. Reusing a diary's database across installations is unnecessary.
+
+**Configuration.** Both settings are off by default. `COMMUNITY_HUB=true` enables the hub routes, including a local path to the scoring functions. A diary using a different server sets only `COMMUNITY_URL` to its HTTPS origin. The API makes outbound requests with redirects disabled. There is no automatic discovery or registration of installations. A new origin requires a separate link. Configure rate limits for device requests and token polling at the public reverse proxy, especially when the API sees a private proxy address.
+
+**Identity.** A local account authenticates only to its own deployment. A hub account explicitly creates a profile with an independent UUID and alias. The user's attached diaries can read standings, join challenges and submit or withdraw contributions on that profile. They cannot administer its devices or access the hub diary. Pair only with trusted installations. The device-code flow is specific to this API. Use the OpenAPI schemas from a hub deployment for the exact request bodies.
+
+| Under `/api/v1/community-hub` | Authorization and effect |
+| --- | --- |
+| `GET /account`, `POST /profile`, `DELETE /devices/{id}` | Hub login. Manage profile and individual grants. |
+| `POST /device`, `POST /approve`, `POST /token` | Request a code with a label. Approve the displayed code under the hub login within 10 minutes. Exchange the private device code once. A pending approval returns 409, an expired request returns 410. |
+| `POST /challenges` | Hub login. Create a distance challenge in an open club. |
+| `GET /dashboard`, `POST /challenges/{id}/join` | Hub login or device bearer. The dashboard contains the challenge catalog. Only participants see standings. Only the profile owner sees their contribution details. |
+| `POST /challenges/{id}/contributions`, `DELETE /challenges/{id}/contributions/{fingerprint}` | Same authorization. Apply one declared result or erase its measurements and prevent replay. |
+| `DELETE /device` | Device bearer. Revoke this grant only. |
+
+The hub stores token hashes. The diary encrypts the device secret using a key derived from its own signing secret, with owner and server as authenticated data. A signing secret change may require reconnecting. Pairing never sends a diary login to the hub. Product analytics, subscription and AI limits are independent.
+
+**Consent and delivery.** The diary UI talks to `/api/v1/community`. Joining publishes no workouts. Candidate selection checks the entire merged group for blocked or private sources, including Strava API records. The local preview can show time. The outbound fact has only `fingerprint`, `day` in the challenge time zone, `sport` and positive integer `distance_m`. No route, wellness data, notes or original file is included. A peer can still infer information from contributions. These data are pseudonymous.
+
+The v1 fingerprint is the lowercase SHA-256 hex digest of UTF-8 `eh-v1/{profile UUID}/{sport}/{start}`. Use a lowercase canonical profile UUID, one of `running`, `cycling`, `swimming`, and UTC start in Python ISO format with the +00:00 offset and six digits for non-zero microseconds. This is a duplicate key, not proof of authenticity. Matching starts with conflicting distances or days return 409. Different device clocks can cause a missed duplicate. Results are self-reported and unsuitable for prizes or verified segment records.
+
+For remote delivery, commit the approved projection digest and local reference before sending. Recheck the owner, current eligibility and exact projection before each attempt. A background worker periodically rechecks previously shared entries locally. A blocked, missing or changed record causes a withdrawal. During outages the queue is stored in PostgreSQL. A withdrawal clears the day and distance and retains a tombstone per profile, challenge and fingerprint. Late retries return 410. The hub computes totals, rankings and the earned badge from currently valid rows. Losing access to an installation never removes the profile. If a grant is revoked before a pending withdrawal reaches the hub, finish the withdrawal on the hub or reconnect that profile. Daily local clubs and their existing leaderboards remain separate.

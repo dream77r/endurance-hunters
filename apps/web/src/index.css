@@ -356,6 +356,9 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
 }
 .daily-nav a:hover {background:var(--eh-subtle);color:var(--eh-ink)}
 .daily-nav a[aria-current] {background:var(--eh-blush);color:var(--eh-salmon-deep);font-weight:650}
+@media (min-width:701px) {
+  .journal-shell[data-community=true] .daily-nav ul {flex-wrap:wrap;justify-content:center;row-gap:0}
+}
 
 .journal-page {max-width:64rem;margin:auto;padding:1.75rem 1.25rem 3.5rem;overflow-wrap:anywhere}
 .journal-page h2 {font-size:clamp(1.65rem,3.5vw,2.05rem);font-weight:700;line-height:1.18}

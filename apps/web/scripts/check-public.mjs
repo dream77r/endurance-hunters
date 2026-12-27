@@ -76,7 +76,7 @@ try {
     }
   }
   for (const path of ["/calendar", "/stats", "/settings", "/dream", "/admin", "/coach", "/clubs",
-    "/pro", "/oauth/consent", "/c/sample", "/coaches/example/showcase"]) {
+    "/community", "/pro", "/oauth/consent", "/c/sample", "/coaches/example/showcase"]) {
     const response = await get(path);
     assert.match(response.headers.get("x-robots-tag"), /noindex/);
     assert.match(response.headers.get("cache-control"), /no-store/);

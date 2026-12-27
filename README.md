@@ -111,6 +111,16 @@ Our hosted Cloud (`/ee`, proprietary extension plugged strictly via `ExtensionRe
 - Built-in managed AI coach subscriptions (for individual athletes and for coaches managing rosters)
 - Agent billing & payouts for human coaches
 
+### Shared community and compatible forks
+
+Running or upgrading a diary needs no community account. A server operator can enable a shared league with `COMMUNITY_HUB=true`. On each independent diary, including a fork, set `COMMUNITY_URL=https://community.example.org` to that server's actual HTTPS origin and restart the API. Leave both settings at their defaults to stay local. Use a different database and signing secret for each installation.
+
+1. Sign in on the hub, open **Community** (`/community`) and choose a public alias. This creates a separate sports profile.
+2. On your own installation open **Community**, name the connection and request a code. Enter the code on the hub under connected devices. Confirm only requests you started. Finish connecting in the diary.
+3. Join the weekly 5 km run or follow a challenge invitation. Choose a workout and review the day, sport and distance before sending. You can withdraw a result on the hub even when the original computer is offline.
+
+All compatible clients can use the same scoring rules without a subscription, a vendor key, usage tracking or proprietary extensions. Unlinking a diary keeps membership and past results. Use the result's withdrawal control to remove a contribution. See [the API and privacy model](ARCHITECTURE.md#community-protocol-v1).
+
 ---
 
 ## Local development & verification

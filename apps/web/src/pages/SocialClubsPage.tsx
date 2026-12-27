@@ -377,7 +377,10 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
   return (
     <main className="journal-page community">
       <header className="max-w-2xl">
-        <h2 className="text-2xl font-medium tracking-tight">{t("social.title")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-2xl font-medium tracking-tight">{t("social.title")}</h2>
+          {hasSession && <Link className="journal-link" to="/community">{t("nav.community")} →</Link>}
+        </div>
         <nav aria-label={t("social.title")} className="community-tabs">
           {tabs.map(id => <button type="button" key={id} aria-pressed={tab === id}
             onClick={() => { setTab(id); setNotice(null); }}>

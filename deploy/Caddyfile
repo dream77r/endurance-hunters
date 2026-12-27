@@ -51,7 +51,7 @@
 		file_server
 	}
 
-	@app path /calendar /coach /clubs /stats /pro /settings /admin /admin/ /dream /dream/ /oauth/consent
+	@app path /calendar /coach /clubs /community /community/ /stats /pro /settings /admin /admin/ /dream /dream/ /oauth/consent
 	@shared path_regexp shared ^/(c/[^/]+|coaches/[^/]+/showcase)/?$
 	handle @app {
 		import app_shell

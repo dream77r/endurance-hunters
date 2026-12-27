@@ -31,6 +31,8 @@ from endurance_api.routers import (
     athlete_facts,
     calendar,
     card_discussion,
+    community,
+    community_hub,
     feedback,
     integrations,
     oauth,
@@ -42,7 +44,7 @@ from endurance_api.routers import (
     state_window,
     tokens,
 )
-from endurance_api.services import feedback_notify, worker_queue
+from endurance_api.services import community_sync, feedback_notify, worker_queue
 from endurance_api.services.garmin_details import run_detail_due
 from endurance_api.services.garmin_schedule import (
     run_activity_due,
@@ -54,6 +56,7 @@ GATEWAY_PREFIXES = ("/api/v1/tokens", "/api/v1/ai/", "/api/v1/oauth/", "/api/mcp
 
 PRIVATE_PREFIXES = (
     *GATEWAY_PREFIXES,
+    "/api/v1/community",
     "/api/v1/athletes/",
     "/api/v1/auth/",
     "/api/v1/activities",
@@ -83,6 +86,7 @@ _PUBLIC_SHOWCASE = re.compile(r"^/api/v1/coaches/[^/]+/showcase$")
 def _social_input_path(path: str) -> bool:
     if path.startswith(
         (
+            "/api/v1/community",
             "/api/v1/privacy-zones",
             "/api/v1/social/",
             "/api/v1/clubs",
@@ -138,6 +142,12 @@ def create_app(
             worker.start()
 
         schedulers: list[threading.Thread] = []
+        if community_sync.destination(config):
+            delivery = threading.Thread(
+                target=community_sync.worker, args=(app, stop), name="community-sync"
+            )
+            delivery.start()
+            schedulers.append(delivery)
         if (config.garmin_personal_owner or config.garmin_personal_allow_all) and (
             config.garmin_vault_key
         ):
@@ -172,6 +182,7 @@ def create_app(
     app.state.engine = engine
     app.state.archive = build_archive_store(config)
     # Tests inject an httpx transport; production uses real HTTPS to intervals.icu.
+    app.state.community_transport = None
     app.state.intervals_transport = None
     app.state.garmin_transport = None
     app.state.garmin_tokens = {}
@@ -198,6 +209,9 @@ def create_app(
     app.include_router(state_window.router, prefix="/api/v1")
     app.include_router(planning.router, prefix="/api/v1")
     app.include_router(social.router, prefix="/api/v1")
+    app.include_router(community.router, prefix="/api/v1")
+    if config.community_hub:
+        app.include_router(community_hub.router, prefix="/api/v1")
     app.include_router(pods.router, prefix="/api/v1")
     app.include_router(public_beta.router, prefix="/api/v1")
     app.include_router(card_discussion.router, prefix="/api/v1")
