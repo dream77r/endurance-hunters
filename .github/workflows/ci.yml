@@ -69,6 +69,17 @@ jobs:
           python3 scripts/rust_notices.py
           git diff --exit-code -- THIRD-PARTY-NOTICES.txt
 
+      - name: Check public SEO and crawl policy
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq caddy
+          (
+            cd apps/web
+            node scripts/check-public.mjs
+            VITE_PUBLIC_ORIGIN=https://endurance-hunters.ru corepack pnpm build
+            VITE_PUBLIC_ORIGIN=https://endurance-hunters.ru node scripts/check-public.mjs
+          )
+
   wheels:
     name: maturin wheel (${{ matrix.os }})
     needs: verify
