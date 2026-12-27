@@ -33,6 +33,12 @@ const AiCoachPage = lazy(() =>
 const CalendarAndNavigatorPage = lazy(() =>
   import("./pages/CalendarAndNavigatorPage").then(module => ({ default: module.CalendarAndNavigatorPage })),
 );
+const ToolsPage = lazy(() =>
+  import("./pages/ToolsPage").then(module => ({ default: module.ToolsPage })),
+);
+const WorkoutsPage = lazy(() =>
+  import("./pages/WorkoutsPage").then(module => ({ default: module.WorkoutsPage })),
+);
 const MethodologyPage = lazy(() =>
   import("./pages/MethodologyPage").then(module => ({ default: module.MethodologyPage })),
 );
@@ -276,6 +282,10 @@ export default function App() {
             <CalendarAndNavigatorPage suggestion={draft} key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
           ) : route.name === "ai_coach" ? (
             <AiCoachPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
+          ) : route.name === "tools" ? (
+            <ToolsPage />
+          ) : route.name === "workouts" ? (
+            <WorkoutsPage />
           ) : route.name === "library" ? (
             <MethodologyPage onPrepare={primary ? recommendation => {
               setDraft(recommendation);

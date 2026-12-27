@@ -21,7 +21,7 @@ const statusRetryDelays = [1000, 4000, 10000];
 export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
   const { t, i18n } = useTranslation();
   const repo = "https://github.com/dream77r/endurance-hunters";
-  const docSuffix = i18n.language === "ru" ? ".ru.md" : ".md";
+  const docs = i18n.language === "ru" ? "docs/ru/" : "";
   const [loginOpen, setLoginOpen] = useState(false);
   const [publicStatus, setPublicStatus] = useState<PublicStatus | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
@@ -147,10 +147,12 @@ export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
         <h2>{t("publicPage.source")}</h2>
         <p className={BODY}>{t("publicPage.sourceBody")}</p>
         <nav className="flex flex-wrap gap-4 text-sm font-semibold underline underline-offset-4">
-          <a href={`${repo}/blob/main/README${docSuffix}`}>{t("publicPage.install")}</a>
+          <a href={`${repo}/blob/main/${docs}README.md`}>{t("publicPage.install")}</a>
           <a href={repo}>{t("publicPage.code")}</a>
-          <a href={`${repo}/blob/main/CONTRIBUTING${docSuffix}`}>{t("publicPage.contribute")}</a>
+          <a href={`${repo}/blob/main/${docs}CONTRIBUTING.md`}>{t("publicPage.contribute")}</a>
           <a href={`${repo}/blob/main/LICENSE`}>AGPL-3.0-only</a>
+          <Link to="/tools">{t("tools.heading")}</Link>
+          <Link to="/workouts">{t("workouts.heading")}</Link>
           <Link to="/library">{t("publicPage.guide")}</Link>
           <Link to="/ai">{t("agents.heading")}</Link>
         </nav>

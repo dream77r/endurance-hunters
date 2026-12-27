@@ -2,8 +2,10 @@ import { expect, it } from "vitest";
 import { parseRoute } from "../router";
 import { publicPaths, setMetadata } from "../publicPages";
 
-it("limits discovery to the four public pages in both languages", () => {
-  expect(publicPaths).toEqual(["/", "/library", "/privacy", "/ai", "/en/", "/en/library", "/en/privacy", "/en/ai"]);
+it("limits discovery to the six public pages in both languages", () => {
+  expect(publicPaths).toEqual(["/", "/library", "/privacy", "/ai", "/tools", "/workouts", "/en/", "/en/library", "/en/privacy", "/en/ai", "/en/tools", "/en/workouts"]);
+  expect(parseRoute("/en/tools")).toEqual({ name: "tools" });
+  expect(parseRoute("/workouts")).toEqual({ name: "workouts" });
   expect(parseRoute("/en/ai")).toEqual({ name: "agents" });
   expect(parseRoute("/ai")).toEqual({ name: "agents" });
   expect(parseRoute("/en/library")).toEqual({ name: "library" });
@@ -24,7 +26,7 @@ it("keeps metadata in sync across public, private and self-hosted pages", () => 
     expect(doc.querySelector('meta[name=robots]')).toBeNull();
     expect(doc.querySelectorAll('script[type="application/ld+json"]')).toHaveLength(path.endsWith("/") ? 1 : 0);
   }
-  expect(titles.size).toBe(8);
+  expect(titles.size).toBe(12);
   for (const path of ["/settings", "/c/example", "/calendar", "/unknown", "/"]) {
     setMetadata(doc, path, path === "/" ? "" : origin);
     expect(doc.querySelector("link[rel=canonical],link[hreflang],meta[property]")).toBeNull();

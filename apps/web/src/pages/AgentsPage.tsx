@@ -3,6 +3,30 @@ import { Link } from "../router";
 import { BODY, CARD, MUTED, PAGE } from "../styles";
 
 const repo = "https://github.com/dream77r/endurance-hunters";
+const toolsRepo = repo + "-tools";
+const installers = [
+  {
+    name: "Skills",
+    key: "skills",
+    commands: [
+      "npx skills@1.12.2 add dream77r/endurance-hunters --list",
+      "npx skills@1.12.2 add dream77r/endurance-hunters -a opencode --skill running-pace watts-per-kg triathlon-splits",
+    ],
+  },
+  {
+    name: "Codex CLI",
+    key: "codex",
+    commands: [
+      "codex plugin marketplace add dream77r/endurance-hunters-tools@v0.1.0",
+      "codex plugin add endurance-hunters-calculators@endurance-tools",
+    ],
+  },
+  {
+    name: "BB",
+    key: "bb",
+    commands: [`bb plugin install git:${toolsRepo}.git@v0.1.0`],
+  },
+];
 
 export function connectionExamples(origin: string) {
   const hosted = ["https://endurance-hunters.ru", "https://endurance-hunters.org"].includes(origin);
@@ -31,7 +55,22 @@ export function AgentsPage({ origin }: { origin: string }) {
         <section className="space-y-2">
           <h3>{t("agents.local")}</h3>
           <p className={BODY}>{t("agents.pace")}</p>
+          <Link className={link + " block"} to="/tools">{t("tools.heading")}</Link>
           <a className={link} href={repo + "/tree/main/integrations/skills"}>{t("agents.skills")}</a>
+        </section>
+        <section id="install" className="space-y-3">
+          <h3>{t("install.heading")}</h3>
+          <p className={BODY}>{t("install.intro")}</p>
+          <a className={link + " block"} href={toolsRepo}>{t("install.repo")}</a>
+          {installers.map(({ name, key, commands }) => (
+            <details className="space-y-3 border-t border-[var(--eh-border)] pt-3" key={key}>
+              <summary className="cursor-pointer font-semibold">{name}</summary>
+              <p className={BODY}>{t(`install.${key}`)}</p>
+              {commands.map(command => (
+                <pre className="select-all whitespace-pre-wrap break-all text-sm" key={command}>{command}</pre>
+              ))}
+            </details>
+          ))}
         </section>
         <section className="space-y-3">
           <h3>{t("agents.connect")}</h3>

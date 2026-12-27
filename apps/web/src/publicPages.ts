@@ -1,7 +1,7 @@
 import en from "./locales/en.json";
 import ru from "./locales/ru.json";
 
-const paths = ["/", "/library", "/privacy", "/ai"];
+const paths = ["/", "/library", "/privacy", "/ai", "/tools", "/workouts"];
 export const publicPaths = [...paths, ...paths.map(path => "/en" + path)];
 
 export function publicLanguage(path: string) {
@@ -35,9 +35,10 @@ export function setMetadata(doc: Document, path: string, origin: string) {
   const page = copy.publicPage;
   const home = path.endsWith("/");
   const library = path.endsWith("/library");
-  const agents = path.endsWith("/ai");
-  const title = agents ? copy.agents.heading + " — Endurance Hunters" : home ? page.homeTitle : library ? page.libraryTitle : copy.privacy.title + " — Endurance Hunters";
-  const description = agents ? copy.agents.intro : home ? page.homeDescription : library ? page.libraryDescription : page.privacyDescription;
+  const section = path.endsWith("/ai") ? copy.agents :
+    path.endsWith("/tools") ? copy.tools : path.endsWith("/workouts") ? copy.workouts : null;
+  const title = section ? section.heading + " — Endurance Hunters" : home ? page.homeTitle : library ? page.libraryTitle : copy.privacy.title + " — Endurance Hunters";
+  const description = section ? section.intro : home ? page.homeDescription : library ? page.libraryDescription : page.privacyDescription;
   doc.title = title;
   add("meta", { name: "description", content: description });
   if (!origin) return;

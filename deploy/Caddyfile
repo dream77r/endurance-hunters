@@ -36,7 +36,7 @@
 
 	# Only these pages have public HTML. Never fall back to the landing for missing files.
 	redir /en /en/ 308
-	@page path /library /privacy /en/library /en/privacy /ai /en/ai
+	@page path /library /privacy /en/library /en/privacy /ai /en/ai /tools /en/tools /workouts /en/workouts
 	handle @page {
 		rewrite * {path}.html
 		file_server

@@ -34,7 +34,7 @@ try {
       if (attempt === 49) throw err;
     }
   }
-  const paths = ["/", "/library", "/privacy", "/ai", "/en/", "/en/library", "/en/privacy", "/en/ai"];
+  const paths = ["/", "/library", "/privacy", "/ai", "/tools", "/workouts", "/en/", "/en/library", "/en/privacy", "/en/ai", "/en/tools", "/en/workouts"];
   const robots = await get("/robots.txt");
   assert.match(robots.headers.get("content-type"), /^text\/plain/);
   const rules = await robots.text();
@@ -54,6 +54,14 @@ try {
     const doc = new JSDOM(await (await get(path)).text()).window.document;
     assert.equal(doc.documentElement.lang, path.startsWith("/en/") ? "en" : "ru");
     assert.ok(doc.querySelector("main").textContent.length > 200, path);
+    if (path.endsWith("/workouts")) assert.equal(doc.querySelectorAll("a[download]").length, 8);
+    if (path.endsWith("/tools")) assert.ok(doc.querySelector("#run table"));
+    if (path.endsWith("/")) {
+      const prefix = path === "/" ? "docs/ru/" : "";
+      for (const file of ["README.md", "CONTRIBUTING.md"]) {
+        assert.ok(doc.querySelector(`a[href$="/blob/main/${prefix}${file}"]`));
+      }
+    }
     if (path.endsWith("/ai")) assert.ok(doc.querySelector("#support a[href]"));
     assert.ok(doc.querySelectorAll("h1").length === 1);
     assert.equal(doc.querySelector("link[rel=canonical]")?.href, origin ? origin + path : undefined);
