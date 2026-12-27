@@ -2,7 +2,7 @@
 
 Приватные сообщения об уязвимостях — [security@endurance-hunters.org](mailto:security@endurance-hunters.org).
 
-[English version](SECURITY.md)
+[English version](../../SECURITY.md)
 
 ## Поддерживаемые версии
 

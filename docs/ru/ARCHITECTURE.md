@@ -1,6 +1,6 @@
 # ARCHITECTURE.ru.md — Endurance Hunters
 
-[English version](ARCHITECTURE.md)
+[English version](../../ARCHITECTURE.md)
 
 Монорепозиторий Open-Core платформы для циклических видов спорта.
 Открытое ядро — AGPL-3.0-only; закрытый облачный контур `/ee` подключается
@@ -172,7 +172,7 @@ HTTPS. Оставьте `HTTP_PORT` доступным только на loopbac
 
 ## 7. Проверка перед отправкой в GitHub
 
-Для открытой разработки подключите проверки по [инструкции](CONTRIBUTING.ru.md).
+Для открытой разработки подключите проверки по [инструкции](CONTRIBUTING.md).
 Перед коммитом проверяется индекс, перед отправкой — история каждой ветки.
 Для main дополнительно нужны чистое дерево и успешный запуск `./scripts/verify.sh`.
 
@@ -1207,7 +1207,7 @@ Wearables JSON, подключением Intervals.icu (OAuth-токен или 
 
 Запустить проверки можно через `./scripts/verify.sh`. Для сборки статических файлов
 выполните `cd apps/web && corepack pnpm build`. Порядок запуска и проверки Docker
-Compose описан в [README](README.ru.md).
+Compose описан в [README](README.md).
 
 ## 15. Импорт истории из подключённых сервисов и устройств
 
