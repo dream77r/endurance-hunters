@@ -16,7 +16,7 @@ import {
 } from "./components/ProfileIdentity";
 import { RouteFallback } from "./components/RouteFallback";
 import { ThemeToggle } from "./components/ThemeToggle";
-import { isDemoSession, readSessionToken, SESSION_CLEARED_EVENT } from "./authSession";
+import { isDemoSession, readSessionToken, readSessionUserId, SESSION_CLEARED_EVENT } from "./authSession";
 import { Link, navigate, useRoute, type Route } from "./router";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { TodayWindowPage } from "./pages/TodayWindowPage";
@@ -51,6 +51,9 @@ const SettingsIntegrationsPage = lazy(() =>
 const SocialClubsPage = lazy(() =>
   import("./pages/SocialClubsPage").then(module => ({ default: module.SocialClubsPage })),
 );
+const CommunityPage = lazy(() =>
+  import("./pages/CommunityPage").then(module => ({ default: module.CommunityPage })),
+);
 
 const NAV: Array<{ to: string; key: string; route: Route["name"] }> = [
   { to: "/", key: "today", route: "today" },
@@ -58,6 +61,7 @@ const NAV: Array<{ to: string; key: string; route: Route["name"] }> = [
   { to: "/coach", key: "coach", route: "ai_coach" },
   { to: "/stats", key: "stats", route: "stats" },
   { to: "/library", key: "library", route: "library" },
+  { to: "/community", key: "community", route: "community" },
   { to: "/settings", key: "settings", route: "settings" },
 ];
 
@@ -70,6 +74,7 @@ const icons: Record<string, string> = {
 };
 
 const menuIcons: Record<string, string> = {
+  community: "M4 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M10 3a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm7 1a3 3 0 0 1 0 6m0 3a5 5 0 0 1 4 5v2",
   library: "M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2V4Zm20 0h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7V4Z",
   pro: "M3 17l6-6 4 4 8-8m0 0h-5m5 0v5",
   tips: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.3-11.5a2.5 2.5 0 0 1 4.8.8c0 1.7-2.5 2-2.5 3.4m0 3.3h.01",
@@ -141,7 +146,7 @@ export default function App() {
       setSessionExpired(true);
       setTourRequested(false);
       setDraft(undefined);
-      navigate("/");
+      if (!/^\/community\/?$/.test(location.pathname)) navigate("/");
     }
     window.addEventListener(SESSION_CLEARED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_CLEARED_EVENT, onExpired);
@@ -160,7 +165,7 @@ export default function App() {
       .catch(() => { /* Keep menu usable if profile endpoint is unavailable. */ });
     return () => abort.abort();
   }, [primary]);
-  const showTour = primary && (tourRequested || !tourDone);
+  const showTour = primary && (tourRequested || (!tourDone && route.name !== "community"));
   const account = (
     <AuthPanel
       key={demo ? "demo" : "account"}
@@ -172,7 +177,8 @@ export default function App() {
   );
   const links = (daily: boolean) => (
     <ul>
-      {NAV.filter(item => (hasSession || (item.key !== "pro" && item.key !== "stats")) && (!primary || Boolean(icons[item.key]) === daily))
+      {NAV.filter(item => (item.key !== "community" || primary) &&
+        (hasSession || (item.key !== "pro" && item.key !== "stats")) && (!primary || Boolean(icons[item.key]) === daily))
         .map(item => {
           const active = route.name === item.route || (item.key === "stats" && route.name === "pro");
           const iconPath = daily ? icons[item.key] : (menuIcons[item.key] ?? icons[item.key]);
@@ -188,7 +194,7 @@ export default function App() {
     </ul>
   );
   return (
-    <div data-calendar={calendarOpen} data-daily={primary} className="journal-shell">
+    <div data-calendar={calendarOpen} data-daily={primary} data-community={route.name === "community"} className="journal-shell">
       <header className="journal-header">
         <div className="journal-bar">
           <h1><Link to="/">
@@ -276,7 +282,8 @@ export default function App() {
       {demo && <p className="mx-auto max-w-5xl px-5 py-2 text-sm sm:px-6">{t("guest.readOnly")}</p>}
 
       <ErrorBoundary resetKey={route.name + String(hasSession)}>
-        {primary && profile && extensions.Session && <extensions.Session key={profile.id} user={profile.id} page={route.name} />}
+        {primary && profile && route.name !== "community" && extensions.Session &&
+          <extensions.Session key={profile.id} user={profile.id} page={route.name} />}
         <Suspense fallback={<RouteFallback />}>
           {route.name === "calendar" ? (
             <CalendarAndNavigatorPage suggestion={draft} key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
@@ -293,6 +300,8 @@ export default function App() {
             } : undefined} />
           ) : route.name === "clubs" ? (
             <SocialClubsPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
+          ) : route.name === "community" ? (
+            <CommunityPage key={profile?.id ?? readSessionUserId()} hasSession={primary} />
           ) : route.name === "stats" || route.name === "pro" ? (
             <ProAnalyticsPage
               key={hasSession ? "athlete" : "guest"}

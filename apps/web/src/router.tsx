@@ -17,6 +17,7 @@ export type Route =
   | { name: "workouts" }
   | { name: "library" }
   | { name: "clubs" }
+  | { name: "community" }
   | { name: "pro" }
   | { name: "settings" }
   | { name: "admin" }
@@ -46,6 +47,9 @@ export function parseRoute(pathname: string): Route {
       return { name: "library" };
     case "/clubs":
       return { name: "clubs" };
+    case "/community":
+    case "/community/":
+      return { name: "community" };
     case "/pro":
       return { name: "pro" };
     case "/settings":

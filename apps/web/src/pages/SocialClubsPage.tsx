@@ -1,3 +1,4 @@
+import { AwardTile } from "../components/AwardShare";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -377,7 +378,14 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
   return (
     <main className="journal-page community">
       <header className="max-w-2xl">
-        <h2 className="text-2xl font-medium tracking-tight">{t("social.title")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-2xl font-medium tracking-tight">{t("social.title")}</h2>
+          {hasSession && <nav aria-label={t("nav.community")} className="flex flex-wrap gap-x-4 text-sm">
+            <Link className="journal-link" to="/community">{t("nav.community")} →</Link>
+            <Link className="journal-link" to="/community?view=clubs">{t("groups.directory")} →</Link>
+            <Link className="journal-link" to="/community?view=segments">{t("community.views.segments")} →</Link>
+          </nav>}
+        </div>
         <nav aria-label={t("social.title")} className="community-tabs">
           {tabs.map(id => <button type="button" key={id} aria-pressed={tab === id}
             onClick={() => { setTab(id); setNotice(null); }}>
@@ -858,18 +866,11 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
             {t("social.achievementsEvaluate")}
           </button>
         </div>
-        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-          {achievements.catalog.map((item) => (
-            <li key={item.key} className={SUBTLE_CARD}>
-              <p className="text-sm">
-                {i18n.resolvedLanguage?.startsWith("en") ? item.title.en : item.title.ru}
-              </p>
-              <p className="text-[11px] text-[var(--eh-ink-3)]">
-                {t(`category.${item.category}`)} ·{" "}
-                {item.earned ? t("social.achievementsEarned") : t("social.achievementsLocked")}
-              </p>
-            </li>
-          ))}
+        <ul className="mt-3 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 md:grid-cols-4">
+          {achievements.catalog.map(item => <AwardTile key={item.key} code={item.key} earned={item.earned}
+            shareable={item.can_share === true} title={i18n.resolvedLanguage?.startsWith("en") ? item.title.en : item.title.ru}
+            detail={t(`category.${item.category}`)}
+            status={item.earned ? t("social.achievementsEarned") : t("social.achievementsLocked")} />)}
         </ul>
         {achievements.earned.length === 0 ? (
           <p className={`mt-2 ${MUTED}`}>{t("social.achievementsEmpty")}</p>

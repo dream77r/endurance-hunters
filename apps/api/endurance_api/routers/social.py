@@ -246,7 +246,15 @@ def _activity_points(db: Session, activity: Activity) -> list[CoreTrackPoint]:
     return points
 
 
-def _card_out(card: PublicActivityCard, activity: Activity) -> PublicCardOut:
+def _card_out(
+    card: PublicActivityCard, activity: Activity, zones: list[CorePrivacyZone] | None = None,
+) -> PublicCardOut:
+    # Recheck existing cards too. Only remove points, never reconstruct the
+    # original track when a zone is subsequently narrowed or deleted.
+    track = card.clipped_track
+    if zones and track:
+        clipped = endurance_core.clip_track_points([_point(p) for p in track], zones)
+        track = [_published_point(p) for p in clipped]
     return PublicCardOut(
         id=card.id,
         activity_id=card.activity_id,
@@ -255,7 +263,7 @@ def _card_out(card: PublicActivityCard, activity: Activity) -> PublicCardOut:
         start_at=activity.start_at,
         duration_sec=activity.duration_sec,
         distance_m=activity.distance_m,
-        clipped_track=card.clipped_track,
+        clipped_track=track,
         published_at=card.published_at,
     )
 
@@ -337,7 +345,15 @@ def list_cards(actor: Actor, db: DB) -> list[PublicCardOut]:
         )
         .order_by(PublicActivityCard.published_at.desc())
     ).all()
-    return [_card_out(card, activity) for card, activity in cards]
+    if not cards:
+        return []
+    owners = {card.owner_id for card, _ in cards}
+    zones: dict[UUID, list[CorePrivacyZone]] = {}
+    for zone in db.scalars(select(PrivacyZone).where(PrivacyZone.owner_id.in_(owners))):
+        zones.setdefault(zone.owner_id, []).append({
+            "lat": zone.lat, "lon": zone.lon, "radius_m": zone.radius_m,
+        })
+    return [_card_out(card, activity, zones.get(card.owner_id)) for card, activity in cards]
 
 
 # --- Clubs ------------------------------------------------------------------
@@ -641,7 +657,7 @@ def list_achievements(actor: Actor, db: DB) -> dict[str, object]:
     history = achievements_engine.earned(db, actor)
     keys = {str(item["achievement_key"]) for item in history}
     return {
-        "catalog": achievements_engine.catalog_for(keys),
+        "catalog": achievements_engine.catalog_for(db, actor, keys),
         "earned": history,
     }
 

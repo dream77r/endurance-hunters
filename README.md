@@ -111,6 +111,34 @@ Our hosted Cloud (`/ee`, proprietary extension plugged strictly via `ExtensionRe
 - Built-in managed AI coach subscriptions (for individual athletes and for coaches managing rosters)
 - Agent billing & payouts for human coaches
 
+### Shared community and compatible forks
+
+Running or upgrading a diary needs no community account. A server operator can enable a shared league with `COMMUNITY_HUB=true`. On each independent diary, including a fork, set `COMMUNITY_URL=https://endurance-hunters.org` to that server's actual HTTPS origin and restart the API. Leave both settings at their defaults to stay local. Use a different database and signing secret for each installation.
+
+1. Sign in on the hub, open **Community** (`/community`) and choose a public alias. This creates a separate sports profile.
+2. On your own installation open **Community**, name the connection and request a code. Enter the code on the hub under connected devices. Confirm only requests you started. Finish connecting in the diary.
+3. Join the weekly 5 km run or follow a challenge invitation. Choose a workout and review the day, sport and distance before sending. You can withdraw a result on the hub even when the original computer is offline. After the finish, members have two more calendar days in the event time zone to send results for eligible workouts.
+4. Join a club, schedule a group session as its organizer or reserve a spot. Any member of the open club can see the meeting point. Club and global statistics have separate visibility controls.
+5. Search the diary for a running or cycling segment. Applying for an official time requires separate consent to send the matched GPS interval. The hub calculates elapsed time. A reviewer must independently verify the source and time before it appears in the standings.
+6. In Stats and awards, choose an earned badge and select Share. Sign the image if you like, preview the post or story and download the PNG. Browsers with file sharing can also open the system share sheet. Images are composed locally without a profile name, GPS or other participants’ data. Withdrawing a result does not remove copies you posted elsewhere.
+
+All compatible clients can use the same scoring rules without a subscription, a vendor key, usage tracking or proprietary extensions. Unlinking a diary keeps membership and past results. Use the result's withdrawal control to remove a contribution. See [the API and privacy model](ARCHITECTURE.md#community-protocol-v1).
+
+#### Running a dedicated community hub
+
+Point a dedicated DNS name at the host. The bundled Caddy edge needs free TCP ports 80 and 443 and direct access to the client's network address for rate limiting. On a host with an existing TLS proxy, use the base stack with `COMMUNITY_HUB=true`, a separate Compose project and rate limits on that proxy.
+
+Copy `.env.example` to a separate `.env.community`. Set `COMMUNITY_DOMAIN` to a DNS name without scheme or path, and `HTTP_PORT` to an unused loopback port such as `18081`. Generate fresh, independent values for `SECRET_KEY` and `POSTGRES_PASSWORD` with separate calls to `openssl rand -hex 32`. Keep the example's `DATABASE_URL` expression. Configure sign-in, for example email as described above. From a shell free of exported diary settings, run the following from the repository root.
+
+```bash
+docker compose --env-file .env.community -p eh-community \
+  -f docker-compose.yml -f deploy/community.compose.yml config --quiet
+docker compose --env-file .env.community -p eh-community \
+  -f docker-compose.yml -f deploy/community.compose.yml up -d --build
+```
+
+Check `/api/v1/health` over HTTPS and expect 401 at `/api/v1/community-hub/account` without login. Register the reviewers, create their community profiles and set `COMMUNITY_REVIEWERS` to a comma-separated list of their hub **account** UUIDs from `GET /api/v1/profile` (`id`). Re-run the start command. An empty list disables adjudication. Reviewers define courses on the hub and cannot decide their own cases. Set only `COMMUNITY_URL` in each diary and recreate its API container. Test pairing, participation and withdrawal across installations. Back up the database before updates. Downgrading migrations discards community data.
+
 ---
 
 ## Local development & verification

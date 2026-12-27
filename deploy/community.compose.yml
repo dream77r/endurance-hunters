@@ -1,0 +1,46 @@
+# Overlay for a dedicated, public community host. Use its own .env.community,
+# project name, signing secret, database credentials and loopback HTTP_PORT.
+name: eh-community
+
+services:
+  api:
+    environment:
+      ENDURANCE_ENV: selfhost
+      COMMUNITY_HUB: "true"
+      COMMUNITY_EDGE: "true"
+      COMMUNITY_URL: ""
+      COMMUNITY_REVIEWERS: "${COMMUNITY_REVIEWERS:-}"
+      DEMO_MODE: "false"
+      SECRET_KEY: "${SECRET_KEY:?Set a dedicated SECRET_KEY in .env.community}"
+      WEBAUTHN_RP_ID: "${COMMUNITY_DOMAIN:?Set COMMUNITY_DOMAIN to a DNS name without scheme or path}"
+      WEBAUTHN_ORIGIN: "https://${COMMUNITY_DOMAIN}"
+      PUBLIC_ORIGIN: "https://${COMMUNITY_DOMAIN}"
+      # Keep the hub on this project's database and local archive volume.
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-endurance}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-endurance}"
+      STORAGE_BACKEND: local
+
+  caddy:
+    build:
+      args:
+        SERVICE_ORIGIN: "https://${COMMUNITY_DOMAIN}"
+    # Retain the base loopback binding. Make the port choice explicit.
+    ports:
+      - "127.0.0.1:${HTTP_PORT:?Set a separate HTTP_PORT in .env.community}:80"
+
+  community-edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [caddy, api]
+    environment:
+      COMMUNITY_DOMAIN: "${COMMUNITY_DOMAIN}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/community-edge.Caddyfile:/etc/caddy/Caddyfile:ro
+      - edge_data:/data
+      - edge_config:/config
+
+volumes:
+  edge_data:
+  edge_config:

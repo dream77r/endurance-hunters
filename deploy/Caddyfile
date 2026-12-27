@@ -23,10 +23,16 @@
 	}
 
 	# REST + WebSocket + MCP живут за /api/*
+	@community path /api/v1/community*
+	request_body @community {
+		max_size 8MiB
+	}
 	@api path /api/* /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server
 	handle @api {
 		header X-Robots-Tag "noindex, nofollow"
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			header_up -X-EH-Community-Peer
+		}
 	}
 
 	handle /mcp/* {
@@ -51,7 +57,7 @@
 		file_server
 	}
 
-	@app path /calendar /coach /clubs /stats /pro /settings /admin /admin/ /dream /dream/ /oauth/consent
+	@app path /calendar /coach /clubs /community /community/ /stats /pro /settings /admin /admin/ /dream /dream/ /oauth/consent
 	@shared path_regexp shared ^/(c/[^/]+|coaches/[^/]+/showcase)/?$
 	handle @app {
 		import app_shell

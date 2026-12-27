@@ -19,6 +19,9 @@ it("opens an active club event and keeps GPS settings collapsed below the feed",
   }));
   render(<SocialClubsPage hasSession />);
   expect(await screen.findByText(/12.*100/)).toBeVisible();
+  expect(screen.getByRole("link", { name: /Общие клубы/ })).toHaveAttribute("href", "/community?view=clubs");
+  expect(screen.getByRole("link", { name: /Сегменты и рекорды/ })).toHaveAttribute("href", "/community?view=segments");
+  expect(vi.mocked(fetch).mock.calls.some(([path]) => String(path).includes("/community/"))).toBe(false);
   const summary = screen.getByText("Приватные GPS-зоны").closest("details");
   expect(summary).toBeTruthy();
   expect(summary).not.toHaveAttribute("open");

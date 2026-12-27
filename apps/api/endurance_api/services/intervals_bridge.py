@@ -114,7 +114,7 @@ def import_activities(
             external_id=external_id,
             provider_athlete=athlete_id,
             attribution=f"Intervals.icu · {raw_source or 'unknown'} · athlete {athlete_id}",
-            private=source == "strava_api",
+            private=source == "strava_api" or item.get("private", False) is not False,
             moving_time_sec=moving,
         )
         activity_ids.append(activity.id)
