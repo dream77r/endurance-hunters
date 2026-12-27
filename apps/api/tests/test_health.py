@@ -79,3 +79,20 @@ def test_app_keeps_shared_registry() -> None:
 
     assert client.get("/api/v1/health").status_code == 200
     assert built_app.state.extensions is registry
+
+
+def test_optional_limit_policy():
+    from uuid import uuid4
+
+    from sqlalchemy.orm import Session
+
+    from endurance_api.core.extensions import daily_limit
+
+    owner = uuid4()
+    db = Session()
+    assert daily_limit(db, owner, 25) == 25
+    db.info["extensions"] = ExtensionRegistry(coach_limit=lambda session, user, base: (
+        base + 1 if user == owner else base
+    ))
+    assert daily_limit(db, owner, 25) == 26
+    assert daily_limit(db, uuid4(), 25) == 25

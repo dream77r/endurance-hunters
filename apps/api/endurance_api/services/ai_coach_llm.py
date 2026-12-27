@@ -24,6 +24,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from endurance_api.core.config import Settings
+from endurance_api.core.extensions import daily_limit
 from endurance_api.mcp_server.tools import TOOLS, Guide, History, Window, visible_facts
 from endurance_api.models.activity import Activity, ActivitySegmentLap
 from endurance_api.models.ai_coach import (
@@ -1515,6 +1516,8 @@ def checked_credentials(
         db, settings, owner
     )
 
+    if using_server_key:
+        limit = daily_limit(db, owner, limit)
     if using_server_key and limit > 0:
         usage = get_daily_usage(db, owner)
         used = usage.total_tokens if usage is not None else 0

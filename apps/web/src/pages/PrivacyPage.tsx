@@ -1,3 +1,4 @@
+import { extensions } from "../extensions";
 import { useTranslation } from "react-i18next";
 
 import { Link } from "../router";
@@ -21,6 +22,7 @@ export function PrivacyPage() {
     <main className={PAGE}>
       <article className={CARD}>
         <h2 className="text-[var(--eh-ink)]">{t("privacy.title")}</h2>
+        {extensions.Privacy && <extensions.Privacy />}
         <p className={`mt-2 ${MUTED}`}>{t("privacy.updated")}</p>
         <p className={`mt-4 whitespace-pre-line ${BODY}`}>{t("privacy.intro")}</p>
         <div className="mt-6 grid gap-5">

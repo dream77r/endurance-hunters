@@ -1,3 +1,4 @@
+import { extensions } from "./extensions";
 import { AgentsPage } from "./pages/AgentsPage";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -269,6 +270,7 @@ export default function App() {
       {demo && <p className="mx-auto max-w-5xl px-5 py-2 text-sm sm:px-6">{t("guest.readOnly")}</p>}
 
       <ErrorBoundary resetKey={route.name + String(hasSession)}>
+        {primary && profile && extensions.Session && <extensions.Session key={profile.id} user={profile.id} page={route.name} />}
         <Suspense fallback={<RouteFallback />}>
           {route.name === "calendar" ? (
             <CalendarAndNavigatorPage suggestion={draft} key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />

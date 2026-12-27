@@ -51,6 +51,7 @@ For the official service origins only, the Docker build defaults to the public .
 | `BillingAndPayoutPort` | Subscriptions & agent payouts to coaches | `None` (off-platform billing) |
 | `ManagedAICoachPort` | Built-in managed AI coach | `None` (own model / external MCP) |
 | `GlobalAntiCheatPort` | Global league anti-cheat | `None` (local club rules) |
+| `coach_limit` | Optional per-user server token allowance, applied before quota checks | Server default |
 
 ## 4. Docker memory budget (< 500 MB RAM; ~195 MB measured at idle)
 

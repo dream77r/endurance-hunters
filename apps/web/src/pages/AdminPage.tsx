@@ -1,3 +1,4 @@
+import { extensions } from "../extensions";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -237,6 +238,7 @@ export function AdminPage({ hasSession }: { hasSession: boolean }) {
 
       {data ? (
         <>
+          {overview && extensions.Admin && <extensions.Admin users={overview.users} />}
           <section className={`${SUBTLE_CARD} grid gap-3 sm:grid-cols-2 lg:grid-cols-4`}>
             <div>
               <p className={LABEL}>{t("admin.statStatus")}</p>
@@ -378,7 +380,10 @@ export function AdminPage({ hasSession }: { hasSession: boolean }) {
                                 ) : null}
                               </td>
                               <td className="px-3 py-2.5 text-[var(--eh-ink-2)]">
-                                {row.models_used.length > 0 ? row.models_used.join(", ") : "—"}
+                                {row.model || "—"}
+                                {row.models_used.some(model => model !== row.model) && (
+                                  <div className={MUTED}>{t("admin.usedModels")} {row.models_used.join(", ")}</div>
+                                )}
                               </td>
                               <td className="px-3 py-2.5 whitespace-nowrap text-[var(--eh-ink-2)]">
                                 {formatDate(row.last_active_date)}
