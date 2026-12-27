@@ -90,14 +90,15 @@ export function parseWorkoutProfile(dsl: string): ProfileSegment[] {
   return segments;
 }
 
-export function WorkoutProfileBar({ dsl }: { dsl: string }) {
+export function WorkoutProfileBar({ dsl, as = "div" }: { dsl: string; as?: "div" | "span" }) {
   const segments = parseWorkoutProfile(dsl);
   if (segments.length === 0) return null;
   const total = segments.reduce((sum, seg) => sum + seg.weight, 0);
   if (total <= 0) return null;
 
+  const Tag = as;
   return (
-    <div className="lib-profile-bars" aria-hidden="true">
+    <Tag className="lib-profile-bars" aria-hidden="true">
       {segments.map((seg, idx) => (
         <span
           key={idx}
@@ -110,6 +111,6 @@ export function WorkoutProfileBar({ dsl }: { dsl: string }) {
           title={seg.label}
         />
       ))}
-    </div>
+    </Tag>
   );
 }

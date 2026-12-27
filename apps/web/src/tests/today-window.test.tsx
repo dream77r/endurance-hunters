@@ -646,3 +646,48 @@ it.each(["ru", "en"])("keeps a calm Today hierarchy without nested details (%s)"
     vi.unstubAllGlobals();
   }
 });
+
+it("supports one-tap check-in buttons and shows workout profile bars and inline range spark", async () => {
+  await i18n.changeLanguage("ru");
+  const writes: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string, options?: RequestInit) => {
+    if (options?.method === "PUT") {
+      const body = JSON.parse(String(options.body));
+      writes.push(body);
+      return Response.json(body);
+    }
+    if (path.includes("/calendar/sessions")) {
+      return Response.json([{
+        id: "w1", plan_id: "p", owner: "me", name: "Tempo run",
+        dsl: "15m Z2\n3x (10m Z4 / 3m Z1)\n15m Z1", duration_sec: 4200, version: "v",
+      }]);
+    }
+    return Response.json({
+      date: todayIso(),
+      checkin: null,
+      metrics: { sleep_duration_minutes: { value: 450 } },
+      baselines: {},
+      verdict: { code: "ready", intensity: "as_planned", reasons: [], signals_used: 2 },
+      load: { day: { planned_seconds: 4200 }, week: {} },
+      range_days: 30,
+      range_min_days: 14,
+      personal_ranges: { sleep_duration_minutes: { samples: 20, low: 420, high: 480 } },
+    });
+  }));
+  try {
+    render(<TodayWindowPage hasSession />);
+    expect(await screen.findByText("Tempo run")).toBeVisible();
+    expect(document.querySelector(".today-session-summary .lib-profile-bars")).not.toBeNull();
+    expect(document.querySelector(".today-metric-spark")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Усталость: 2 / }));
+    fireEvent.click(screen.getByRole("button", { name: /^Качество сна: 5 / }));
+    expect(screen.getByLabelText("Усталость")).toHaveValue("2");
+    expect(screen.getByLabelText("Качество сна")).toHaveValue("5");
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить чек-ин" }));
+    expect(writes).toEqual([{
+      date: todayIso(), fatigue: 2, sleep_quality: 5, note: null, tags: [],
+    }]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

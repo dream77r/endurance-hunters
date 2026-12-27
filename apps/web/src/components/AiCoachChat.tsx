@@ -374,22 +374,22 @@ export function AiCoachChat({
 
   return (
     <div className={compact ? "space-y-3" : `${CARD} space-y-4`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--eh-ink-2)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--eh-border)] pb-3 text-xs text-[var(--eh-ink-2)]">
         <span className="flex flex-wrap items-center gap-2">
-          <strong>{activeProviderLabel}</strong>
-          {activeModel ? <span>· {activeModel}</span> : null}
+          <strong className="font-medium text-[var(--eh-ink)]">{activeProviderLabel}</strong>
+          {activeModel ? <span className="text-[var(--eh-ink-3)]">· {activeModel}</span> : null}
           {!config?.configured && config?.server_default_available ? (
-            <span className="inline-flex items-center rounded-full border border-[var(--eh-blush-border)] bg-[var(--eh-blush)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--eh-salmon-deep)]">
+            <span className="inline-flex items-center rounded-full border border-[var(--eh-blush-border)] bg-[var(--eh-blush)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--eh-salmon-deep)]">
               {trialCaption}
             </span>
           ) : null}
           <HelpTip text={t("helpTip.coach")} />
         </span>
-        <span className="flex flex-wrap items-center gap-3">
+        <span className="flex flex-wrap items-center gap-3 text-[var(--eh-ink-3)]">
           {threads.length > 0 ? (
             <button
               type="button"
-              className="underline"
+              className="underline underline-offset-4 hover:text-[var(--eh-ink)]"
               aria-expanded={threadsOpen}
               onClick={() => {
                 setConfirmArchiveId(null);
@@ -402,7 +402,7 @@ export function AiCoachChat({
           {turns.length > 0 ? (
             <button
               type="button"
-              className="underline"
+              className="underline underline-offset-4 hover:text-[var(--eh-ink)]"
               onClick={() => {
                 setLocalError(null);
                 setThreadsOpen(false);
@@ -413,7 +413,7 @@ export function AiCoachChat({
               {t("aiChat.newChat")}
             </button>
           ) : null}
-          <Link to="/settings#ai-coach" className="underline">
+          <Link to="/settings#ai-coach" className="underline underline-offset-4 hover:text-[var(--eh-ink)]">
             {t("aiChat.changeKey")}
           </Link>
         </span>
@@ -586,7 +586,7 @@ export function AiCoachChat({
               key={turn.id}
               className={
                 turn.role === "user"
-                  ? "ml-auto max-w-[85%] rounded-2xl bg-[var(--eh-ink)] px-4 py-3 text-sm text-[var(--eh-bg)]"
+                  ? "ml-auto max-w-[85%] rounded-[14px] bg-[var(--eh-ink)] px-4 py-3 text-sm text-[var(--eh-bg)]"
                   : `${SUBTLE_CARD} max-w-[95%] space-y-3 text-sm text-[var(--eh-ink)]`
               }
             >

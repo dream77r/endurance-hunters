@@ -146,11 +146,11 @@ export function WeightJournal({ revision = 0 }: { revision?: number }) {
   }
 
   return <section className="today-card min-w-0">
-    <button type="button" className="flex w-full items-center justify-between gap-2 text-sm font-semibold"
+    <button type="button" className="flex w-full items-center justify-between gap-2 text-sm font-medium"
       aria-expanded={open} onClick={() => { setFile(undefined); setOpen(!open); }}>
-        <span>{t("weightLog.title")}</span>
-        {latest && <span className="ml-auto">{fmt(latest.value)} {t("weightLog.kg")}</span>}
-        <span aria-hidden="true">{open ? "−" : "+"}</span>
+        <span className="today-section-kicker">{t("weightLog.title")}</span>
+        {latest && <span className="ml-auto font-semibold tabular-nums">{fmt(latest.value)} {t("weightLog.kg")}</span>}
+        <span aria-hidden="true" className="text-[var(--eh-ink-3)]">{open ? "−" : "+"}</span>
     </button>
     {open && <>
       {latest && <p className={MUTED}>{latest.effective_from}

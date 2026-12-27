@@ -429,6 +429,7 @@
     "presetHint": "Tap a template to add it to this day immediately.",
     "tools": "Season tools",
     "chooseSeason": "Choose a season by goal",
+    "toolAll": "All",
     "tool_workout": "Build a workout for a watch",
     "tool_thresholds": "Set thresholds",
     "tool_shift": "Move the whole plan",
