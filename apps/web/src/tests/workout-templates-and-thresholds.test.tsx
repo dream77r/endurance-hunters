@@ -101,7 +101,9 @@ it.each(["beginner_lt_1y", "amateur_1_3y", "experienced_5y_plus"])("shows VO2max
   fireEvent.click(await screen.findByRole("button", { name: /Добавить.*2026-12-04/ }));
 
   const dialog = screen.getByRole("dialog");
-  expect(await within(dialog).findByRole("button", { name: /Лёгкий бег/ })).toBeVisible();
+  await waitFor(() =>
+    expect(within(dialog).getByRole("button", { name: /Лёгкий бег/ })).toBeVisible(),
+  );
   fireEvent.change(within(dialog).getByLabelText("Тип тренировки"), { target: { value: "vo2" } });
   expect(within(dialog).getByRole("button", { name: /Вело VO2max/ })).toHaveTextContent("Высокая нагрузка");
   fireEvent.change(within(dialog).getByLabelText("По чему считать цель"), {
