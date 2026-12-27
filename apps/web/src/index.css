@@ -356,9 +356,6 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
 }
 .daily-nav a:hover {background:var(--eh-subtle);color:var(--eh-ink)}
 .daily-nav a[aria-current] {background:var(--eh-blush);color:var(--eh-salmon-deep);font-weight:650}
-@media (min-width:701px) {
-  .journal-shell[data-community=true] .daily-nav ul {flex-wrap:wrap;justify-content:center;row-gap:0}
-}
 
 .journal-page {max-width:64rem;margin:auto;padding:1.75rem 1.25rem 3.5rem;overflow-wrap:anywhere}
 .journal-page :is(h1,h2) {font-size:clamp(1.65rem,3.5vw,2.05rem);font-weight:700;line-height:1.18}
@@ -567,8 +564,36 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
 }
 .season-tools :is(a,button):hover,.community-tabs :is(a,button):hover {background:var(--eh-subtle-hover)}
 .community-tabs a[aria-current] {background:var(--eh-blush);color:var(--eh-salmon-deep)}
-.community-views {margin:.25rem 0}
 .community-tabs button[aria-pressed=true] {color:#fff;background:var(--eh-salmon);box-shadow:var(--eh-shadow-primary)}
+.community-layout {max-width:72rem}
+.community-grid {margin-top:1.6rem;display:grid;grid-template-columns:13.5rem minmax(0,1fr);gap:2.25rem;align-items:start}
+.community-menu {display:none}
+#community-links {display:grid;gap:.2rem}
+#community-links h3 {color:var(--eh-ink-2);font-size:.8rem;font-weight:600;margin:.3rem .75rem .45rem}
+#community-links h3:not(:first-child) {margin-top:.9rem;padding-top:1.05rem;border-top:1px solid var(--eh-border)}
+#community-links a {display:flex;align-items:center;min-height:42px;border-radius:11px;font-weight:500;font-size:.91rem;padding:.5rem .75rem}
+#community-links a:hover {background:var(--eh-subtle)}
+#community-links a[aria-current] {background:var(--eh-blush);color:var(--eh-salmon-deep);font-weight:700}
+.community-grid .community-heading {font-size:1.32rem}
+.club-role {font-size:.8rem;background:var(--eh-subtle);padding:.3rem .65rem;border-radius:999px}
+.community-create {display:grid;gap:1rem;border:1px solid var(--eh-border);border-radius:16px;padding:1.2rem;min-width:0}
+.club-choice {display:flex;align-items:flex-start;gap:.7rem;border:1px solid var(--eh-border);border-radius:12px;padding:.75rem;cursor:pointer}
+.club-choice+.club-choice {margin-top:.5rem}
+.club-choice:has(input:checked) {background:var(--eh-blush);border-color:var(--eh-salmon)}
+.journal-page .club-choice input[type=radio] {appearance:auto;accent-color:var(--eh-salmon-deep);padding:0;width:18px;height:18px;min-height:0;flex:none;margin-top:.12rem}
+.club-choice strong {color:var(--eh-ink)}
+.club-choice span span {display:block;margin-top:.15rem;font-weight:400;line-height:1.45}
+@media (max-width:850px) {
+  .community-grid {grid-template-columns:minmax(0,1fr);margin-top:1rem;gap:1.05rem}
+  .community-menu {display:flex;width:100%;align-items:center;justify-content:space-between;gap:.6rem;padding:.7rem .9rem;border-radius:12px;background:var(--eh-blush);font-size:.9rem;text-align:left;font-weight:650}
+  .community-menu svg {flex:none}
+  .community-menu[aria-expanded=true] svg {transform:rotate(180deg)}
+  #community-links[data-expanded=false],.community-heading {display:none}
+  #community-links {margin-top:.5rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #community-links h3 {grid-column:1/-1}
+  #community-links a {min-height:44px;font-size:.86rem}
+  .community-create {padding:.85rem}
+}
 .community :is(section,details#gps-zones) {padding:1.1rem;margin-top:1rem;border-color:var(--eh-border);border-radius:16px}
 .community label,.community select {min-width:0}
 .community .sharing-preview {border-left:3px solid var(--eh-salmon);padding:.75rem 1rem .25rem;background:var(--eh-blush);font-size:.92rem;border-radius:10px}
@@ -580,9 +605,6 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
   .wk-days>li {grid-template-columns:6.2rem minmax(0,1fr);align-items:center}
   .community-tabs {gap:.4rem}
   .community-tabs :is(a,button),.season-tools :is(a,button) {flex:auto;padding:.5rem .7rem}
-  .community-views {display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
-  .community-views a {grid-column:span 2;padding:.45rem .25rem;font-size:.8rem;text-align:center;text-wrap:balance}
-  .community-views a:nth-child(n+4) {grid-column:span 3}
   .wk-dialog .wk-meta h3 {flex:1;min-width:0;font-size:1.02rem}
 }
 .wk-success {background:var(--eh-blush);color:var(--eh-salmon-deep);font-weight:600;padding:.8rem 1rem;border-radius:12px;overflow-wrap:anywhere}

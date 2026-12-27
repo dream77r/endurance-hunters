@@ -238,7 +238,7 @@ it("shows a calm trial indicator and 3-way fork on 429, and submits a subscripti
   );
   expect(screen.getByRole("link", { name: i18n.t("aiChat.liveCoachCta") })).toHaveAttribute(
     "href",
-    "/clubs",
+    "/clubs?view=coach",
   );
 
   fireEvent.change(screen.getByLabelText(i18n.t("aiChat.waitlistEmail")), {

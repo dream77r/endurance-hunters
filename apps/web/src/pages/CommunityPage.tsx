@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest, ApiError } from "../api";
-import { Link } from "../router";
+import { CommunityLayout, sharedViews as views, useCommunitySearch } from "./community/CommunityLayout";
 import { BODY, SECONDARY_BUTTON } from "../styles";
 import { HubAccount, Connection } from "./community/Connection";
-import { DeliveryQueue, DashboardView, NewChallenge, type Dashboard } from "./community/Challenges";
+import { DeliveryQueue, DashboardView, type Dashboard } from "./community/Challenges";
 import { Groups, type GroupData } from "./community/Groups";
 import { Segments, type SegmentData } from "./community/Segments";
 import { caption, row, errorKey, type Account, type Delivery, type SegmentDelivery, type Status, type Run } from "./community/shared";
 
-const views = ["challenges", "clubs", "events", "stats", "segments"] as const;
 type View = typeof views[number];
 type Panel = { profileId?: string } & (
   | { type: "challenges"; data: Dashboard }
@@ -17,25 +16,13 @@ type Panel = { profileId?: string } & (
   | { type: "segments"; data: SegmentData }
 );
 
-function subscribe(update: () => void) {
-  window.addEventListener("popstate", update);
-  return () => window.removeEventListener("popstate", update);
-}
-
 export function CommunityPage({ hasSession }: { hasSession: boolean }) {
-  const { t } = useTranslation();
-  const search = useSyncExternalStore(subscribe, () => location.search, () => "");
+  const search = useCommunitySearch();
   const params = new URLSearchParams(search);
   const view = views.find(v => v === params.get("view")) ?? "challenges";
-  return (
-    <main className="journal-page">
-      <header className={row}>
-        <h2>{t("nav.community")}</h2>
-        {hasSession && <Link className="journal-link" to="/clubs">{t("community.local")} →</Link>}
-      </header>
-      {hasSession ? <Community key={search} view={view} /> : <p className="mt-4">{t("common.loginRequired")}</p>}
-    </main>
-  );
+  return <CommunityLayout active={view} hasSession={hasSession}>
+    <Community key={search} view={view} />
+  </CommunityLayout>;
 }
 
 function Community({ view }: { view: View }) {
@@ -112,6 +99,7 @@ function Community({ view }: { view: View }) {
       } catch (e) {
         fail(e, errors);
         // A failed sync may still have updated local withdrawals or changed the active profile.
+        if (e instanceof ApiError && e.status === 404 && panel?.type === "groups") await refresh(signal);
         if (e instanceof ApiError && (e.status === 503 || e.status === 403)) await refresh(signal, true);
         return;
       }
@@ -138,7 +126,7 @@ function Community({ view }: { view: View }) {
       {status && <>
         {connected && <div className={row}>
           <div className="min-w-0">
-            <strong>{profile?.alias}</strong>
+            <span className={caption}>{t("groups.profile")} · </span><strong>{profile?.alias}</strong>
             {status.server && <span className={caption}> · {status.server}</span>}
             {status.queued > 0 && <p role="status" className={BODY}>{t("community.queue", { count: status.queued })}</p>}
           </div>
@@ -146,12 +134,6 @@ function Community({ view }: { view: View }) {
             () => apiRequest("/community/sync", { body: {} }), "community.updated",
           )}>{t("community.sync")}</button>
         </div>}
-        {account ? <HubAccount key={"account-" + account.profile?.id} account={account} run={run} />
-          : <Connection key={status.server} status={status} run={run} revoked={error === "community.revoked"} />}
-        {connected && <nav aria-label={t("nav.community")} className="community-tabs community-views">
-          {views.map(item => <Link key={item} to={item === "challenges" ? "/community" : "/community?view=" + item}
-            aria-current={view === item ? "page" : undefined}>{t("community.views." + item)}</Link>)}
-        </nav>}
         {connected && deliveries.length > 0 && (
           <DeliveryQueue key={"deliveries-" + profile?.id} deliveries={deliveries} run={run} />
         )}
@@ -165,7 +147,8 @@ function Community({ view }: { view: View }) {
           <Groups key={panel.profileId} origin={status?.hub ? location.origin : status?.server} view={view} data={panel.data} run={run} withdrawals={status.stats_withdrawals} />}
         {panel?.type === "segments" && <Segments key={panel.profileId + "/" + panel.data.reviewer}
           data={panel.data} run={run} status={status} fail={fail} />}
-        {view === "challenges" && account?.profile && <NewChallenge key={"new-" + account.profile.id} run={run} />}
+        {account ? <HubAccount key={"account-" + account.profile?.id} account={account} run={run} />
+          : <Connection key={status.server} status={status} run={run} revoked={error === "community.revoked"} />}
       </>}
     </fieldset>
   );

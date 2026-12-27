@@ -19,7 +19,8 @@ import {
 import { formatDistance, formatDuration, journalDate } from "../format";
 import { CardDiscussion } from "../components/CardDiscussion";
 import { TrainingPodsPanel } from "../components/TrainingPodsPanel";
-import { Link } from "../router";
+import { Link, navigate } from "../router";
+import { CommunityLayout, localPath, localViews, useCommunitySearch } from "./community/CommunityLayout";
 import {
   BODY,
   CARD,
@@ -38,9 +39,13 @@ const CHALLENGE_SPORTS = ["running", "cycling", "swimming"] as const;
 export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
   const { t, i18n } = useTranslation();
   const noData = t("common.noData");
-  const tabs = ["feed", "group", "club", "share", "coach"] as const;
-  const [tab, setTab] = useState<typeof tabs[number]>(() =>
-    new URLSearchParams(window.location.search).get("pod") ? "group" : "feed");
+  const params = new URLSearchParams(useCommunitySearch());
+  const invite = params.get("pod");
+  const tab = invite ? "group" : localViews.find(view => params.get("view") === view) ?? "feed";
+  const groupOnly = tab === "group";
+  function setTab(view: typeof localViews[number]) {
+    navigate(localPath(view));
+  }
   const [publishing, setPublishing] = useState(false);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [cards, setCards] = useState<PublicCard[]>([]);
@@ -134,18 +139,18 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
   }, [hasSession, t]);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    if (!groupOnly) void reload();
+  }, [reload, groupOnly]);
 
   useEffect(() => {
     setChallengeDetail(null);
-    if (!challengeId) return;
+    if (!challengeId || groupOnly) return;
     const abort = new AbortController();
     void apiRequest<ChallengeDetail>(`/challenges/${challengeId}`, { signal: abort.signal })
       .then(detail => { if (!abort.signal.aborted) setChallengeDetail(detail); })
       .catch(caught => { if (!abort.signal.aborted) fail(caught); });
     return () => abort.abort();
-  }, [challengeId, t]);
+  }, [challengeId, groupOnly, t]);
 
   async function addZone(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -376,34 +381,18 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
     })}${activity.duration_sec == null ? "" : " · " + formatDuration(activity.duration_sec, noData, t("unit.hour"), t("unit.minute"))}`;
 
   return (
-    <main className="journal-page community">
-      <header className="max-w-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-2xl font-medium tracking-tight">{t("social.title")}</h2>
-          {hasSession && <nav aria-label={t("nav.community")} className="flex flex-wrap gap-x-4 text-sm">
-            <Link className="journal-link" to="/community">{t("nav.community")} →</Link>
-            <Link className="journal-link" to="/community?view=clubs">{t("groups.directory")} →</Link>
-            <Link className="journal-link" to="/community?view=segments">{t("community.views.segments")} →</Link>
-          </nav>}
-        </div>
-        <nav aria-label={t("social.title")} className="community-tabs">
-          {tabs.map(id => <button type="button" key={id} aria-pressed={tab === id}
-            onClick={() => { setTab(id); setNotice(null); }}>
-            {t(id === "club" && clubs.length ? "social.tab_clubHelp" : "social.tab_" + id)}
-          </button>)}
-        </nav>
-        <p className={BODY}>{t("social.help_" + tab)}</p>
-        {!hasSession ? <p className={`mt-2 ${MUTED}`}>{t("common.loginRequired")}</p> : null}
-      </header>
+    <CommunityLayout active={tab} hasSession={hasSession}>
+      <div className="community">
+      <p className={BODY + " mt-2"}>{t("social.help_" + tab)}</p>
 
-      {error ? (
+      {!groupOnly && error ? (
         <p role="alert" className="mt-4 text-sm text-[var(--eh-error)]">
           {error}
         </p>
       ) : null}
-      {notice ? <p role="status" className="mt-2 text-sm text-[var(--eh-ink-2)]">{notice}</p> : null}
+      {!groupOnly && notice ? <p role="status" className="mt-2 text-sm text-[var(--eh-ink-2)]">{notice}</p> : null}
 
-      <div hidden={tab !== "group"}><TrainingPodsPanel hasSession={hasSession} /></div>
+      {groupOnly && <TrainingPodsPanel key={invite} hasSession={hasSession} />}
 
       <div hidden={tab !== "feed"}>
         <section className={`mt-6 ${CARD}`}>
@@ -604,7 +593,9 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
               {t("social.clubsJoin")}
             </button>
           </div>
-          <form className="mt-4 grid gap-2 sm:grid-cols-4" onSubmit={createClub}>
+          <details className="journal-fold mt-4">
+            <summary>{t("social.clubsCreate")}</summary>
+          <form className="mt-4 grid gap-2 sm:grid-cols-2" onSubmit={createClub}>
             <input
               className={INPUT}
               aria-label={t("social.clubsName")}
@@ -632,6 +623,7 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
               {t("social.clubsCreate")}
             </button>
           </form>
+          </details>
         </section>
 
         <details className={`mt-6 ${CARD}`}>
@@ -987,6 +979,7 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
           </form>
         </section>
       </div>
-    </main>
+      </div>
+    </CommunityLayout>
   );
 }

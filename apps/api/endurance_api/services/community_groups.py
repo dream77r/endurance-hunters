@@ -1,5 +1,7 @@
-"""Open club directory, members-only training sessions and opt-in standings."""
+"""Club directory, membership, members-only training sessions and opt-in standings."""
 
+import hashlib
+import secrets
 from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
@@ -11,12 +13,30 @@ from sqlalchemy.orm import Session
 
 from endurance_api.services import community_hub as hub
 
-ClubAction = Literal["join", "leave"]
+ClubAction = Literal["join", "leave", "request", "cancel", "revoke"]
+Decision = Literal["approve", "reject"]
 EventAction = Literal["join", "leave", "cancel"]
 
 
 class GroupIn(hub.Input):
     name: str = Field(min_length=1, max_length=64)
+    access: hub.ClubAccess = "open"
+
+
+class Ticket(hub.Input):
+    code: str = Field(pattern=r"^[A-Za-z0-9_-]{24}$")
+
+    def digest(self) -> bytes:
+        return hashlib.sha256(self.code.encode()).digest()
+
+
+class IssuedTicket(Ticket):
+    expires_at: AwareDatetime
+
+
+class Preview(BaseModel):
+    id: UUID
+    name: str
 
 
 class Visibility(hub.Input):
@@ -81,6 +101,11 @@ class Stat(BaseModel):
 class Group(BaseModel):
     id: UUID
     name: str
+    access: hub.ClubAccess = "open"
+    pending: bool = False
+    invite_expires_at: AwareDatetime | None = None
+    requests: list[hub.Profile] = Field(default_factory=list)
+    members: list[hub.Profile] = Field(default_factory=list)
     role: Literal["member", "owner"] | None
     count: int
     stats_enabled: bool
@@ -96,10 +121,12 @@ class Groups(BaseModel):
 
 
 def create(db: Session, me: UUID, data: GroupIn) -> None:
+    # A secret name must not be discoverable via duplicate-name errors.
+    key = hub._name_key(data.name) if data.access != "invite" else f"\x01{uuid4()}"
     added = db.scalar(text("""
-        INSERT INTO community.clubs(id, name, name_key, owner_id)
-        VALUES (:id, :name, :key, :me) ON CONFLICT DO NOTHING RETURNING id
-    """), {"id": uuid4(), "name": data.name, "key": hub._name_key(data.name), "me": me})
+        INSERT INTO community.clubs(id, name, name_key, owner_id, access)
+        VALUES (:id, :name, :key, :me, :access) ON CONFLICT DO NOTHING RETURNING id
+    """), {"id": uuid4(), "name": data.name, "key": key, "me": me, "access": data.access})
     if not added:
         raise HTTPException(409, "Club name already used")
 
@@ -107,34 +134,133 @@ def create(db: Session, me: UUID, data: GroupIn) -> None:
 def _lock_club(db: Session, club: UUID):
     # Serialize membership, capacity checks and attendance changes in this club.
     row = db.execute(text("""
-        SELECT name, owner_id FROM community.clubs WHERE id = :club FOR UPDATE
+        SELECT name, owner_id, access FROM community.clubs WHERE id = :club FOR UPDATE
     """), {"club": club}).mappings().first()
     if not row:
         raise HTTPException(404, "Unknown club")
     return row
 
 
-def _organizer(db: Session, club: UUID, me: UUID) -> str:
+def _organizer(db: Session, club: UUID, me: UUID):
     row = _lock_club(db, club)
     if row["owner_id"] != me:
+        if row["access"] == "invite" and not db.scalar(text("""
+            SELECT 1 FROM community.group_members WHERE club_id=:club AND profile_id=:me
+        """), {"club": club, "me": me}):
+            raise HTTPException(404, "Unknown club")
         raise HTTPException(403, "Organizer required")
-    return row["name"]
+    return row
+
+
+def _admit(db: Session, club: UUID, me: UUID) -> None:
+    db.execute(text("""
+        INSERT INTO community.group_members(club_id, profile_id) VALUES (:club, :me)
+        ON CONFLICT DO NOTHING
+    """), {"club": club, "me": me})
+
+
+def _depart(db: Session, club: UUID, me: UUID, access: hub.ClubAccess) -> None:
+    params = {"club": club, "me": me}
+    # Membership is locked before entries, just as in join/share. A late upload
+    # cannot publish a result after removal. Retain withdrawal markers.
+    removed = db.scalar(text("""
+        DELETE FROM community.group_members WHERE club_id = :club AND profile_id = :me
+        RETURNING profile_id
+    """), params)
+    if access == "invite" and not removed:
+        raise HTTPException(404, "Unknown club")
+    if access != "open":
+        db.execute(text("""
+            UPDATE community.entries e SET active=false FROM community.challenges c
+            WHERE e.challenge_id=c.id AND c.club_id=:club AND e.profile_id=:me
+        """), params)
+        db.execute(text("""
+            UPDATE community.contributions f SET day=NULL, distance_m=NULL
+            FROM community.challenges c
+            WHERE f.challenge_id=c.id AND c.club_id=:club AND f.profile_id=:me
+        """), params)
 
 
 def membership(db: Session, me: UUID, club: UUID, action: ClubAction) -> None:
     group = _lock_club(db, club)
     params = {"club": club, "me": me}
-    if action == "join":
+    mode = group["access"]
+    if action == "join" and mode == "open":
+        _admit(db, club, me)
+    elif action == "request" and mode == "approval":
         db.execute(text("""
-            INSERT INTO community.group_members(club_id, profile_id) VALUES (:club, :me)
-            ON CONFLICT DO NOTHING
+            INSERT INTO community.join_requests(id, club_id, profile_id)
+            SELECT gen_random_uuid(), :club, :me WHERE NOT EXISTS (
+                SELECT 1 FROM community.group_members WHERE club_id=:club AND profile_id=:me
+            ) ON CONFLICT DO NOTHING
         """), params)
-    else:
+    elif action == "cancel" and mode == "approval":
+        db.execute(text("""
+            DELETE FROM community.join_requests WHERE club_id=:club AND profile_id=:me
+        """), params)
+    elif action == "revoke" and mode == "invite" and me == group["owner_id"]:
+        db.execute(text("DELETE FROM community.club_invites WHERE club_id=:club"), params)
+    elif action == "leave":
         if me == group["owner_id"]:
             raise HTTPException(409, "Organizer cannot leave")
-        db.execute(text("""
-            DELETE FROM community.group_members WHERE club_id = :club AND profile_id = :me
-        """), params)
+        _depart(db, club, me, mode)
+    else:
+        raise HTTPException(404, "Unknown club action")
+
+
+def decide(db: Session, me: UUID, club: UUID, request: UUID, action: Decision) -> None:
+    _organizer(db, club, me)
+    candidate = db.scalar(text("""
+        DELETE FROM community.join_requests WHERE club_id=:club AND id=:id RETURNING profile_id
+    """), {"club": club, "id": request})
+    if not candidate:
+        raise HTTPException(404, "Request no longer pending")
+    if action == "approve":
+        _admit(db, club, candidate)
+
+
+def remove(db: Session, me: UUID, club: UUID, member: UUID) -> None:
+    mode = _organizer(db, club, me)["access"]
+    if member == me or mode == "open":
+        raise HTTPException(409, "Only members of restricted clubs can be removed")
+    _depart(db, club, member, mode)
+
+
+def issue(db: Session, me: UUID, club: UUID) -> IssuedTicket:
+    if _organizer(db, club, me)["access"] != "invite":
+        raise HTTPException(409, "Not an invitation-only club")
+    ticket = Ticket(code=secrets.token_urlsafe(18))
+    expires = db.execute(text("""
+        INSERT INTO community.club_invites(club_id,code_hash,expires_at)
+        VALUES (:club,:digest,clock_timestamp()+interval '7 days')
+        ON CONFLICT (club_id) DO UPDATE
+            SET code_hash=excluded.code_hash, expires_at=excluded.expires_at
+        RETURNING expires_at
+    """), {"club": club, "digest": ticket.digest()}).scalar_one()
+    return IssuedTicket(code=ticket.code, expires_at=expires)
+
+
+def preview(db: Session, ticket: Ticket) -> Preview:
+    row = db.execute(text("""
+        SELECT c.id,c.name FROM community.club_invites i JOIN community.clubs c ON c.id=i.club_id
+        WHERE c.access='invite' AND i.code_hash=:digest AND i.expires_at>clock_timestamp()
+    """), {"digest": ticket.digest()}).mappings().first()
+    if not row:
+        raise HTTPException(404, "Invitation unavailable")
+    return Preview.model_validate(row)
+
+
+def accept(db: Session, me: UUID, club: UUID, ticket: Ticket) -> None:
+    if _lock_club(db, club)["access"] != "invite" or not db.scalar(text("""
+        DELETE FROM community.club_invites WHERE club_id=:club AND code_hash=:digest
+        AND expires_at>clock_timestamp() RETURNING club_id
+    """), {"club": club, "digest": ticket.digest()}):
+        raise HTTPException(404, "Invitation unavailable")
+    if db.scalar(text("""
+        SELECT 1 FROM community.group_members WHERE club_id=:club AND profile_id=:me
+    """), {"club": club, "me": me}):
+        raise HTTPException(409, "Already a member")
+    _admit(db, club, me)
 
 
 def visibility(db: Session, me: UUID, club: UUID | None, choice: Visibility) -> None:
@@ -151,12 +277,12 @@ def visibility(db: Session, me: UUID, club: UUID | None, choice: Visibility) -> 
 
 
 def race(db: Session, me: hub.Profile, club: UUID, body: RaceIn) -> None:
-    name = _organizer(db, club, me.id)
+    name = _organizer(db, club, me.id)["name"]
     try:
         challenge = hub.ChallengeIn.model_validate({"club": name, **body.model_dump()})
     except ValidationError as exc:
         raise HTTPException(422, "Invalid challenge") from exc
-    hub.create_challenge(db, me, challenge)
+    hub.add_challenge(db, club, challenge)
 
 
 def schedule(db: Session, me: UUID, club: UUID, body: EventIn) -> None:
@@ -180,6 +306,8 @@ def event(
     if not db.scalar(text("""
         SELECT 1 FROM community.group_members WHERE club_id = :club AND profile_id = :me
     """), params):
+        if group["access"] == "invite":
+            raise HTTPException(404, "Unknown meeting")
         raise HTTPException(403, "Membership required")
     if (isinstance(action, Attendance) or action == "cancel") and group["owner_id"] != me:
         raise HTTPException(403, "Organizer required")
@@ -272,6 +400,7 @@ def _standings(db: Session, me: UUID, clubs: dict[UUID, Group], result: Groups) 
             UNION ALL
             SELECT 'global', NULL::uuid, f.*
             FROM facts f JOIN community.profiles p ON p.id = f.profile_id AND p.global_enabled
+            JOIN community.clubs g ON g.id=f.club_id AND g.access='open'
             UNION ALL
             SELECT 'club', f.club_id, f.*
             FROM facts f
@@ -316,12 +445,30 @@ def _standings(db: Session, me: UUID, clubs: dict[UUID, Group], result: Groups) 
 
 def overview(db: Session, me: UUID) -> Groups:
     rows = db.execute(text("""
-        SELECT c.id, c.name, count(m.profile_id) AS count,
+        SELECT c.id, c.name, c.access, count(m.profile_id) AS count,
+            EXISTS (SELECT 1 FROM community.join_requests r
+                    WHERE r.club_id=c.id AND r.profile_id=:me) AS pending,
+            CASE WHEN c.owner_id=:me THEN (
+                SELECT i.expires_at FROM community.club_invites i
+                WHERE i.club_id=c.id AND i.expires_at>clock_timestamp()
+            ) END AS invite_expires_at,
+            CASE WHEN c.owner_id=:me AND c.access='approval' THEN coalesce((
+                SELECT jsonb_agg(jsonb_build_object('id',r.id,'alias',a.alias) ORDER BY a.alias)
+                FROM community.join_requests r JOIN community.profiles a ON a.id=r.profile_id
+                WHERE r.club_id=c.id
+            ),'[]'::jsonb) ELSE '[]'::jsonb END AS requests,
+            coalesce(jsonb_agg(jsonb_build_object('id',p.id,'alias',p.alias) ORDER BY p.alias)
+                FILTER (WHERE c.owner_id=:me AND c.access<>'open' AND p.id<>:me),
+                '[]'::jsonb) AS members,
             CASE WHEN c.owner_id = :me THEN 'owner'
                  WHEN bool_or(m.profile_id = :me) THEN 'member' END AS role,
             coalesce(bool_or(m.profile_id = :me AND m.stats_enabled), false) AS stats_enabled
         FROM community.clubs c
         LEFT JOIN community.group_members m ON m.club_id = c.id
+        LEFT JOIN community.profiles p ON p.id=m.profile_id
+        WHERE c.access<>'invite' OR EXISTS (
+            SELECT 1 FROM community.group_members mine WHERE mine.club_id=c.id
+                AND mine.profile_id=:me)
         GROUP BY c.id ORDER BY c.name_key
     """), {"me": me}).mappings()
     clubs = {row["id"]: Group.model_validate(row) for row in rows}

@@ -176,21 +176,22 @@ it("declares a pseudonym before accessing the hub and previews an open challenge
       expect(body).toEqual({ alias: profile.alias });
       created = true;
     }
-    if (path === "community-hub/challenges") posted = body;
+    if (path === "community/groups") return answer({ groups: [{ id: "north", role: "owner", name: "North", count: 1 }] });
+    if (path === "community/groups/north/challenges") posted = body;
     return answer({ ok: true });
   });
   render(<CommunityPage hasSession />);
   fireEvent.change(await screen.findByLabelText("Псевдоним"), { target: { value: profile.alias } });
   expect(fetch.mock.calls.some(([path]) => path.endsWith("/dashboard"))).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Создать профиль сообщества" }));
+  fireEvent.click(await screen.findByRole("link", { name: /Создать челлендж/ }));
   fireEvent.click(await screen.findByText("Создать челлендж"));
   const type = (text: string, value: string) => fireEvent.change(screen.getByLabelText(text), { target: { value } });
-  type("Название клуба", "North");
   type("Челлендж", "New");
   type("Личная цель в метрах", "1500");
   fireEvent.click(screen.getByRole("button", { name: "Открыть для участия" }));
   expect(await screen.findByText("Челлендж добавлен в общий список.")).toBeVisible();
-  expect(posted).toEqual(expect.objectContaining({ name: "New", club: "North", sport: "running", target_m: 1500 }));
+  expect(posted).toEqual(expect.objectContaining({ name: "New", sport: "running", target_m: 1500 }));
 });
 
 it("opens Community from More independently of optional session extensions", async () => {

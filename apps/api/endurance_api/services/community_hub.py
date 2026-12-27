@@ -16,6 +16,7 @@ from endurance_api.core.security import DEMO_IDS
 from endurance_api.services.challenges import lock
 
 Sport = Literal["running", "cycling", "swimming"]
+ClubAccess = Literal["open", "approval", "invite"]
 # Deliberately generous ceiling for declared metres in one scoring day.
 # A separate, reviewed GPS effort is required for an official record.
 _MAX_MPS = {"running": 12.5, "cycling": 35, "swimming": 5}
@@ -95,6 +96,8 @@ class Standing(BaseModel):
 class Challenge(BaseModel):
     id: UUID
     club: str
+    club_id: UUID | None = None
+    access: ClubAccess = "open"
     name: str
     sport: Sport
     starts_on: date
@@ -142,20 +145,26 @@ def save_profile(db: Session, owner: UUID, body: ProfileIn) -> None:
 
 
 def create_challenge(db: Session, profile: Profile, body: ChallengeIn) -> None:
-    if not db.scalar(text("SELECT 1 FROM pg_timezone_names WHERE name = :name"),
-                     {"name": body.timezone}):
-        raise HTTPException(422, "Unknown timezone")
-    # A participant may start a new open club but cannot impersonate another club.
+    # Legacy clients can create open challenges by name. Never resolve a
+    # restricted club by a user-entered name, even for its organizer.
     club = {"id": uuid4(), "owner": profile.id, "name": body.club, "key": _name_key(body.club)}
     db.execute(text("""
         INSERT INTO community.clubs(id, name, name_key, owner_id) VALUES (:id, :name, :key, :owner)
         ON CONFLICT (name_key) DO NOTHING
     """), club)
     club_id = db.scalar(text("""
-        SELECT id FROM community.clubs WHERE name_key = :key AND owner_id = :owner
+        SELECT id FROM community.clubs
+        WHERE name_key = :key AND owner_id = :owner AND access = 'open'
     """), club)
     if not club_id:
         raise HTTPException(409, "Club name already used")
+    add_challenge(db, club_id, body)
+
+
+def add_challenge(db: Session, club_id: UUID, body: ChallengeIn) -> None:
+    if not db.scalar(text("SELECT 1 FROM pg_timezone_names WHERE name = :name"),
+                     {"name": body.timezone}):
+        raise HTTPException(422, "Unknown timezone")
     result = db.scalar(text("""
         INSERT INTO community.challenges(id, club_id, name, sport,
                                          starts_on, ends_on, timezone, target_m)
@@ -185,13 +194,17 @@ def dashboard(db: Session, profile: Profile) -> Dashboard:
     weekly = _weekly(db)
     rows = db.execute(text("""
         WITH visible AS (
-            SELECT c.id, club.name AS club, c.name, c.sport, c.starts_on, c.ends_on,
+            SELECT c.id, c.club_id, club.name AS club, club.access,
+                   c.name, c.sport, c.starts_on, c.ends_on,
                    c.timezone, c.target_m, e.profile_id IS NOT NULL AS joined,
                    c.ends_on + 2 >= (now() AT TIME ZONE c.timezone)::date AS accepting
             FROM community.challenges c
             JOIN community.clubs club ON club.id = c.club_id
-            LEFT JOIN community.entries e ON e.challenge_id = c.id AND e.profile_id = :me
-            WHERE e.profile_id IS NOT NULL OR c.ends_on >= (now() AT TIME ZONE c.timezone)::date
+            LEFT JOIN community.entries e
+                ON e.challenge_id = c.id AND e.profile_id = :me AND e.active
+            LEFT JOIN community.group_members m ON m.club_id = club.id AND m.profile_id = :me
+            WHERE (club.access = 'open' OR m.profile_id IS NOT NULL)
+              AND (e.profile_id IS NOT NULL OR c.ends_on >= (now() AT TIME ZONE c.timezone)::date)
         ), totals AS (
             SELECT f.challenge_id, f.profile_id, p.alias, sum(f.distance_m) AS distance_m
             FROM community.contributions f
@@ -232,13 +245,15 @@ def dashboard(db: Session, profile: Profile) -> Dashboard:
 
 def join(db: Session, profile: Profile, challenge_id: UUID) -> None:
     if not db.scalar(text("""
-        SELECT 1 FROM community.challenges WHERE id = :challenge
-            AND ends_on >= (now() AT TIME ZONE timezone)::date
-    """), {"challenge": challenge_id}):
+        SELECT 1 FROM community.challenges c JOIN community.clubs g ON g.id=c.club_id
+        WHERE c.id = :challenge AND ends_on >= (now() AT TIME ZONE timezone)::date
+          AND (g.access='open' OR EXISTS (SELECT 1 FROM community.group_members m
+              WHERE m.club_id=g.id AND m.profile_id=:me FOR SHARE))
+    """), {"challenge": challenge_id, "me": profile.id}):
         raise HTTPException(404, "Unknown or closed challenge")
     db.execute(text("""
         INSERT INTO community.entries(profile_id, challenge_id) VALUES (:profile, :challenge)
-        ON CONFLICT DO NOTHING
+        ON CONFLICT (profile_id, challenge_id) DO UPDATE SET active=true
     """), {"profile": profile.id, "challenge": challenge_id})
 
 
@@ -247,10 +262,19 @@ def _require_entry(db: Session, profile: Profile, challenge_id: UUID):
     row = db.execute(text("""
         SELECT sport, starts_on, ends_on, timezone
         FROM community.challenges c JOIN community.entries e ON c.id = e.challenge_id
-        WHERE e.profile_id = :profile AND c.id = :challenge
+        JOIN community.clubs g ON g.id=c.club_id
+        WHERE e.profile_id = :profile AND c.id = :challenge AND e.active
+            AND (g.access='open' OR EXISTS (SELECT 1 FROM community.group_members m
+                WHERE m.club_id=g.id AND m.profile_id=:profile FOR SHARE))
+        FOR SHARE OF e
     """), params).mappings().first()
     if not row:
-        raise HTTPException(403, "Join the challenge first")
+        if db.scalar(text("""
+            SELECT 1 FROM community.challenges c JOIN community.clubs g ON g.id=c.club_id
+            WHERE c.id=:challenge AND g.access='open'
+        """), params):
+            raise HTTPException(403, "Join the challenge first")
+        raise HTTPException(404, "Unknown challenge")
     return row
 
 
@@ -304,11 +328,12 @@ def share(db: Session, profile: Profile, challenge_id: UUID, body: ContributionI
 
 def withdraw(db: Session, profile: Profile, challenge_id: UUID, fingerprint: str) -> None:
     """Keep a tombstone even if the withdrawal beats the first upload."""
-    if not db.scalar(text("SELECT 1 FROM community.challenges WHERE id=:id FOR SHARE"),
-                     {"id": challenge_id}):
-        # The FK cascades through entries. Absence here is authoritative.
+    if not db.scalar(text("""
+        SELECT 1 FROM community.entries WHERE challenge_id=:id AND profile_id=:me FOR SHARE
+    """), {"id": challenge_id, "me": profile.id}):
+        # Absence is authoritative. A former member may still clear their own
+        # contribution without gaining access to any club data.
         return
-    _require_entry(db, profile, challenge_id)
     db.execute(text("""
         INSERT INTO community.contributions(profile_id, challenge_id, fingerprint)
         VALUES (:profile, :challenge, :fingerprint)

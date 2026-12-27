@@ -160,7 +160,7 @@ export default function App() {
       setSessionExpired(true);
       setTourRequested(false);
       setDraft(undefined);
-      if (!/^\/community\/?$/.test(location.pathname)) navigate("/");
+      if (!/^\/(community|clubs)\/?$/.test(location.pathname)) navigate("/");
     }
     window.addEventListener(SESSION_CLEARED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_CLEARED_EVENT, onExpired);
@@ -179,7 +179,8 @@ export default function App() {
       .catch(() => { /* Keep menu usable if profile endpoint is unavailable. */ });
     return () => abort.abort();
   }, [primary]);
-  const showTour = primary && (tourRequested || (!tourDone && route.name !== "community"));
+  const inCommunity = route.name === "community" || route.name === "clubs";
+  const showTour = primary && (tourRequested || (!tourDone && !inCommunity));
   const account = (
     <AuthPanel
       key={demo ? "demo" : "account"}
@@ -194,7 +195,7 @@ export default function App() {
       {NAV.filter(item => (item.key !== "community" || primary) &&
         (hasSession || (item.key !== "pro" && item.key !== "stats")) && (!primary || Boolean(icons[item.key]) === daily))
         .map(item => {
-          const active = route.name === item.route || (item.key === "stats" && route.name === "pro");
+          const active = route.name === item.route || (item.key === "community" && inCommunity) || (item.key === "stats" && route.name === "pro");
           const iconPath = daily ? icons[item.key] : (menuIcons[item.key] ?? icons[item.key]);
           return (
         <li key={item.key}>
@@ -208,7 +209,7 @@ export default function App() {
     </ul>
   );
   return (
-    <div data-calendar={calendarOpen} data-daily={primary} data-community={route.name === "community"} className="journal-shell">
+    <div data-calendar={calendarOpen} data-daily={primary} className="journal-shell">
       <header className="journal-header">
         <div className="journal-bar">
           <Brand className="journal-brand"><Link to="/">
@@ -296,7 +297,7 @@ export default function App() {
       {demo && <p className="mx-auto max-w-5xl px-5 py-2 text-sm sm:px-6">{t("guest.readOnly")}</p>}
 
       <ErrorBoundary resetKey={route.name + String(hasSession)}>
-        {primary && profile && route.name !== "community" && extensions.Session &&
+        {primary && profile && !inCommunity && extensions.Session &&
           <extensions.Session key={profile.id} user={profile.id} page={route.name} />}
         <PageBoundary key={isPublicSection ? route.name : "diary"}>
           {route.name === "calendar" ? (
