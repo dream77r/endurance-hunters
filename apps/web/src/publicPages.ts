@@ -27,7 +27,8 @@ function resourceCopy(copy: unknown, key: string) {
       typeof page.heading !== "string" || typeof page.intro !== "string") {
     throw new Error("Missing public page metadata for " + key);
   }
-  return { heading: page.heading, intro: page.intro };
+  const shortTitle = "shortTitle" in page && typeof page.shortTitle === "string" ? page.shortTitle : page.heading;
+  return { heading: page.heading, shortTitle, intro: page.intro };
 }
 
 export function setMetadata(doc: Document, path: string, origin: string) {
@@ -51,10 +52,11 @@ export function setMetadata(doc: Document, path: string, origin: string) {
   const home = path.endsWith("/");
   const library = path.endsWith("/library");
   const resource = resourceSections.get(localizedPath(path, "ru"));
-  const section = resource ? resourceCopy(copy, resource) :
-    path.endsWith("/ai") ? copy.agents :
-    path.endsWith("/tools") ? copy.tools : path.endsWith("/workouts") ? copy.workouts : null;
-  const title = section ? section.heading + " — Endurance Hunters" : home ? page.homeTitle : library ? page.libraryTitle : copy.privacy.title + " — Endurance Hunters";
+  const sectionKey = resource ?? (path.endsWith("/ai") ? "agents" :
+    path.endsWith("/tools") ? "tools" : path.endsWith("/workouts") ? "workouts" : null);
+  const section = sectionKey ? resourceCopy(copy, sectionKey) : null;
+  const label = section?.shortTitle ?? (home ? page.homeTitle : library ? page.libraryTitle : copy.privacy.title);
+  const title = label.includes("Endurance Hunters") ? label : label + " — Endurance Hunters";
   const description = section ? section.intro : home ? page.homeDescription : library ? page.libraryDescription : page.privacyDescription;
   doc.title = title;
   add("meta", { name: "description", content: description });

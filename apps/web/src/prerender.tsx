@@ -19,6 +19,16 @@ export async function renderPage(doc: Document, path: string, origin: string) {
   const lang = publicLanguage(path)!;
   await i18n.changeLanguage(lang);
   setMetadata(doc, path, origin);
+  // Start the local fonts with the stylesheet, before the browser measures the menu.
+  for (const subset of lang === "ru" ? ["latin", "cyrillic"] : ["latin"]) {
+    const font = doc.createElement("link");
+    font.rel = "preload";
+    font.setAttribute("as", "font");
+    font.type = "font/woff2";
+    font.crossOrigin = "anonymous";
+    font.href = `/fonts/jetbrains-mono/${subset}.woff2`;
+    doc.head.append(font);
+  }
   const other = lang === "ru" ? "en" : "ru";
   const base = localizedPath(path, "ru");
   const Brand = path.endsWith("/") ? "h1" : "div";

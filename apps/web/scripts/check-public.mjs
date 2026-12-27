@@ -83,6 +83,11 @@ try {
     }
     assert.doesNotMatch(doc.querySelector("main").textContent, /\b(?:guides|lab|discovery|hub|summaryCard|racePlan|builder|widgets)\.[a-zA-Z][a-zA-Z0-9-]*\./, path);
     assert.equal(doc.documentElement.lang, path.startsWith("/en/") ? "en" : "ru");
+    assert.ok(doc.head.querySelector('link[rel="stylesheet"][href$=".css"]'), path + " needs CSS without JavaScript");
+    const fonts = [...doc.head.querySelectorAll('link[rel="preload"][as="font"][crossorigin]')];
+    const subsets = doc.documentElement.lang === "ru" ? ["latin", "cyrillic"] : ["latin"];
+    assert.deepEqual(fonts.map(font => font.href), subsets.map(subset => `/fonts/jetbrains-mono/${subset}.woff2`));
+    for (const font of fonts) assets.add(font.href);
     assert.ok(doc.querySelector("main").textContent.length > 200, path);
     if (path.endsWith("/workouts")) assert.equal(doc.querySelectorAll("a[download]").length, 24);
     if (path.endsWith("/tools")) assert.ok(doc.querySelector("#run table"));
@@ -126,11 +131,15 @@ try {
     const { chromium } = await import("@playwright/test");
     const browser = await chromium.launch();
     try {
-      for (const [path, width] of [["/tools", 390], ["/en/workouts", 320], ["/tools/pace", 1280]]) {
+      for (const [path, width] of [["/tools", 375], ["/tools", 390], ["/en/workouts", 320], ["/tools/pace", 1280]]) {
         const page = await browser.newPage({ viewport: { width, height: 844 } });
         let blocked = false;
         await page.route("**/*", async route => {
           const url = new URL(route.request().url());
+          if (url.href === "https://api.github.com/repos/dream77r/endurance-hunters") {
+            await delay(250);
+            return route.fulfill({ json: { stargazers_count: 3 } });
+          }
           if (url.origin !== local || url.pathname.startsWith("/api/")) return route.abort();
           if (/\/(Tools|Workouts|Resource)Page-.*\.js$/.test(url.pathname)) {
             blocked = true;
@@ -151,6 +160,9 @@ try {
         await page.goto(local + path);
         await page.waitForLoadState("networkidle");
         await page.locator("details.journal-menu").waitFor({ timeout: 5000 });
+        if (origin === "https://endurance-hunters.ru") {
+          await page.locator(".github-pill-stars").first().waitFor({ timeout: 5000 });
+        }
         const samples = await page.evaluate(() => window.articleSamples);
         assert.ok(blocked && samples.length > 1, "test must observe a delayed route");
         assert.ok(!samples.includes(-1), path + " lost its static content during startup");

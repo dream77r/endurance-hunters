@@ -6,7 +6,6 @@ import { RouteFallback } from "./components/RouteFallback";
 import i18n from "./i18n";
 import { publicLanguage, setMetadata } from "./publicPages";
 import { readSessionToken, SESSION_CHANGED_EVENT } from "./authSession";
-import "./index.css";
 import { useRoute } from "./router";
 import { initTheme } from "./theme";
 
