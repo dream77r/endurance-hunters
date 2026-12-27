@@ -9,6 +9,7 @@
   },
   "tools": {
     "heading": "Running, cycling, swimming and triathlon calculators",
+    "shortTitle": "Pace, power and race time calculators",
     "intro": "Calculate race splits, pace per 100 metres in a pool or a triathlon finish time. The tools and TCX to GPX converter run in your browser without signing in.",
     "run": "Running pace and splits",
     "runHelp": "Divide finish time by distance for an even pace. To run 10 km in 50 minutes, aim for 5:00 per kilometre. The table shows elapsed time from the start at each marker.",
@@ -131,6 +132,7 @@
   },
   "agents": {
     "heading": "Connect an AI assistant to your training log",
+    "shortTitle": "Connect an AI training assistant via MCP",
     "intro": "Calculate pace without signing in or connect Endurance Hunters to ChatGPT, Claude and other assistants via MCP to review your training week.",
     "local": "Calculations without a diary",
     "pace": "“I ran 10 km in 50 minutes. What was my pace?” The answer is 5 minutes per kilometre. Pace, watts per kilogram and triathlon splits only need the numbers you type in chat.",
@@ -148,8 +150,8 @@
   },
   "publicPage": {
     "contribute": "Contributing",
-    "homeTitle": "Endurance Hunters — Open Source Training Log for Endurance Athletes",
-    "homeDescription": "Plan training and compare your workload with recovery. Import FIT, GPX and TCX files or host the training diary on your own server.",
+    "homeTitle": "Endurance Hunters — Open Source Training Log",
+    "homeDescription": "Plan running, cycling, swimming and triathlon sessions. Compare them with completed workouts, import FIT, GPX and TCX files or host the diary on your own server.",
     "headline": "An open-source training diary for endurance athletes",
     "intro": "Running, cycling, swimming and triathlon in one calendar. Check how you feel against today’s plan, then compare the session you completed with the one you planned.",
     "sample": "Sample day",
@@ -2686,6 +2688,7 @@
     },
     "tcx-to-gpx": {
       "heading": "Local TCX to GPX converter",
+      "shortTitle": "Local TCX to GPX converter",
       "intro": "Extract a GPS route from a TCX file in your browser. Keep coordinates, elevation and timestamps where available without uploading a file.",
       "example": "An indoor ride or treadmill session may have no GPS coordinates. Such a file cannot produce a route. Check the start and finish for private locations before sharing the track."
     }
@@ -2720,6 +2723,7 @@
   },
   "widgets": {
     "heading": "Sports widgets for club and race websites",
+    "shortTitle": "Sports widgets for club websites",
     "intro": "Add a free calculator to a club, coaching or race page. Choose a task, try it in the preview and paste the HTML into your site.",
     "kind": "Choose a widget",
     "preview": "Live preview",
@@ -2900,6 +2904,7 @@
     },
     "bike-gearing": {
       "heading": "Bike gearing and cadence calculator",
+      "shortTitle": "Bike gearing and cadence calculator",
       "intro": "Compare chainring and sprocket combinations by gear ratio, distance per pedal revolution and speed at your chosen cadence.",
       "method": "Divide front teeth by rear teeth and multiply by wheel circumference. Multiplying by cadence gives metres per minute. This assumes a chain drive without internal hub gearing.",
       "exampleText": "With a 40-tooth ring, 16-tooth cog and 2,100 mm wheel circumference, each revolution covers 5.25 m. At 90 rpm that is about 28.4 km/h.",
@@ -3110,6 +3115,7 @@
     "sources": "Sources",
     "trainingpeaks-alternative": {
       "heading": "How to choose a TrainingPeaks alternative",
+      "shortTitle": "Choosing a TrainingPeaks alternative",
       "intro": "For a diary you can host yourself, try Endurance Hunters. To decide between TrainingPeaks, Intervals.icu and Runalyze, start with a task you do every week.",
       "sections": [
         {
@@ -3164,6 +3170,7 @@
     },
     "fit-gpx-tcx": {
       "heading": "FIT, GPX or TCX for your diary and shared routes?",
+      "shortTitle": "FIT, GPX and TCX compared",
       "intro": "Keep the original watch recording for analysis. Use GPX for sharing a route. If all you have is a TCX with coordinates, you can make a GPX in your browser.",
       "sections": [
         {
@@ -3219,6 +3226,7 @@
     },
     "mcp-weekly-review": {
       "heading": "How to compare two training weeks with AI over MCP",
+      "shortTitle": "Compare training weeks with AI and MCP",
       "intro": "Connect your diary to an AI client over MCP and request training history. The read:activities permission is enough to compare completed sessions.",
       "sections": [
         {
@@ -3246,6 +3254,7 @@
     },
     "10k-pacing": {
       "heading": "How to pace a 50-minute 10K using course markers",
+      "shortTitle": "How to pace a 50-minute 10K",
       "intro": "A 50-minute 10K takes an average of 5:00 per kilometre. On a flat course, aim to pass 2 km in 10:00, 5 km in 25:00 and 8 km in 40:00.",
       "sections": [
         {
@@ -3332,6 +3341,7 @@
     },
     "race-day": {
       "heading": "Race day timing with stops and transitions",
+      "shortTitle": "Race timing with stops and transitions",
       "intro": "Plan a marathon, 100 km ride, 70.3 triathlon or 50 km run. Each example includes stops in the finish target and leaves out a pause at the finish line.",
       "sections": [
         {
