@@ -13,6 +13,12 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: true,
+    // Keep the framework cached when application code changes.
+    rollupOptions: {
+      output: {
+        manualChunks: { react: ["react", "react-dom/client", "react/jsx-runtime"] },
+      },
+    },
   },
   test: {
     environment: "jsdom",

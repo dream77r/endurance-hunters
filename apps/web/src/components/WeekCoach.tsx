@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest, type Proposal } from "../api";
 import { journalDate, todayIso } from "../format";
 import { Link } from "../router";
 import { INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../styles";
-import { AiCoachChat } from "./AiCoachChat";
+import { RouteFallback } from "./RouteFallback";
 import type { Week } from "./TrainingWeek";
 import type { Entry } from "./WeekCopy";
+
+const AiCoachChat = lazy(() =>
+  import("./AiCoachChat").then(module => ({ default: module.AiCoachChat })),
+);
 
 const sports = ["running", "cycling", "swimming", "strength"];
 
@@ -91,11 +95,13 @@ export function WeekCoach({ week, pending, insert, review }: {
       </button>
     </div>
     {builtinOpen ? (
-      <AiCoachChat
-        hasSession
-        compact
-        weekContext={`Plan ${plan.id}: ${week.days[0].date}..${week.days[6].date}; free dates: ${free.join(", ") || "none"}`}
-      />
+      <Suspense fallback={<RouteFallback />}>
+        <AiCoachChat
+          hasSession
+          compact
+          weekContext={`Plan ${plan.id}: ${week.days[0].date}..${week.days[6].date}; free dates: ${free.join(", ") || "none"}`}
+        />
+      </Suspense>
     ) : <>
     {!free.length ? <p>{t("coach.full")}</p> : <>
       <p>{t(mcp ? "coach.direct" : "coach.guide")}</p>

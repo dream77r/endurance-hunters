@@ -380,7 +380,7 @@ describe("PeriodStatsView and /stats route", () => {
 
     // Open share modal directly for the active month
     fireEvent.click(shareMonthButtons[0]);
-    expect(screen.getByRole("dialog", { name: "Карточка месяца" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Карточка месяца" })).toBeInTheDocument();
   });
 
   it("exposes Statistics in primary nav and routes /stats with tab switch to Pro Analytics", async () => {

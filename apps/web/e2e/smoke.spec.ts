@@ -504,4 +504,16 @@ test.describe("smoke", () => {
       expect(errors).toEqual([]);
     });
   }
+
+  test("calendar shows GitHub stars without loading unopened tools", async ({ page }) => {
+    const tools: string[] = [];
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (/\/(AiCoachChat|FeedbackModal|ShareCardModal|shareCardCanvas)\.[tj]sx?$/.test(path)) tools.push(path);
+    });
+    await page.goto("/calendar");
+    await expect(page.getByRole("heading", { name: COPY.ru.calendar, level: 2 })).toBeVisible();
+    expect(tools).toEqual([]);
+    await expect(page.locator(".github-pill-stars").first()).toHaveText("42");
+  });
 });

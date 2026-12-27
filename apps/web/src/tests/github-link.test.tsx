@@ -50,3 +50,17 @@ describe("GitHubLink", () => {
     expect(await screen.findByText("GitHub")).toBeVisible();
   });
 });
+
+it("shares one anonymous GitHub request across header and menu, then reuses the count", async () => {
+  const fetch = vi.fn(async () => Response.json({ stargazers_count: 0 }));
+  vi.stubGlobal("fetch", fetch);
+  const view = render(<><GitHubLink fetchStars /><GitHubLink fetchStars /></>);
+  await waitFor(() => expect(screen.getAllByText("0")).toHaveLength(2));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/api.github.com\//),
+    expect.objectContaining({ credentials: "omit", referrerPolicy: "no-referrer" }));
+  view.unmount();
+  render(<GitHubLink fetchStars />);
+  expect(screen.getByText("0")).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
