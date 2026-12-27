@@ -137,47 +137,55 @@ def import_wellness(
     source = ow.SourceIn(provider="intervals_icu", source="intervals_api")
     sleep: list[ow.SleepSummaryIn] = []
     recovery: list[ow.RecoverySummaryIn] = []
+    details: dict[date, dict[str, float]] = {}
     skipped = 0
+
+    def reading(value: object, minimum: float, maximum: float) -> float | None:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        return value if minimum <= value <= maximum else None
+
     for row in rows:
         try:
             day = date.fromisoformat(str(row.get("id")))
             if not oldest <= day <= newest:
                 raise ValueError
-            seconds = row.get("sleepSecs")
-            minutes = None if seconds is None else round(float(seconds) / 60)
-            if minutes is not None and not 0 <= minutes <= 1440:
-                raise ValueError
-            night = ow.SleepSummaryIn(
-                date=day,
-                source=source,
-                duration_minutes=minutes,
-                avg_hrv_rmssd_ms=row.get("hrv"),
-                avg_hrv_sdnn_ms=row.get("hrvSDNN"),
-            )
-            rest = ow.RecoverySummaryIn(
-                date=day,
-                source=source,
-                resting_heart_rate_bpm=row.get("restingHR"),
-                metric_sources={"resting_heart_rate_bpm": source},
-            )
-        except (TypeError, ValueError, OverflowError):
+        except ValueError:
             skipped += 1
             continue
-        has_sleep = any(
-            v is not None
-            for v in (
-                night.duration_minutes,
-                night.avg_hrv_sdnn_ms,
-                night.avg_hrv_rmssd_ms,
-            )
-        )
+        seconds = reading(row.get("sleepSecs"), 1, 86400)
+        rmssd = reading(row.get("hrv"), 0.01, 10000)
+        sdnn = reading(row.get("hrvSDNN"), 0.01, 10000)
+        has_sleep = any(v is not None for v in (seconds, rmssd, sdnn))
         if has_sleep:
-            sleep.append(night)
-        if rest.resting_heart_rate_bpm is not None:
-            recovery.append(rest)
-        elif not has_sleep:
+            sleep.append(ow.SleepSummaryIn(
+                date=day, source=source,
+                duration_minutes=round(seconds / 60) if seconds is not None else None,
+                avg_hrv_rmssd_ms=rmssd, avg_hrv_sdnn_ms=sdnn,
+            ))
+        bpm = reading(row.get("restingHR"), 1, 1000)
+        if bpm is not None and int(bpm) == bpm:
+            recovery.append(ow.RecoverySummaryIn(
+                date=day, source=source, resting_heart_rate_bpm=int(bpm),
+                metric_sources={"resting_heart_rate_bpm": source},
+            ))
+        for key, metric, minimum, maximum in (
+            ("weight", "weight_kg", 1, 700),
+            ("steps", "steps", 0, 1000000),
+            ("sleepScore", "sleep_score", 1, 100),
+            ("spO2", "avg_spo2_pct", 1, 100),
+            ("respiration", "awake_respiration_rate", 1, 200),
+        ):
+            if key == "weight" and row.get("tempWeight"):
+                continue
+            value = reading(row.get(key), minimum, maximum)
+            if value is not None:
+                details.setdefault(day, {})[metric] = value
+        if not has_sleep and bpm is None and day not in details:
             skipped += 1
-    imported = ow.ingest(db, actor, ow.ImportPayload(sleep=sleep, recovery=recovery))
+    imported = ow.ingest(db, actor, ow.DailySummaryPayload(
+        sleep=sleep, recovery=recovery, daily_values=details, daily_source=source,
+    ))
     return ow.ImportResult(
         imported.created,
         imported.updated,

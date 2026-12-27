@@ -42,6 +42,7 @@ from endurance_api.models.ai_coach import (
 from endurance_api.models.api_tokens import PlanProposal
 from endurance_api.models.user import User
 from endurance_api.services import ai_coach_llm as llm
+from endurance_api.services import weight_preview
 from endurance_api.services.methodology_catalog import Locale
 
 logger = logging.getLogger(__name__)
@@ -690,6 +691,14 @@ def transcribe_voice(
     payload = resp.json() if resp.content else {}
     text = str(payload.get("text") or "").strip()
     return {"text": text}
+
+
+@router.post("/weight-preview")
+def preview_weight(
+    request: Request, db: DB, actor: Actor, image: Annotated[UploadFile, File()]
+) -> weight_preview.Reading | None:
+    raw = image.file.read(weight_preview.MAX_BYTES + 1)
+    return weight_preview.recognize(db, request.app.state.settings, actor, raw)
 
 
 @router.post("/chat")

@@ -126,6 +126,7 @@ class IntervalsImport(BaseModel):
     oldest: date
     newest: date
     include_wellness: bool = False
+    include_activities: bool = True
     plan_id: UUID | None = None
 
 
@@ -296,6 +297,20 @@ def _calendar_owner(request: Request, actor: UUID) -> Settings:
     if actor in DEMO_IDS:
         raise HTTPException(403, "Personal calendar unavailable in demo")
     return config
+
+
+@router.get("/garmin/weight")
+def garmin_weight(request: Request, actor: Actor, db: DB, day: date) -> dict[str, list[float]]:
+    if actor in DEMO_IDS:
+        raise HTTPException(403, "Garmin Connect is unavailable in demo")
+    settings = request.app.state.settings
+    client = garmin_delivery.load_client(request, db, actor)
+    try:
+        weights = client.daily_weights(day)
+    except garmin_connect.GarminConnectError as exc:
+        raise garmin_delivery.map_error(exc) from None
+    garmin_delivery.save_client_token(db, settings, actor, client)
+    return {"weights": weights}
 
 
 @router.get("/garmin/calendar")
@@ -1073,7 +1088,7 @@ def import_from_intervals(
                 credential,
                 body.oldest,
                 body.newest,
-            )
+            ) if body.include_activities else []
             wellness_rows = (
                 intervals_bridge.fetch_history(
                     client,

@@ -176,6 +176,8 @@ def test_personal_key_scoped_sync(client, test_app, signup):
             )
         if req.url.path.endswith("dailySleepSummariesByDate"):
             return httpx.Response(200, json=[{"calendarDate": day, "sleepTimeSeconds": 21600}])
+        if req.url.path.startswith("/weight-service/weight/all/"):
+            return httpx.Response(200, json=[{"calendarDate": day, "weight": 72.3}])
         assert req.url.path.endswith("/search/activities")
         return httpx.Response(
             200,
@@ -200,7 +202,9 @@ def test_personal_key_scoped_sync(client, test_app, signup):
                              params={"date": day, "morning": True}).json()
         assert morning["freshness"]["hrv"]["local_date"] == day
         assert morning["freshness"]["hrv"]["provider"] == "garmin"
-        assert result.json()[changes] == 8
+        assert result.json()[changes] == 9
+        history = client.get("/api/v1/thresholds", headers=mine).json()["thresholds"]
+        assert len(history) == 1 and history[0]["value"] == 72.3
         assert result.json()["workouts"][workouts] == 1
     metrics = client.get(ROOT + "/garmin/metrics", headers=mine, params={"day": day}).json()
     assert metrics["hrv_rmssd_ms"] == 53 and "hrv_sdnn_ms" not in metrics
@@ -515,6 +519,8 @@ def test_scheduled_garmin_detailed_429_backs_off_and_skips_duplicate_activity_re
             if calls["hrv"] == 1:
                 return httpx.Response(200, json={"hrvSummaries": []})
             return httpx.Response(429, json={"retryInSeconds": 7200})
+        if path.startswith("/weight-service/weight/all/"):
+            return httpx.Response(204)
         raise AssertionError(path)
 
     test_app.state.garmin_transport = httpx.MockTransport(handle)
