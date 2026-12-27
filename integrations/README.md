@@ -103,3 +103,20 @@ each release. The [registry workflow](https://modelcontextprotocol.io/registry/q
 requires separate authentication and publication from the directory
 containing `server.json`. Registry visibility does not imply approval by
 OpenAI or Anthropic.
+
+## Standalone distribution
+
+[Installation instructions](TOOLS.md) cover project-local skills, the Codex CLI marketplace, BB and VS Code. Build the distribution in a fresh directory outside this repository.
+
+```sh
+python3 -m unittest discover -s integrations
+out=$(mktemp -d)
+python3 integrations/export_tools.py "$out/tools"
+cd "$out/tools"
+npm ci --ignore-scripts
+npm test
+npm run typecheck
+bb plugin build
+```
+
+The export contains an allowlist of BB source files, the license, five skills and two Codex packages. Only the connected Codex package includes an MCP configuration. The BB tools calculate from their arguments locally. They do not use the network, account credentials or diary access. Check the release repository with `bb plugin publish --check` before tagging. The application release and the tool distribution have independent version histories.
