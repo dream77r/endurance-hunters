@@ -204,3 +204,94 @@ it("allows hiding immediately after an unconfirmed opt-in, even without a new da
   await click("Исключить мои результаты");
   expect(requests.filter(r => r.method === "POST").map(r => r.body)).toEqual([{ enabled: true }, { enabled: false }]);
 });
+
+it.each([["approval", "По заявке"], ["invite", "По приглашению"]])("creates a restricted club with explicit %s access", async (access, label) => {
+  const calls = mockCommunity("clubs", (_, __, method) => method === "GET" ? answer(response) : answer({ ok: true }));
+  render(<CommunityPage hasSession />);
+  fireEvent.click(await screen.findByText("Создать клуб"));
+  fireEvent.click(screen.getByRole("radio", { name: label }));
+  fill("Название клуба", "Парк");
+  await click("Создать закрытый клуб");
+  expect(calls.find(r => r.method === "POST")?.body).toEqual({ name: "Парк", access });
+});
+
+it("submits and cancels an application without joining or revealing member actions", async () => {
+  let pending = false;
+  const calls = mockCommunity("clubs", path => {
+    if (path === "groups") return answer({ ...response, groups: [{ ...group, role: null, access: "approval", pending }] });
+    pending = path.endsWith("/request");
+    return answer({ ok: true });
+  });
+  render(<CommunityPage hasSession />);
+  await click("Подать заявку");
+  await click("Отозвать заявку");
+  expect(await screen.findByText("Подать заявку")).toBeVisible();
+  expect(screen.queryByText(/Расписание/)).toBeNull();
+  expect(calls.filter(r => r.method === "POST").map(r => r.path)).toEqual(["groups/north/request", "groups/north/cancel"]);
+});
+
+it("previews a hidden club before acceptance, clears a stale preview and keeps the code out of navigation", async () => {
+  const code = "a".repeat(24);
+  const calls = mockCommunity("clubs", path => path === "groups" ? answer(response)
+    : path.endsWith("/preview") ? answer({ id: "s", name: "Тайга" }) : answer({ ok: true }));
+  render(<CommunityPage hasSession />);
+  fireEvent.click(await screen.findByText("Ввести приглашение"));
+  fill("Код приглашения в клуб", code);
+  await click("Проверить код");
+  expect(await screen.findByText("Тайга · #s")).toBeVisible();
+  expect(location.href).not.toContain(code);
+  fill("Код приглашения в клуб", code.toUpperCase());
+  expect(screen.queryByText(/Тайга/)).toBeNull();
+  await click("Проверить код");
+  await click("Вступить в клуб");
+  expect(calls.filter(r => r.method === "POST").map(r => r.path)).toEqual([
+    "groups/invitations/preview", "groups/invitations/preview", "groups/s/accept",
+  ]);
+  expect(calls.find(r => r.path.endsWith("/accept"))?.body).toEqual({ code: code.toUpperCase() });
+});
+
+it("offers the owner moderation actions scoped to a particular request", async () => {
+  const calls = mockCommunity("clubs", path => path === "groups" ? answer({ ...response, groups: [
+    { ...group, role: "owner", access: "approval", requests: [{ id: "r1", alias: "Rio" }] },
+  ] }) : answer({ ok: true }));
+  render(<CommunityPage hasSession />);
+  expect(await screen.findByText("Rio")).toBeVisible();
+  await click("Принять");
+  expect(calls.find(r => r.method === "POST")?.path).toBe("groups/north/requests/r1/approve");
+});
+
+it.each([null, "2030-05-01T00:00:00Z"])("clears a consumed or replaced invite on refresh (%s)", async next => {
+  let expires: string | null = null;
+  const code = "b".repeat(24);
+  mockCommunity("clubs", path => {
+    if (path === "groups") return answer({ ...response, groups: [
+      { ...group, role: "owner", access: "invite", invite_expires_at: expires },
+    ] });
+    if (path.endsWith("/invite")) { expires = "2030-04-30T00:00:00Z"; return answer({ code, expires_at: expires }); }
+    return answer({ ok: true });
+  });
+  render(<CommunityPage hasSession />);
+  await click("Получить код");
+  expect(await screen.findByDisplayValue(code)).toBeVisible();
+  expect(screen.queryByText("Пригласить в клуб")).toBeNull();
+  expires = next;
+  await click("Обновить");
+  await waitFor(() => expect(screen.queryByDisplayValue(code)).toBeNull());
+  expect(screen.getByText(next ? "Заменить код" : "Получить код")).toBeVisible();
+});
+
+it.each(["stats", "events"])("never substitutes an unrelated audience for a missing %s club", async view => {
+  mockCommunity(view + "&group=missing", () => answer(response));
+  render(<CommunityPage hasSession />);
+  expect(await screen.findByText(/Клуб или заявка больше недоступны/)).toBeVisible();
+  expect(screen.queryByText("North")).toBeNull();
+  expect(screen.queryByText("Добавить мои результаты в общий зачёт")).toBeNull();
+});
+
+it.each(["stats", "events"])("keeps identically named private clubs distinguishable in %s", async view => {
+  mockCommunity(view, () => answer({ ...response, groups: ["abcd1234-a", "eeff7788-b"].map(id =>
+    ({ ...group, id, access: "invite" })) }));
+  render(<CommunityPage hasSession />);
+  expect(await screen.findByRole("option", { name: /North.*abcd1234/ })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: /North.*eeff7788/ })).toBeInTheDocument();
+});

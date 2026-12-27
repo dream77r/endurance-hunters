@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { apiRequest } from "../../api";
 import { BODY, CARD, INPUT, SECONDARY_BUTTON } from "../../styles";
 import type { Club, GroupData } from "./Groups";
-import { caption, ConfirmAction, field, row, type Run } from "./shared";
+import { caption, clubLabel, ConfirmAction, field, row, type Run } from "./shared";
 
 export type SportStats = {
   sport: string; distance_m: number; activities: number;
@@ -24,6 +24,7 @@ export function GroupStats({ data, clubs, run, withdrawals }: {
   // The server may have applied a choice before the connection failed. Keep
   // offering opt-out until a fresh overview confirms this audience's status.
   const [changes, setChanges] = useState<{ board: GroupData; paths: string[] }>();
+  if (selection && !club) return <p role="status">{t("groups.changed")}</p>;
   const unknown = changes?.board === data && changes.paths.includes(path);
   const change = () => run(async () => {
     setChanges(previous => ({ board: data, paths: [
@@ -49,14 +50,14 @@ export function GroupStats({ data, clubs, run, withdrawals }: {
       <label className={field}>{t("groupStats.standings")}
         <select className={INPUT} value={club?.id ?? ""} onChange={e => setSelection(e.target.value)}>
           <option value="">{t("groupStats.all")}</option>
-          {clubs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {clubs.map(c => <option key={c.id} value={c.id}>{clubLabel(c.name, c.id, c.access)}</option>)}
         </select>
       </label>
       {withdrawing ? <p className={BODY}>{t("community.withdrawing")}</p> : <div className={row}>
         <p className={BODY}>{t(unknown ? "groupStats.unconfirmed" : enabled ? "groupStats.visible" : "groupStats.hidden")}</p>
         {enabled || unknown ? <button className={SECONDARY_BUTTON} onClick={change}>{t("groupStats.hide")}</button>
           : <ConfirmAction key={path} label={t(club ? "groupStats.showClub" : "groupStats.showAll")}
-            hint={t(club ? "groupStats.clubHint" : "groupStats.globalHint", { name: club?.name })}
+            hint={t(club ? "groupStats.clubHint" : "groupStats.globalHint", { name: club && clubLabel(club.name, club.id, club.access) })}
             confirm={t("groupStats.confirm")} onConfirm={change} />}
       </div>}
       {!stats.length && <p>{t("community.noResults")}</p>}

@@ -4,7 +4,7 @@ import { apiRequest } from "../../api";
 import { Link } from "../../router";
 import { BODY, CARD, INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../styles";
 import type { Club } from "./Groups";
-import { caption, ConfirmAction, field, line, row, type Run } from "./shared";
+import { caption, clubLabel, ConfirmAction, field, line, row, type Run } from "./shared";
 
 export type Session = {
   id: string; starts_at: string; sport: string; place: string; capacity: number; count: number;
@@ -14,7 +14,7 @@ export type Session = {
 export function Events({ clubs, run }: { clubs: Club[]; run: Run }) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState(new URLSearchParams(location.search).get("group"));
-  const club = clubs.find(c => c.id === selected) ?? clubs[0];
+  const club = selected ? clubs.find(c => c.id === selected) : clubs[0];
   const [, update] = useState(0);
   const now = Date.now();
   const sessions = [...(club?.events ?? [])].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
@@ -34,16 +34,16 @@ export function Events({ clubs, run }: { clubs: Club[]; run: Run }) {
     };
   }, [next, now]);
   if (!club) return <div className={CARD}>
-    <p className={BODY}>{t("events.noClubs")}</p>
+    <p className={BODY}>{t(selected ? "groups.changed" : "events.noClubs")}</p>
     <Link className="journal-link" to="/community?view=clubs">{t("groups.find")} →</Link>
   </div>;
   const owner = club.role === "owner";
   return <>
     {clubs.length > 1 ? <label className={field}>{t("events.club")}
       <select className={INPUT} value={club.id} onChange={e => setSelected(e.target.value)}>
-        {clubs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        {clubs.map(c => <option key={c.id} value={c.id}>{clubLabel(c.name, c.id, c.access)}</option>)}
       </select>
-    </label> : <h3>{club.name}</h3>}
+    </label> : <h3>{clubLabel(club.name, club.id, club.access)}</h3>}
     {owner && <NewEvent key={club.id} club={club} run={run} />}
     <p className={BODY}>{t("events.intro", { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}</p>
     {!upcoming.length && <p>{t("events.empty")}</p>}
@@ -58,7 +58,7 @@ function NewEvent({ club, run }: { club: Club; run: Run }) {
   const { t } = useTranslation();
   return <details className="journal-fold">
     <summary>{t("events.new")}</summary>
-    <p className={BODY}>{t("events.newHint", { club: club.name })}</p>
+    <p className={BODY}>{t("events.newHint", { club: clubLabel(club.name, club.id, club.access) })}</p>
     <form className="mt-3 grid gap-4 sm:grid-cols-2" onSubmit={e => {
       e.preventDefault();
       const form = e.currentTarget;

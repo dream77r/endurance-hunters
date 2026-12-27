@@ -2,17 +2,19 @@ import { AwardShare } from "../../components/AwardShare";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest, ApiError } from "../../api";
+import { Link } from "../../router";
+import type { Club } from "./Groups";
 import { SportIcon } from "../../components/StatsIcons";
 import { isoDayOffset, journalDate, todayIso } from "../../format";
 import { BODY, CARD, INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../styles";
-import { caption, row, line, field, errorKey, type Profile, type Delivery, type SegmentDelivery, type Run, type BoardControls } from "./shared";
+import { caption, clubLabel, row, line, field, errorKey, type Profile, type Delivery, type SegmentDelivery, type Run, type BoardControls } from "./shared";
 
 type Contribution = { day: string; distance_m: number; fingerprint: string };
 type Candidate = Contribution & {
   id: string; sport: string; start_at: string; status: "available" | "queued" | "sent" | "withdrawing" | "withdrawn" | "rejected";
 };
 type Challenge = {
-  id: string; club: string; name: string; sport: string; timezone: string;
+  id: string; club: string; club_id?: string; access?: Club["access"]; name: string; sport: string; timezone: string;
   starts_on: string; ends_on: string; target_m: number; joined: boolean; accepting?: boolean;
   my_m: number; total_m: number; earned: boolean; contributions: Contribution[];
   leaderboard: { alias: string; distance_m: number; me: boolean }[];
@@ -22,26 +24,31 @@ export type Dashboard = { profile: Profile; challenges: Challenge[] };
 export function DashboardView({ board, run, status, fail }: BoardControls & { board: Dashboard }) {
   const { t, i18n } = useTranslation();
   const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get("challenge"));
-  const { challenges } = board;
+  const group = new URLSearchParams(location.search).get("group");
+  const challenges = group ? board.challenges.filter(item => item.club_id === group) : board.challenges;
   const match = challenges.find(c => c.id === selected);
   if (selected && !match) return <div className={row}>
     <p role="status">{t("community.unavailableInvite")}</p>
     <button className={SECONDARY_BUTTON} onClick={() => setSelected(null)}>{t("community.views.challenges")}</button>
   </div>;
   const current = match ?? challenges[0];
-  if (!current) return <p>{t("community.empty")}</p>;
+  if (!current) return <>
+    <p>{t(group ? "groups.emptyChallenges" : "community.empty")}</p>
+    <Link className="journal-link" to="/community?view=clubs">{t("groups.createAtClub")} →</Link>
+  </>;
   return (
     <>
       {challenges.length > 1 && (
         <label className={field}>{t("community.challenge")}
           <select className={INPUT} value={current.id} onChange={e => setSelected(e.target.value)}>
             {challenges.map(c => <option key={c.id} value={c.id}>
-              {c.club} · {c.name} · {journalDate(c.starts_on, i18n.language)}
+              {clubLabel(c.club, c.club_id, c.access)} · {c.name} · {journalDate(c.starts_on, i18n.language)}
             </option>)}
           </select>
         </label>
       )}
       <ChallengeCard key={current.id} item={current} run={run} status={status} fail={fail} />
+      <Link className="journal-link text-sm" to="/community?view=clubs">{t("groups.createAtClub")} →</Link>
     </>
   );
 }
@@ -63,7 +70,7 @@ function ChallengeCard({ item, run, status, fail }: BoardControls & { item: Chal
             <SportIcon sport={item.sport === "cycling" ? "bike" : item.sport === "swimming" ? "swim" : "run"} size={24} />
           </span>
           <div>
-            <p className={caption}>{item.club} · {sport}</p>
+            <p className={caption}>{clubLabel(item.club, item.club_id, item.access)} · {sport}</p>
             <h3>{item.name}</h3>
           </div>
         </div>
@@ -71,11 +78,11 @@ function ChallengeCard({ item, run, status, fail }: BoardControls & { item: Chal
           {journalDate(item.starts_on, language)} — {journalDate(item.ends_on, language)} · {item.timezone}
         </p>
       </header>
-      <details className="my-2">
+      {(item.access ?? "open") === "open" ? <details className="my-2">
         <summary className="journal-link cursor-pointer">{t("community.invite")}</summary>
         <input aria-label={t("community.invite")} className={INPUT} readOnly onFocus={e => e.target.select()}
           value={(status.hub ? location.origin : status.server) + "/community?challenge=" + encodeURIComponent(item.id)} />
-      </details>
+      </details> : <p className={caption + " mt-2"}>{t("groups.closedChallenge", { name: clubLabel(item.club, item.club_id, item.access) })}</p>}
       {!item.joined ? (
         <div className={row + " mt-5"}>
           <div>
@@ -273,7 +280,7 @@ function Workouts({ item, path, run, fail, deliveries }: WorkoutProps) {
             </div>
             {!share && <span className={caption}>{t("community." + status)}</span>}
             {status !== "rejected" && status !== "withdrawn" && status !== "withdrawing" && (choice === key ? (
-              <Confirmation consent={share ? t("community.consent", { club: item.club, name: item.name }) : undefined}
+              <Confirmation consent={share ? t("community.consent", { club: clubLabel(item.club, item.club_id, item.access), name: item.name }) : undefined}
                 cancel={() => setChoice(undefined)} confirm={() => {
                   setChoice(undefined);
                   void run(async () => {
@@ -299,29 +306,28 @@ function Workouts({ item, path, run, fail, deliveries }: WorkoutProps) {
   );
 }
 
-export function NewChallenge({ run, club }: { run: Run; club?: { id: string; name: string } }) {
+export function NewChallenge({ run, club }: { run: Run; club: Club }) {
   const { t } = useTranslation();
   const today = todayIso();
   return (
     <details className="journal-fold">
       <summary>{t("community.create")}</summary>
-      <p className={BODY}>{club ? t("groups.challenge", { name: club.name }) : t("community.public")}</p>
+      <p className={BODY}>{t((club.access ?? "open") === "open" ? "groups.challenge" : "groups.closedChallenge", { name: clubLabel(club.name, club.id, club.access) })}</p>
       <form className="mt-3 grid gap-4 sm:grid-cols-2" onSubmit={e => {
         e.preventDefault();
         const form = e.currentTarget;
         const data = new FormData(form);
         const value = (key: string) => String(data.get(key)).trim();
         void run(async () => {
-          const path = club ? "/community/groups/" + encodeURIComponent(club.id) + "/challenges" : "/community-hub/challenges";
+          const path = "/community/groups/" + encodeURIComponent(club.id) + "/challenges";
           await apiRequest(path, { body: {
-            ...(!club && { club: value("club") }), name: value("name"), sport: value("sport"), target_m: Number(value("target")),
+            name: value("name"), sport: value("sport"), target_m: Number(value("target")),
             starts_on: value("start"), ends_on: value("end"), timezone: value("zone"),
           } });
           form.reset();
           form.closest("details")?.removeAttribute("open");
-        }, "community.created", { 409: "community.duplicate" });
+        }, (club.access ?? "open") === "open" ? "community.created" : "groups.added", { 409: "community.duplicate" });
       }}>
-        {!club && <label className={field}>{t("community.club")}<input className={INPUT} name="club" required maxLength={64} /></label>}
         <label className={field}>{t("community.challenge")}<input className={INPUT} name="name" required maxLength={96} /></label>
         <label className={field}>{t("community.sport")}
           <select className={INPUT} name="sport">

@@ -318,3 +318,119 @@ def test_offline_stats_withdrawals(network, signup):
     assert not groups(hub, auth)["global_enabled"]
     assert not club(hub, auth, "Opt out")["stats_enabled"]
     assert not fork.get(LOCAL + "/status", headers=local).json()["stats_withdrawals"]
+
+
+def test_approval_club_membership_is_enforced_for_challenges_and_results(network, signup):
+    hub, fork, _ = network
+    _, owner = signup("approval-owner")
+    _, athlete = signup("approval-runner")
+    _, other = signup("approval-visitor")
+    _, local = signup("approval-local")
+    profile(hub, owner, "Checking requests")
+    runner = profile(hub, athlete, "Runner Approval")
+    profile(hub, other, "Visitor Approval")
+    pair(hub, athlete, fork, local)
+    name = "Forest Run"
+    post(hub, owner, "/groups", {"name": name, "access": "approval"})
+    item = club(fork, local, name)
+    path = "/groups/" + item["id"]
+    assert item["access"] == "approval" and not item["role"]
+    post(fork, local, path + "/join", status=404)
+    day = datetime.now(UTC).date().isoformat()
+    post(hub, owner, path + "/challenges", {
+        "name": "Private laps", "sport": "running", "timezone": "UTC",
+        "target_m": 5000, "starts_on": day, "ends_on": day,
+    })
+    board = hub.get(HUB + "/dashboard", headers=owner).json()
+    race, = [c for c in board["challenges"] if c["club"] == name]
+    target = HUB + "/challenges/" + race["id"]
+    assert race["access"] == "approval"
+    post(fork, local, path + "/request")
+    assert club(fork, local, name)["pending"]
+    admin = club(hub, owner, name)
+    request, = admin["requests"]
+    assert request["alias"] == runner["alias"]
+    decision = path + "/requests/" + request["id"]
+    assert not club(hub, other, name)["requests"]
+    post(fork, local, decision + "/approve", status=403)
+    post(fork, local, path + "/cancel")
+    post(hub, owner, decision + "/approve", status=404)
+    post(fork, local, path + "/request")
+    current, = club(hub, owner, name)["requests"]
+    post(hub, owner, path + "/requests/" + current["id"] + "/reject")
+    assert not club(fork, local, name)["pending"]
+    post(fork, local, path + "/request")
+    assert name not in fork.get(LOCAL + "/dashboard", headers=local).text
+    assert hub.post(target + "/join", headers=athlete).status_code == 404
+    current, = club(hub, owner, name)["requests"]
+    post(hub, owner, path + "/requests/" + current["id"] + "/approve")
+    assert club(fork, local, name)["role"] == "member"
+    assert not club(fork, local, name)["members"]
+    assert hub.post(target + "/join", headers=athlete).is_success
+    assert hub.post(target + "/join", headers=owner).is_success
+    fact = {"day": day, "distance_m": 5000, "fingerprint": "a"*64, "sport": "running"}
+    assert hub.post(target + "/contributions", headers=athlete, json=fact).is_success
+    post(fork, local, "/groups/global", {"enabled": True})
+    post(fork, local, path + "/stats", {"enabled": True})
+    assert runner["alias"] not in str(groups(hub, other))
+    assert runner["alias"] in str(club(hub, owner, name)["stats"])
+    assert name not in hub.get(HUB + "/dashboard", headers=other).text
+    member, = club(hub, owner, name)["members"]
+    post(fork, local, path + "/members/" + member["id"] + "/remove", status=403)
+    post(hub, owner, path + "/members/" + member["id"] + "/remove")
+    assert not club(fork, local, name)["role"]
+    assert name not in fork.get(LOCAL + "/dashboard", headers=local).text
+    assert runner["alias"] not in hub.get(HUB + "/dashboard", headers=owner).text
+    assert hub.post(target + "/contributions", headers=athlete, json=fact).status_code == 404
+    assert hub.delete(target + "/contributions/" + fact["fingerprint"], headers=athlete).is_success
+
+
+def test_secret_club_needs_explicit_one_time_invite_even_on_linked_diary(network, signup, database):
+    hub, fork, _ = network
+    _, owner = signup("secret-owner")
+    _, athlete = signup("secret-athlete")
+    _, local = signup("secret-fork")
+    profile(hub, owner, "Secret Coach")
+    profile(hub, athlete, "Secret Runner")
+    pair(hub, athlete, fork, local)
+    name = "Quiet Woods"
+    post(hub, owner, "/groups", {"name": name, "access": "invite"})
+    posted = club(hub, owner, name)
+    path = "/groups/" + posted["id"]
+    assert name not in str(groups(fork, local))
+    post(fork, local, path + "/join", status=404)
+    post(fork, local, path + "/request", status=404)
+    post(fork, local, path + "/invite", status=404)
+    post(fork, local, path + "/leave", status=404)
+
+    def issue():
+        result = hub.post(LOCAL + path + "/invite", headers=owner)
+        assert result.status_code == 200
+        token = result.json()["code"]
+        assert result.json()["expires_at"] == club(hub, owner, name)["invite_expires_at"]
+        assert token not in str(groups(hub, owner))
+        return {"code": token}
+
+    preview = LOCAL + "/groups/invitations/preview"
+    stale = issue()
+    active = issue()
+    assert fork.post(preview, headers=local, json=stale).status_code == 404
+    post(hub, owner, path + "/revoke")
+    assert fork.post(preview, headers=local, json=active).status_code == 404
+    expired = issue()
+    with database.begin() as db:
+        db.execute(text("UPDATE community.club_invites SET expires_at=now() WHERE club_id=:club"),
+                   {"club": posted["id"]})
+    assert fork.post(preview, headers=local, json=expired).status_code == 404
+    ticket = issue()
+    assert fork.post(preview, headers=local, json=ticket).json() == {
+        "id": posted["id"], "name": name,
+    }
+    assert name not in str(groups(fork, local))
+    post(fork, local, path + "/accept", stale, 404)
+    post(fork, local, path + "/accept", ticket)
+    assert club(fork, local, name)["role"] == "member"
+    post(fork, local, path + "/invite", status=403)
+    post(fork, local, path + "/leave")
+    post(fork, local, path + "/accept", ticket, 404)
+    assert name not in str(groups(fork, local))

@@ -61,6 +61,7 @@ export function TrainingPodsPanel({ hasSession }: { hasSession: boolean }) {
     invite_code: initialInviteFromUrl(),
     display_name: "",
   }));
+  const [creating, setCreating] = useState(false);
   const [noteBody, setNoteBody] = useState("");
 
   const fail = useCallback(
@@ -94,8 +95,10 @@ export function TrainingPodsPanel({ hasSession }: { hasSession: boolean }) {
   }, [loadPods]);
 
   useEffect(() => {
+    setBoard(null);
+    setNoteBody("");
+    setNotice(null);
     if (!hasSession || !activePodId) {
-      setBoard(null);
       return;
     }
     const abort = new AbortController();
@@ -153,6 +156,7 @@ export function TrainingPodsPanel({ hasSession }: { hasSession: boolean }) {
       setPods((current) => [joined, ...current.filter((p) => p.id !== joined.id)]);
       setActivePodId(joined.id);
       setJoinForm({ invite_code: "", display_name: "" });
+      if (initialInviteFromUrl() === joinForm.invite_code) history.replaceState(null, "", "/clubs?view=group");
     } catch (caught) {
       fail(caught);
     }
@@ -177,7 +181,7 @@ export function TrainingPodsPanel({ hasSession }: { hasSession: boolean }) {
       const saved = await apiRequest<PodBoard["notes"][number]>(`/pods/${board.pod.id}/notes`, {
         body: { local_date: board.date, body: noteBody },
       });
-      setBoard((current) => (current ? { ...current, notes: [...current.notes, saved] } : current));
+      setBoard((current) => (current?.pod.id === board.pod.id ? { ...current, notes: [...current.notes, saved] } : current));
       setNoteBody("");
     } catch (caught) {
       fail(caught);
@@ -187,7 +191,7 @@ export function TrainingPodsPanel({ hasSession }: { hasSession: boolean }) {
   async function copyInvite(code: string) {
     const url = `${window.location.origin}/clubs?pod=${encodeURIComponent(code)}`;
     try {
-      await navigator.clipboard?.writeText(url);
+      await navigator.clipboard.writeText(url);
       setNotice(t("pods.inviteCopied"));
     } catch {
       setNotice(url);
@@ -333,13 +337,16 @@ export function TrainingPodsPanel({ hasSession }: { hasSession: boolean }) {
       ) : null}
 
       {hasSession ? (
-        <details className="mt-4" open={pods.length === 0 || Boolean(joinForm.invite_code)}>
-          <summary className="cursor-pointer text-xs uppercase tracking-[0.14em] text-[var(--eh-ink-2)]">
+        <details className="mt-4 journal-fold" open={pods.length === 0 || Boolean(joinForm.invite_code)}>
+          <summary className="cursor-pointer">
             {t("pods.createToggle")}
           </summary>
-          <div className="mt-3 grid gap-4 md:grid-cols-2">
-            <form className={`space-y-2 ${SUBTLE_CARD}`} onSubmit={(e) => void handleJoin(e)}>
-              <p className="text-sm font-medium">{t("pods.joinTitle")}</p>
+          <div className="mt-3 max-w-xl">
+            <div className="community-tabs">
+              <button type="button" aria-pressed={!creating} onClick={() => setCreating(false)}>{t("pods.joinTitle")}</button>
+              <button type="button" aria-pressed={creating} onClick={() => setCreating(true)}>{t("pods.createTitle")}</button>
+            </div>
+            {!creating ? <form className={`space-y-2 ${SUBTLE_CARD}`} onSubmit={(e) => void handleJoin(e)}>
               <label className="grid gap-1">
                 <span className={LABEL}>{t("pods.codeField")}</span>
                 <input
@@ -361,10 +368,7 @@ export function TrainingPodsPanel({ hasSession }: { hasSession: boolean }) {
               <button type="submit" className={PRIMARY_BUTTON}>
                 {t("pods.joinSubmit")}
               </button>
-            </form>
-
-            <form className={`space-y-2 ${SUBTLE_CARD}`} onSubmit={(e) => void handleCreate(e)}>
-              <p className="text-sm font-medium">{t("pods.createTitle")}</p>
+            </form> : <form className={`space-y-2 ${SUBTLE_CARD}`} onSubmit={(e) => void handleCreate(e)}>
               <label className="grid gap-1">
                 <span className={LABEL}>{t("pods.name")}</span>
                 <input
@@ -430,7 +434,7 @@ export function TrainingPodsPanel({ hasSession }: { hasSession: boolean }) {
               <button type="submit" className={PRIMARY_BUTTON}>
                 {t("pods.createSubmit")}
               </button>
-            </form>
+            </form>}
           </div>
         </details>
       ) : null}

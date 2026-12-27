@@ -6,6 +6,12 @@ import { BODY, LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../styles";
 export type SegmentDelivery = {
   segment_id: string; fingerprint: string; name: string | null; status: "queued" | "withdrawing" | "sent";
 };
+// Hidden clubs can have the same display name. Identify the same audience
+// consistently in invitations, the directory, selectors and confirmations.
+export function clubLabel(name: string, id?: string, mode?: string) {
+  return mode === "invite" && id ? name + " · #" + id.slice(0, 8) : name;
+}
+
 export type Profile = { id: string; alias: string };
 export type Account = { profile: Profile | null; devices: { id: string; label: string; created_at: string }[] };
 export type Delivery = {

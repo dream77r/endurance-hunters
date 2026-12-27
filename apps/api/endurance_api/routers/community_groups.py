@@ -65,7 +65,9 @@ class Access:
                 path,
                 sync.Ack,
                 token=self.client.token,
-                data=data.model_dump(mode="json") if data else {},
+                data=data.model_dump(
+                    mode="json", exclude_defaults=isinstance(data, groups.GroupIn)
+                ) if data else {},
             )
         apply()
         return sync.Ack(ok=True)
@@ -103,6 +105,38 @@ def _routes(prefix: str, access: Callable[..., Access]) -> APIRouter:
         user: Annotated[Access, Depends(access)], body: groups.Visibility
     ):
         return user.visibility(None, body)
+
+    @api.post("/groups/invitations/preview")
+    def preview(user: Annotated[Access, Depends(access)], body: groups.Ticket) -> groups.Preview:
+        if user.client:
+            return sync.remote(user.client.app, "POST", "/groups/invitations/preview",
+                               groups.Preview, token=user.client.token, data=body.model_dump())
+        return groups.preview(user.db, body)
+
+    @api.post("/groups/{club}/invite")
+    def issue(user: Annotated[Access, Depends(access)], club: UUID) -> groups.IssuedTicket:
+        if user.client:
+            return sync.remote(user.client.app, "POST", f"/groups/{club}/invite",
+                               groups.IssuedTicket, token=user.client.token)
+        return groups.issue(user.db, user.me, club)
+
+    @api.post("/groups/{club}/accept")
+    def accept(user: Annotated[Access, Depends(access)], club: UUID, body: groups.Ticket):
+        return user.post(f"/groups/{club}/accept",
+                         lambda: groups.accept(user.db, user.me, club, body), body)
+
+    @api.post("/groups/{club}/requests/{request_id}/{action}")
+    def decide(
+        user: Annotated[Access, Depends(access)], club: UUID, request_id: UUID,
+        action: groups.Decision,
+    ):
+        return user.post(f"/groups/{club}/requests/{request_id}/{action}",
+                         lambda: groups.decide(user.db, user.me, club, request_id, action))
+
+    @api.post("/groups/{club}/members/{member}/remove")
+    def remove(user: Annotated[Access, Depends(access)], club: UUID, member: UUID):
+        return user.post(f"/groups/{club}/members/{member}/remove",
+                         lambda: groups.remove(user.db, user.me, club, member))
 
     @api.post("/groups/{club}/stats")
     def club_visibility(

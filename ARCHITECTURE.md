@@ -124,20 +124,30 @@ For remote delivery, commit the approved projection digest and local reference b
 
 A device grant expires after 24 hours unless the token is successfully used. This bounds unused grants after a lost exchange response. Code issuance, approval and exchange have separate limits. Clients behind an ordinary reverse proxy share the proxy address budget. During an outage the local `GET /api/v1/community/published` lists this diary’s deliveries for offline withdrawal. Only the hub can confirm current standings.
 
-To roll back the application while preserving results, include the full set of migrations through the current database revision in the previous release. Images missing revision `0048` fail at Alembic startup. Schema downgrades discard community data.
+Keep all migrations through the active revision on rollback. With schema `0049`, never run a hub that lacks membership checks. Disable the hub and drain earlier processes before switching to an incompatible image. Downgrade refuses to drop access controls while restricted clubs exist.
 
 ### Clubs and records
 
+The Community menu groups cross-server activities and local-only features separately. Training groups of 2–6, journal clubs, the feed and local achievements stay on the diary server. They have independent identifiers, codes and audiences. Local features work without a community profile.
+
+Migration `0049` keeps existing clubs open. Choose access once at creation. Open clubs accept direct joins and their challenges are open to everyone. Approval clubs appear in the directory. Only the organizer sees applicants and can approve a specific request. Invitation-only clubs are absent from the directory for nonmembers. The organizer issues one single-use code valid for seven days. The hub stores a digest. Send the code in the POST body only. Preview discloses just the club name and ID. Acceptance validates and consumes it under the club lock. Replacing or revoking a code invalidates the previous one.
+
+Restricted challenges, contributions, sessions and club standings require membership. Leaving or removal clears attendance and club sharing, deactivates entries and withdraws results in that restricted club. Tombstones prevent stale retries. Leaving an open club preserves independent challenge entries. Only the organizer can remove someone from a restricted club.
+
 Migration `0046` adds independent club memberships and group sessions. A club owner automatically joins, schedules sessions, controls capacity, cancels future sessions and confirms attendance after the start. Joining a challenge never silently joins a club. The roster is visible to its organizer. Any member of the open club can see meeting locations including prior sessions. A club row lock protects registration and capacity. Leaving drops registrations, attendance and club visibility. Owners cannot leave.
 
-Club and global statistics require separate opt-ins, both off by default. Club tables cover members' contributions in that club and are visible to members. Global standings cover all submitted challenges and are visible to community users. For each audience count one fingerprint per athlete and sport and omit conflicting distances. Personal badges cover cumulative 5 km running, 100 km cycling, 1 km swimming, and confirmed group attendance. Withdrawing a fact affects the selected challenge. Separate contributions to other challenges remain. As a coarse abuse check, daily totals of distinct declarations per athlete and sport cannot exceed 24 hours at 12.5, 35 or 5 m/s for running, cycling or swimming. Declared distance cannot award official records.
+Club and global statistics require separate opt-ins, both off by default. Club tables cover members' contributions in that club and are visible to members. Global standings cover only open club challenges and are visible to community users. For each audience count one fingerprint per athlete and sport and omit conflicting distances. Personal badges cover cumulative 5 km running, 100 km cycling, 1 km swimming, and confirmed group attendance. Withdrawing a fact affects the selected challenge. Separate contributions to other challenges remain. As a coarse abuse check, daily totals of distinct declarations per athlete and sport cannot exceed 24 hours at 12.5, 35 or 5 m/s for running, cycling or swimming. Declared distance cannot award official records.
 
 Migration `0047` adds official courses, attempts, pairing limits and separate delivery kinds. Migration `0048` adds the activation deadline for new device grants. A failed visibility opt-out is queued just like a withdrawal. Existing results can remain visible until the hub confirms. Reconnect the same profile or use the hub directly if a grant becomes invalid. Session analytics and billing are outside this protocol.
 
 | Path under `/api/v1/community-hub` | Operation with profile or linked device |
 | --- | --- |
-| `GET /groups`, `POST /groups` | Directory, memberships, sessions, stats and badges. Create a club with a name. |
-| `POST /groups/{club}/join`, `/leave` | Join or leave an open club. |
+| `GET /groups`, `POST /groups` | Directory, memberships, sessions, stats and badges. Create with `name` and optional `access` (`open` by default, `approval` or `invite`). |
+| `POST /groups/{club}/join`, `/leave` | Join an open club or leave a club. |
+| `POST /groups/{club}/request`, `/cancel` | Apply or cancel a pending application. |
+| `POST /groups/{club}/requests/{id}/approve`, `/reject`, `/groups/{club}/members/{profile}/remove` | Organizer decisions. |
+| `POST /groups/{club}/invite`, `/revoke` | Issue or replace, or revoke a single-use code. |
+| `POST /groups/invitations/preview`, `/groups/{club}/accept` | Preview, then join using `code`. |
 | `POST /groups/global`, `/groups/{club}/stats` | Set the independent boolean `enabled` for that audience. |
 | `POST /groups/{club}/challenges`, `/groups/{club}/events` | Organizer creates a challenge or a meeting with sport, zoned start, location and capacity. |
 | `POST /events/{event}/join`, `/leave`, `/cancel`, `/attendance` | Reserve or release a spot. Only organizers can cancel a session or mark attendance. |

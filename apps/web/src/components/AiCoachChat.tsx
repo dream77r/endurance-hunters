@@ -851,7 +851,7 @@ export function AiCoachChat({
                 {t("aiChat.limitLiveCoachBody")}
               </p>
               <div className="mt-auto">
-                <Link to="/clubs" className={SECONDARY_BUTTON}>
+                <Link to="/clubs?view=coach" className={SECONDARY_BUTTON}>
                   {t("aiChat.liveCoachCta")}
                 </Link>
               </div>
