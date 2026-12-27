@@ -8,7 +8,7 @@ General questions and CLA — [hello@endurance-hunters.org](mailto:hello@enduran
 
 Check whether sleep, heart rate variability (HRV) and resting heart rate are up to date. See today's session and recorded training time alongside the recovery summary. Expand the details to see what informed the suggestion and compare readings with your personal range. Training suggestions do not replace medical advice.
 
-Endurance Hunters is a self-hosted diary for running, cycling, swimming and triathlon. Live beta: **[endurance-hunters.org](https://endurance-hunters.org)**. Import FIT, GPX or TCX files, chat with the built-in AI coach (with voice dictation and formatted Markdown replies), connect your own AI coach over MCP, or share plan progress in a private Training Pod of 2–6 people. The interface and voice dictation support English and Russian (auto-detected and saved per browser).
+Endurance Hunters is a self-hosted diary for running, cycling, swimming and triathlon. Live beta: **[endurance-hunters.org](https://endurance-hunters.org)** (primary / EN) · **[endurance-hunters.ru](https://endurance-hunters.ru)** (RU). Import FIT, GPX or TCX files, chat with the built-in AI coach (with voice dictation and formatted Markdown replies), connect your own AI coach over MCP, or share plan progress in a private Training Pod of 2–6 people. The interface and voice dictation support English and Russian (auto-detected and saved per browser).
 
 ## Try it locally
 
@@ -50,6 +50,14 @@ Your AI coach can read your state window, full season & mesoblocks, training his
 - **Built-in AI Coach & Voice Dictation:** chat directly inside the app with formatted Markdown replies (tables, workout lists, inline DSL), live RU/EN voice dictation, and guardrail-checked plan proposals you approve or reject in one click.
 - **Training Pods (2–6 athletes) & Honest Clubs:** invite-only pods tracking daily plan adherence (rest days count as completed discipline) + clubs, 4 fair challenge modes, `/c/:slug` prize challenges with `require_device_file` anti-cheat, Rust GPS privacy-zone clipping, and strict diary/public-card isolation.
 - **Coach Workspace:** co-coach roles (`head`, `running`, `cycling`, `swimming`, `strength`, `assistant`), opt-in health diary permission with instant `403` revocation, post-workout micro-surveys, and verified coach showcase.
+
+## Honest positioning & v0.1 limitations
+
+Endurance Hunters is **not** a Strava clone and not a 1:1 replacement for every mature tool. Choose what fits your workflow best:
+
+- **Pick Endurance Hunters** if you want an AGPL-3.0 self-hosted stack (`<500 MB RAM`), a calm noise-free morning decision screen, pure Rust 1 Hz physiology with zero proprietary Garmin FIT SDK, training-load guardrails (`>12%/week` jump check, beginner blocks), free OAuth 2.1 MCP for your own AI coach, and multi-coach workspaces / Training Pods with zero per-athlete fees.
+- **Pick another tool** if you need an indoor ANT+/BLE trainer controller and CdA aero modeling (**GoldenCheetah**), 1,200+ cloud integrations and custom JS charts today (**Intervals.icu**), a native mobile recorder with component-level gear wear (**Endurain**), or running race-time predictions (**Runalyze**).
+- **Current v0.1 boundaries:** web PWA only (no native mobile app yet), no gear-wear tracking or race-time predictor, and 1-click vendor OAuth relays for Wahoo/COROS/Oura/WHOOP belong to the upcoming hosted Cloud (`/ee`); self-host uses file imports, the Intervals.icu bridge, and personal Garmin sync.
 
 ---
 
