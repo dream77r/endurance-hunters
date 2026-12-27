@@ -107,17 +107,50 @@ def set_profile(body: hub.ProfileIn, db: DB, actor: Actor) -> dict[str, bool]:
     return {"ok": True}
 
 
-def _pending_limit(request: Request, db: Session) -> bytes | None:
-    # Trust only the ASGI peer. A private reverse proxy shares its address across
-    # users and must enforce the per-client limit at the edge instead.
+def _peer_key(request: Request) -> bytes | None:
+    # Only the dedicated edge overwrites this header. Plain deployments never
+    # trust a client-supplied address or arbitrary forwarding headers.
     key = signing_key(request).encode()
+    edge = request.app.state.settings.community_edge
     try:
         peer = ip_address(request.client.host if request.client else "")
+        if edge:
+            if not peer.is_private:
+                raise HTTPException(403, "Expected private proxy")
+            peer = ip_address(request.headers.get("X-EH-Community-Peer", ""))
     except ValueError:
+        if edge:
+            raise HTTPException(403, "Expected edge address") from None
         return None
-    if not peer.is_global:
+    if not edge and not peer.is_global:
         return None
-    digest = hmac.digest(key, b"community-pairing:" + peer.packed, "sha256")
+    return hmac.digest(key, b"community-pairing:" + peer.packed, "sha256")
+
+
+def _throttle(request: Request) -> None:
+    digest = _peer_key(request)
+    if digest is None:
+        return
+    # Failed code exchanges roll their transaction back. Count them too.
+    with request.app.state.engine.begin() as conn:
+        count = conn.scalar(text("""
+            INSERT INTO community.pairing_limits(peer,expires_at,requests)
+            VALUES (:peer, now()+interval '1 minute', 1)
+            ON CONFLICT (peer) DO UPDATE SET
+                requests=CASE WHEN pairing_limits.expires_at<=now() THEN 1
+                              ELSE pairing_limits.requests+1 END,
+                expires_at=CASE WHEN pairing_limits.expires_at<=now()
+                                THEN excluded.expires_at ELSE pairing_limits.expires_at END
+            RETURNING requests
+        """), {"peer": digest})
+    if count > 60:
+        raise HTTPException(429, "Pairing rate exceeded")
+
+
+def _pending_limit(request: Request, db: Session) -> bytes | None:
+    digest = _peer_key(request)
+    if not digest:
+        return None
     db.execute(text("SELECT pg_advisory_xact_lock(:key)"),
                {"key": int.from_bytes(digest[:8], signed=True)})
     pending = db.scalar(text("""
@@ -128,7 +161,7 @@ def _pending_limit(request: Request, db: Session) -> bytes | None:
     return digest
 
 
-@router.post("/device")
+@router.post("/device", dependencies=[Depends(_throttle)])
 def request_device(body: DeviceIn, db: DB, request: Request) -> DeviceGrant:
     """Start a short pairing request, without sending any credentials from a diary."""
     db.execute(text("DELETE FROM community.devices WHERE expires_at <= now()"))
@@ -148,7 +181,7 @@ def request_device(body: DeviceIn, db: DB, request: Request) -> DeviceGrant:
     return DeviceGrant(user_code=user_code, device_code=device_code, expires_in=_TTL)
 
 
-@router.post("/approve")
+@router.post("/approve", dependencies=[Depends(_throttle)])
 def approve(body: ApproveIn, db: DB, actor: Actor) -> dict[str, bool]:
     profile = _owner_profile(db, actor)
     approved = db.scalar(text("""
@@ -160,7 +193,7 @@ def approve(body: ApproveIn, db: DB, actor: Actor) -> dict[str, bool]:
     return {"ok": True}
 
 
-@router.post("/token")
+@router.post("/token", dependencies=[Depends(_throttle)])
 def exchange(body: ExchangeIn, db: DB) -> Token:
     """Consume the private device code once. A pending request is safe to poll."""
     grant = db.execute(text("""

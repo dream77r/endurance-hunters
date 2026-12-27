@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from endurance_api.core.db import DB
 from endurance_api.core.security import Actor
@@ -37,11 +37,29 @@ def status(request: Request, db: DB, actor: Actor):
     if link and link.profile_id:
         profile = hub.Profile(id=link.profile_id, alias=link.alias or "")
     deliveries = sync.pending_deliveries(db, actor, server, profile.id, link) if profile else []
+    segments = []
+    hidden = []
+    if profile:
+        jobs = select(Delivery).where(
+            Delivery.owner_id == actor, Delivery.server == server,
+            Delivery.profile_id == profile.id, Delivery.kind != "distance",
+            Delivery.status.in_(sync.PENDING),
+        )
+        for job in db.scalars(jobs):
+            if job.kind in sync.STATS:
+                hidden.append(job.challenge_id if job.kind == "club_stats" else None)
+            else:
+                segments.append({
+                    "segment_id": job.challenge_id, "fingerprint": job.fingerprint,
+                    "name": job.segment["course"]["name"] if job.segment else None,
+                    "status": job.status,
+                })
     return {
         "hub": settings.community_hub,
         "server": None if settings.community_hub else server or None,
         "connected": profile is not None, "profile": profile,
-        "queued": len(deliveries), "deliveries": deliveries,
+        "queued": len(deliveries) + len(segments) + len(hidden), "deliveries": deliveries,
+        "segment_deliveries": segments, "stats_withdrawals": hidden,
         "pending": bool(link and link.expires_at and link.expires_at > datetime.now(UTC)),
     }
 
@@ -140,7 +158,7 @@ def candidates(user: Member, challenge_id: UUID):
     ).order_by(Activity.start_at.desc())
     jobs = {
         job.fingerprint: job for job in user.db.scalars(
-            user.jobs().where(Delivery.challenge_id == challenge_id)
+            user.jobs().where(Delivery.kind == "distance", Delivery.challenge_id == challenge_id)
         )
     }
     withdrawn = set(item.withdrawn_fingerprints)

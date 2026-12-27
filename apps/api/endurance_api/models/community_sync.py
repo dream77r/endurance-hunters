@@ -20,6 +20,8 @@ class Connection(Base):
     profile_id: Mapped[UUID | None]
     alias: Mapped[str | None]
     rules: Mapped[dict[str, dict[str, str]]] = mapped_column(JSONB, default=dict)
+    courses: Mapped[dict[str, dict]] = mapped_column(JSONB, default=dict)
+    efforts: Mapped[dict[str, list[str]]] = mapped_column(JSONB, default=dict)
 
 
 class Delivery(Base):
@@ -30,6 +32,9 @@ class Delivery(Base):
     profile_id: Mapped[UUID] = mapped_column(primary_key=True)
     challenge_id: Mapped[UUID] = mapped_column(primary_key=True)
     fingerprint: Mapped[str] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(primary_key=True, default="distance")
+    segment: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    proof: Mapped[bytes | None]
     activity_id: Mapped[UUID | None]
     timezone: Mapped[str | None]
     approved_digest: Mapped[str | None]

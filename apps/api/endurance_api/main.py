@@ -32,7 +32,9 @@ from endurance_api.routers import (
     calendar,
     card_discussion,
     community,
+    community_groups,
     community_hub,
+    community_records,
     feedback,
     integrations,
     oauth,
@@ -210,8 +212,12 @@ def create_app(
     app.include_router(planning.router, prefix="/api/v1")
     app.include_router(social.router, prefix="/api/v1")
     app.include_router(community.router, prefix="/api/v1")
+    app.include_router(community_groups.router, prefix="/api/v1")
+    app.include_router(community_records.router, prefix="/api/v1")
     if config.community_hub:
         app.include_router(community_hub.router, prefix="/api/v1")
+        app.include_router(community_groups.hub_router, prefix="/api/v1")
+        app.include_router(community_records.hub_router, prefix="/api/v1")
     app.include_router(pods.router, prefix="/api/v1")
     app.include_router(public_beta.router, prefix="/api/v1")
     app.include_router(card_discussion.router, prefix="/api/v1")

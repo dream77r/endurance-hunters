@@ -1,0 +1,84 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { apiRequest } from "../../api";
+import { BODY, CARD, INPUT, SECONDARY_BUTTON } from "../../styles";
+import type { Club, GroupData } from "./Groups";
+import { caption, ConfirmAction, field, row, type Run } from "./shared";
+
+export type SportStats = {
+  sport: string; distance_m: number; activities: number;
+  leaderboard: { alias: string; distance_m: number; activities: number; me: boolean }[];
+};
+
+export function GroupStats({ data, clubs, run, withdrawals }: {
+  data: GroupData; clubs: Club[]; run: Run; withdrawals?: (string | null)[];
+}) {
+  const { t } = useTranslation();
+  const [selection, setSelection] = useState(new URLSearchParams(location.search).get("group"));
+  const club = clubs.find(c => c.id === selection);
+  const stats = club?.stats ?? data.global_stats;
+  const enabled = club?.stats_enabled ?? data.global_enabled;
+  const withdrawing = withdrawals?.includes(club?.id ?? null);
+  const path = club ? "/community/groups/" + encodeURIComponent(club.id) + "/stats" : "/community/groups/global";
+  const change = () => run(() => apiRequest(path, { body: { enabled: !enabled } }), "common.saved");
+  return <>
+    <section className={CARD}>
+      <div className={row}>
+        <h3>{t("groupStats.awards")}</h3>
+        <span className={caption}>{t("groupStats.onlyYou")}</span>
+      </div>
+      <ul className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+        {["first_5k", "century_ride", "swim_1k", "group_training"].map(code => {
+          const earned = data.awards.includes(code);
+          return <li key={code} className={"rounded-xl p-3 " + (earned ? "bg-[var(--eh-blush)]" : "bg-[var(--eh-subtle)]")}>
+            <p className={caption}>{t(earned ? "groupStats.earned" : "groupStats.goal")}</p>
+            <strong className="my-1 block">{t("groupStats." + code)}</strong>
+            <p className={caption}>{t("groupStats." + code + "Hint")}</p>
+          </li>;
+        })}
+      </ul>
+    </section>
+    <section className={CARD + " grid gap-4"}>
+      <label className={field}>{t("groupStats.standings")}
+        <select className={INPUT} value={club?.id ?? ""} onChange={e => setSelection(e.target.value)}>
+          <option value="">{t("groupStats.all")}</option>
+          {clubs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </label>
+      {withdrawing ? <p className={BODY}>{t("community.withdrawing")}</p> : <div className={row}>
+        <p className={BODY}>{t(enabled ? "groupStats.visible" : "groupStats.hidden")}</p>
+        {enabled ? <button className={SECONDARY_BUTTON} onClick={change}>{t("groupStats.hide")}</button>
+          : <ConfirmAction key={path} label={t(club ? "groupStats.showClub" : "groupStats.showAll")}
+            hint={t(club ? "groupStats.clubHint" : "groupStats.globalHint", { name: club?.name })}
+            confirm={t("groupStats.confirm")} onConfirm={change} />}
+      </div>}
+      {!stats.length && <p>{t("community.noResults")}</p>}
+      {stats.map(s => <SportTable key={s.sport} stats={s} />)}
+    </section>
+  </>;
+}
+
+function SportTable({ stats }: { stats: SportStats }) {
+  const { t, i18n } = useTranslation();
+  const distance = (meters: number) => (meters / 1000).toLocaleString(i18n.language) + " " + t("unit.km");
+  let place = 1;
+  return <section className="border-t border-[var(--eh-border)] pt-4">
+    <header className={row}>
+      <h3>{t("sport." + stats.sport)}</h3>
+      <div>{t("groupStats.activities", { count: stats.activities })} · <strong>{distance(stats.distance_m)}</strong></div>
+    </header>
+    <ol className="mt-2 max-h-72 overflow-y-auto">
+      {stats.leaderboard.map((record, i) => {
+        if (i && record.distance_m !== stats.leaderboard[i - 1].distance_m) place = i + 1;
+        return <li key={record.alias} className={"flex items-baseline gap-3 rounded-xl px-2 py-2 " +
+          (record.me ? "bg-[var(--eh-blush)] font-bold" : "")}>
+          <span className={caption}>{place}</span>
+          <div className="grow">{record.alias}{record.me && " · " + t("community.you")}
+            <p className={caption}>{t("groupStats.activities", { count: record.activities })}</p>
+          </div>
+          <strong className="shrink-0">{distance(record.distance_m)}</strong>
+        </li>;
+      })}
+    </ol>
+  </section>;
+}

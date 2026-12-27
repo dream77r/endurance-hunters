@@ -26,7 +26,9 @@
 	@api path /api/* /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server
 	handle @api {
 		header X-Robots-Tag "noindex, nofollow"
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			header_up -X-EH-Community-Peer
+		}
 	}
 
 	handle /mcp/* {

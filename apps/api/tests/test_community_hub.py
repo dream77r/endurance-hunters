@@ -168,6 +168,11 @@ def test_hub_team_results_survive_duplicate_and_late_submission(hub, signup):
         assert hub.post(post, headers=fork, json=fact | bad).status_code == 422
     for auth in (fork, cloud):
         assert hub.post(post, json=fact, headers=auth).status_code == 200
+    # Different keys and clients must not circumvent the athlete's daily budget.
+    excessive = fact | {"fingerprint": "f" * 64, "distance_m": 1_080_000}
+    assert hub.post(post, json=excessive, headers=cloud).status_code == 422
+    assert hub.post(post, json=excessive | {"distance_m": 20_000_000},
+                    headers=fork).status_code == 422
     conflict = hub.post(post, json=fact | {"distance_m": 7000}, headers=owner)
     assert conflict.status_code == 409
     assert board(guest)["leaderboard"] == []
@@ -195,3 +200,20 @@ def test_hub_team_results_survive_duplicate_and_late_submission(hub, signup):
     assert updated["withdrawn_fingerprints"] == ["a" * 64, "b" * 64]
     assert board(guest)["withdrawn_fingerprints"] == []
     assert updated["leaderboard"] == [{"alias": "Cloud", "distance_m": 19000, "me": False}]
+
+
+def test_pairing_limit_trusts_only_the_dedicated_edge(test_app, database):
+    config = replace(test_app.state.settings, community_hub=True, community_edge=True)
+    with TestClient(create_app(settings=config), client=("172.19.0.4", 5050)) as web:
+        token = {"device_code": "not-an-active-code" * 3}
+        assert web.post(BASE + "/token", json=token).status_code == 403
+        headers = {"X-EH-Community-Peer": "192.0.2.15"}
+        for _ in range(60):
+            assert web.post(BASE + "/token", json=token, headers=headers).status_code == 410
+        assert web.post(BASE + "/token", json=token, headers=headers).status_code == 429
+        headers["X-EH-Community-Peer"] = "192.0.2.16"
+        assert web.post(BASE + "/token", json=token, headers=headers).status_code == 410
+        with database.connect() as conn:
+            assert conn.scalar(text("""
+                SELECT count(*) FROM community.pairing_limits WHERE requests>=60
+            """)) >= 1

@@ -28,11 +28,14 @@ from endurance_api.core.config import Settings
 from endurance_api.models.activity import Activity, ActivitySourceLink
 from endurance_api.models.community_sync import Connection, Delivery
 from endurance_api.services import community_hub as hub
+from endurance_api.services import community_records as records
+from endurance_api.services import segment_preview
 from endurance_api.services.challenges import SPORTS, lock
 
 LOCAL = "local"
 PENDING = ("queued", "withdrawing")
 ACTIVE = (*PENDING, "sent")
+STATS = ("club_stats", "global_stats")
 
 
 def destination(config: Settings) -> str:
@@ -122,8 +125,8 @@ class Member:
             Delivery.profile_id == self.profile.id,
         )
 
-    def key(self, challenge: UUID, fingerprint: str):
-        return (self.owner, self.server, self.profile.id, challenge, fingerprint)
+    def key(self, challenge: UUID, fingerprint: str, kind: str = "distance"):
+        return (self.owner, self.server, self.profile.id, challenge, fingerprint, kind)
 
     def board(self) -> hub.Dashboard:
         if not self.link:
@@ -155,7 +158,17 @@ class Member:
             hub.share(self.db, self.profile, challenge, payload)
 
     def withdraw(self, job: Delivery) -> None:
-        if self.link:
+        if job.kind in STATS:
+            club = job.challenge_id if job.kind == "club_stats" else None
+            path = f"/groups/{club}/stats" if club else "/groups/global"
+            remote(self.app, "POST", path, Ack, token=self.token, data={"enabled": False})
+        elif job.kind == "segment":
+            if self.link:
+                path = f"/segments/{job.challenge_id}/attempts/{job.fingerprint}"
+                remote(self.app, "DELETE", path, Ack, token=self.token)
+            else:
+                records.withdraw(self.db, self.profile, job.challenge_id, job.fingerprint)
+        elif self.link:
             path = f"/challenges/{job.challenge_id}/contributions/{job.fingerprint}"
             remote(self.app, "DELETE", path, Ack, token=self.token)
         else:
@@ -250,6 +263,54 @@ def challenge_zone(user: Member, challenge: UUID, day: date) -> tuple[str, str]:
 def mark_withdrawn(job: Delivery) -> None:
     job.status = "withdrawn"
     job.activity_id = job.approved_digest = job.timezone = None
+    job.segment = job.proof = None
+
+
+def _proof_context(job: Delivery) -> bytes:
+    return "/".join(("effort", str(job.owner_id), job.server, str(job.profile_id),
+                     str(job.challenge_id), job.fingerprint)).encode()
+
+
+def seal_proof(user: Member, job: Delivery, value: str) -> bytes:
+    nonce = secrets.token_bytes(12)
+    return nonce + _cipher(user.app.state.settings).encrypt(
+        nonce, value.encode(), _proof_context(job)
+    )
+
+
+def segment_fact(user: Member, job: Delivery) -> segment_preview.Preview | None:
+    assert job.segment and job.activity_id
+    row = user.db.scalar(
+        shareable(user.owner).where(Activity.id == job.activity_id).with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if not row:
+        return None
+    course = records.Course.model_validate(job.segment["course"])
+    return segment_preview.preview(
+        user.db, user.profile.id, row, course,
+        (datetime.fromisoformat(job.segment["start"]), datetime.fromisoformat(job.segment["end"])),
+    )
+
+
+def publish_segment(user: Member, job: Delivery, preview: segment_preview.Preview) -> None:
+    assert job.proof and job.segment
+    try:
+        evidence = _cipher(user.app.state.settings).decrypt(
+            job.proof[:12], job.proof[12:], _proof_context(job)
+        ).decode()
+    except (InvalidTag, ValueError) as exc:
+        raise HTTPException(403, "Cannot read approved proof") from exc
+    claim = records.Claim(
+        fingerprint=job.fingerprint, day=preview.day, track=preview.track, consent=True,
+        evidence=evidence, category=job.segment["category"],
+    )
+    if user.link:
+        remote(user.app, "POST", f"/segments/{job.challenge_id}/attempts", Ack,
+               token=user.token, data=claim.model_dump(mode="json"))
+    else:
+        records.submit(user.db, user.profile, job.challenge_id, claim)
+    job.proof = None
 
 
 def deliver(user: Member, job: Delivery, *, allow_publish: bool = True) -> int | None:
@@ -260,16 +321,26 @@ def deliver(user: Member, job: Delivery, *, allow_publish: bool = True) -> int |
     job.check_at = now + timedelta(minutes=5)
     fact = None
     if job.status != "withdrawing":
-        assert job.activity_id and job.timezone
-        fact = fact_for(user, job.activity_id, job.timezone)
-        if not fact or digest(fact) != job.approved_digest:
+        assert job.activity_id
+        if job.kind == "segment":
+            fact = segment_fact(user, job)
+            current = fact.digest if fact else None
+        else:
+            assert job.timezone
+            fact = fact_for(user, job.activity_id, job.timezone)
+            current = digest(fact) if fact else None
+        if not fact or current != job.approved_digest:
             job.status = "withdrawing"
+            job.proof = None
         elif job.status == "sent" or not allow_publish:
             return None
     try:
         if job.status == "withdrawing":
             user.withdraw(job)
             mark_withdrawn(job)
+        elif isinstance(fact, segment_preview.Preview):
+            publish_segment(user, job, fact)
+            job.status = "sent"
         else:
             assert fact is not None
             user.publish(job.challenge_id, fact)
@@ -279,6 +350,7 @@ def deliver(user: Member, job: Delivery, *, allow_publish: bool = True) -> int |
             mark_withdrawn(job)
         elif job.status == "queued" and exc.status_code in (409, 422):
             job.status = "rejected"
+            job.proof = None
         else:
             job.check_at = now + timedelta(minutes=1)
         if job.status == "withdrawing" and exc.status_code != 403:
@@ -297,7 +369,7 @@ def dispatch(user: Member, job: Delivery) -> int | None:
     """
     if not user.link:
         return deliver(user, job)
-    key = user.key(job.challenge_id, job.fingerprint)
+    key = user.key(job.challenge_id, job.fingerprint, job.kind or "distance")
     user.db.commit()
     with Session(user.app.state.engine) as db, db.begin():
         current = member(user.app, db, user.owner)
@@ -318,7 +390,8 @@ def pending_deliveries(db: Session, owner: UUID, server: str, profile: UUID,
         .outerjoin(Activity, (Activity.id == Delivery.activity_id) & (Activity.owner_id == owner))
         .options(load_only(Activity.id, Activity.sport, Activity.start_at, Activity.distance_m))
         .where(Delivery.owner_id == owner, Delivery.server == server,
-               Delivery.profile_id == profile, Delivery.status.in_(PENDING))
+               Delivery.profile_id == profile, Delivery.kind == "distance",
+               Delivery.status.in_(PENDING))
         .order_by(Delivery.check_at)
     )
     for job, record in jobs:
@@ -339,22 +412,25 @@ def pending_deliveries(db: Session, owner: UUID, server: str, profile: UUID,
 def run_due(app: FastAPI, stop: threading.Event) -> None:
     """Audit sent entries locally. Only unsent facts and withdrawals need HTTP."""
     server = destination(app.state.settings)
+    if app.state.settings.community_hub:
+        with Session(app.state.engine) as db, db.begin():
+            records.expire(db)
     for _ in range(40):
         if stop.is_set():
             break
         with Session(app.state.engine) as db, db.begin():
             item = db.execute(
                 select(Delivery.owner_id, Delivery.profile_id, Delivery.challenge_id,
-                       Delivery.fingerprint)
+                       Delivery.fingerprint, Delivery.kind)
                 .where(Delivery.server == server, Delivery.status.in_(ACTIVE),
                        Delivery.check_at <= func.now())
                 .order_by(Delivery.check_at).limit(1)
             ).first()
             if not item:
                 break
-            owner, profile_id, challenge, key = item
+            owner, profile_id, challenge, key, kind = item
             lock(db, f"community:{owner}")
-            job = db.get(Delivery, (owner, server, profile_id, challenge, key))
+            job = db.get(Delivery, (owner, server, profile_id, challenge, key, kind))
             if not job or job.check_at > datetime.now(UTC):
                 continue
             try:

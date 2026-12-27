@@ -560,12 +560,14 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
 .wk-actions button:disabled {opacity:.45}
 
 .season-tools,.community-tabs {display:flex;flex-wrap:wrap;gap:.5rem;margin:1.25rem 0 .85rem}
-.season-tools :is(a,button),.community-tabs button {
+.season-tools :is(a,button),.community-tabs :is(a,button) {
   display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:.5rem .95rem;
   font-size:.88rem;font-weight:600;line-height:1.2;color:var(--eh-ink);
   background:var(--eh-subtle);border:0;border-radius:13px;transition:background-color .15s,color .15s;
 }
-.season-tools :is(a,button):hover,.community-tabs button:hover {background:var(--eh-subtle-hover)}
+.season-tools :is(a,button):hover,.community-tabs :is(a,button):hover {background:var(--eh-subtle-hover)}
+.community-tabs a[aria-current] {background:var(--eh-blush);color:var(--eh-salmon-deep)}
+.community-views {margin:.25rem 0}
 .community-tabs button[aria-pressed=true] {color:#fff;background:var(--eh-salmon);box-shadow:var(--eh-shadow-primary)}
 .community :is(section,details#gps-zones) {padding:1.1rem;margin-top:1rem;border-color:var(--eh-border);border-radius:16px}
 .community label,.community select {min-width:0}
@@ -577,7 +579,10 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
   .wk-actions>.journal-action {width:100%}
   .wk-days>li {grid-template-columns:6.2rem minmax(0,1fr);align-items:center}
   .community-tabs {gap:.4rem}
-  .community-tabs button,.season-tools :is(a,button) {flex:auto;padding:.5rem .7rem}
+  .community-tabs :is(a,button),.season-tools :is(a,button) {flex:auto;padding:.5rem .7rem}
+  .community-views {display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+  .community-views a {grid-column:span 2;padding:.45rem .25rem;font-size:.8rem;text-align:center;text-wrap:balance}
+  .community-views a:nth-child(n+4) {grid-column:span 3}
   .wk-dialog .wk-meta h3 {flex:1;min-width:0;font-size:1.02rem}
 }
 .wk-success {background:var(--eh-blush);color:var(--eh-salmon-deep);font-weight:600;padding:.8rem 1rem;border-radius:12px;overflow-wrap:anywhere}

@@ -13,8 +13,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from endurance_api.core.security import DEMO_IDS
+from endurance_api.services.challenges import lock
 
 Sport = Literal["running", "cycling", "swimming"]
+# Deliberately generous ceiling for declared metres in one scoring day.
+# A separate, reviewed GPS effort is required for an official record.
+_MAX_MPS = {"running": 12.5, "cycling": 35, "swimming": 5}
 Metres = Annotated[int, Field(strict=True, gt=0, le=100_000_000)]
 Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
@@ -256,6 +260,21 @@ def share(db: Session, profile: Profile, challenge_id: UUID, body: ContributionI
         raise HTTPException(422, "Activity outside challenge rules")
 
     values = {**body.model_dump(), "profile": profile.id, "challenge": challenge_id}
+    lock(db, f"distance:{profile.id}:{body.sport}:{body.day}")
+    # One athlete and sport can enter several challenges from multiple diaries.
+    # Count each different activity once, even across different clubs.
+    previous = db.scalar(text("""
+        SELECT coalesce(sum(metres),0) FROM (
+            SELECT max(f.distance_m) AS metres
+            FROM community.contributions f
+            JOIN community.challenges c ON f.challenge_id=c.id
+            WHERE f.profile_id=:profile AND f.day=:day AND c.sport=:sport
+              AND f.fingerprint<>:fingerprint
+            GROUP BY f.fingerprint
+        ) AS activities
+    """), values)
+    if int(previous or 0) + body.distance_m > _MAX_MPS[body.sport] * 86400:
+        raise HTTPException(422, "Distance exceeds daily limit")
     inserted = db.scalar(text("""
         INSERT INTO community.contributions(profile_id, challenge_id, fingerprint, day, distance_m)
         VALUES (:profile, :challenge, :fingerprint, :day, :distance_m)

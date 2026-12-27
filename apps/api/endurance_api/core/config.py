@@ -110,14 +110,21 @@ class Settings:
     feedback_telegram_chat_id: str = ""
     feedback_notify_email: str = ""
     community_hub: bool = False
+    community_edge: bool = False
     community_url: str = ""
+    community_reviewers: frozenset[UUID] = frozenset()
 
     @classmethod
     def from_env(cls) -> Settings:
         return cls(
             database_url=database_url(),
             community_hub=os.getenv("COMMUNITY_HUB", "").lower() in ("1", "true", "yes"),
+            community_edge=os.getenv("COMMUNITY_EDGE", "").lower() in ("1", "true", "yes"),
             community_url=community_origin(os.getenv("COMMUNITY_URL", "")),
+            community_reviewers=frozenset(
+                UUID(raw.strip()) for raw in os.getenv("COMMUNITY_REVIEWERS", "").split(",")
+                if raw.strip()
+            ),
             secret_key=os.getenv("SECRET_KEY", ""),
             garmin_vault_key=os.getenv("GARMIN_VAULT_KEY", ""),
             garmin_personal_owner=(
