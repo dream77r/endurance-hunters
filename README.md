@@ -63,6 +63,17 @@ The server administrator can see registered email addresses, AI providers and mo
 
 ### Connect your AI coach via MCP (Claude Desktop / Codex / Cursor / OpenCode)
 
+[Hosted diary setup](https://endurance-hunters.ru/en/ai) · [Five skills and installation](integrations/TOOLS.md)
+
+Calculate pace, watts per kilogram and triathlon splits from numbers in chat. Install the three skills in your project and choose your client when prompted.
+
+```sh
+npx skills@1.12.2 add dream77r/endurance-hunters --skill running-pace watts-per-kg triathlon-splits
+```
+
+For a self-hosted diary, follow these steps.
+
+
 1. Set `PUBLIC_ORIGIN=https://your-domain.example` (or `http://localhost:8080` locally) in `.env`.
 2. Open **Settings → AI Coach Starter Kit** in the web UI.
 3. Paste `https://your-domain.example/api/mcp` into your MCP client and approve the OAuth 2.1 PKCE consent screen.
