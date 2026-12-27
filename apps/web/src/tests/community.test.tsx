@@ -322,3 +322,44 @@ it("shows local start times and lets the athlete pick between conflicting record
   await waitFor(() => expect(sent).toEqual({ activity_id: "a4", consent: true, fingerprint: delivery.fingerprint,
     day: delivery.day, distance_m: delivery.distance_m }));
 });
+
+it("preserves invitations after session expiry and never opens a different challenge", async () => {
+  history.replaceState(null, "", "/community?challenge=expired");
+  saveSessionToken("test-session", "athlete");
+  api(path => {
+    if (path === "community/status") return answer({ ...status, connected: true, profile });
+    if (path === "community/dashboard") return answer(board);
+    return answer({});
+  });
+  try {
+    render(<App />);
+    expect(await screen.findByText(/Челлендж по ссылке недоступен/)).toBeVisible();
+    expect(screen.queryByText(event.name)).toBeNull();
+    expect(screen.queryByText(i18n.t("tour.skip"))).toBeNull();
+    window.dispatchEvent(new Event("eh-session-cleared"));
+    await screen.findByText(i18n.t("auth.sessionExpired"));
+    expect(location.pathname + location.search).toBe("/community?challenge=expired");
+  } finally {
+    clearSessionToken();
+    history.replaceState(null, "", "/");
+  }
+});
+
+it("offers cancellation of sent contributions and attempts after offline reload", async () => {
+  const requests = api((path, _, method) => {
+    if (path === "community/status") return answer({ ...status, connected: true, profile });
+    if (path === "community/dashboard") return answer({}, 503);
+    if (path === "community/published") return answer([
+      { ...delivery, status: "sent" },
+      { segment_id: "hill", fingerprint: "8".repeat(64), name: "Slope", status: "sent" },
+    ]);
+    return method === "DELETE" ? answer({ ok: true, queued: true }, 202) : answer({}, 404);
+  });
+  render(<CommunityPage hasSession />);
+  await screen.findByText(/Slope/);
+  const buttons = screen.getAllByRole("button", { name: i18n.t("community.withdraw") });
+  expect(buttons).toHaveLength(2);
+  fireEvent.click(buttons[0]);
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("community.confirmWithdraw") }));
+  expect(requests.mock.calls.some(([url, init]) => init.method === "DELETE" && String(url).endsWith(candidate.fingerprint))).toBe(true);
+});

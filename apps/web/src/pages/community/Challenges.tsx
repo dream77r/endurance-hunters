@@ -1,3 +1,4 @@
+import { AwardShare } from "../../components/AwardShare";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest, ApiError } from "../../api";
@@ -12,7 +13,7 @@ type Candidate = Contribution & {
 };
 type Challenge = {
   id: string; club: string; name: string; sport: string; timezone: string;
-  starts_on: string; ends_on: string; target_m: number; joined: boolean;
+  starts_on: string; ends_on: string; target_m: number; joined: boolean; accepting?: boolean;
   my_m: number; total_m: number; earned: boolean; contributions: Contribution[];
   leaderboard: { alias: string; distance_m: number; me: boolean }[];
 };
@@ -22,7 +23,12 @@ export function DashboardView({ board, run, status, fail }: BoardControls & { bo
   const { t, i18n } = useTranslation();
   const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get("challenge"));
   const { challenges } = board;
-  const current = challenges.find(c => c.id === selected) ?? challenges[0];
+  const match = challenges.find(c => c.id === selected);
+  if (selected && !match) return <div className={row}>
+    <p role="status">{t("community.unavailableInvite")}</p>
+    <button className={SECONDARY_BUTTON} onClick={() => setSelected(null)}>{t("community.views.challenges")}</button>
+  </div>;
+  const current = match ?? challenges[0];
   if (!current) return <p>{t("community.empty")}</p>;
   return (
     <>
@@ -98,7 +104,8 @@ function ChallengeCard({ item, run, status, fail }: BoardControls & { item: Chal
                 <strong>{distance(item.total_m)}</strong>
               </div>
               {item.earned && (
-                <strong className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[var(--eh-blush)] px-3 py-2">
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                <strong className="inline-flex items-center gap-2 rounded-xl bg-[var(--eh-blush)] px-3 py-2">
                   <svg width="18" height="21" viewBox="0 0 22 26" fill="none" aria-hidden="true"
                     stroke="var(--eh-salmon-deep)" strokeWidth="1.8" strokeLinejoin="round">
                     <path d="m5 15-2 9 5-2 3 3 3-3 5 2-2-9" /><circle cx="11" cy="10" r="8.5" />
@@ -106,6 +113,10 @@ function ChallengeCard({ item, run, status, fail }: BoardControls & { item: Chal
                   </svg>
                   {t("community.earned")}
                 </strong>
+                <AwardShare title={t("community.earned")} headline={distance(item.my_m)}
+                  scene={item.sport === "cycling" ? "ride" : item.sport === "swimming" ? "swim" : "run"}
+                  caption={t("award.challenge", { sport })} />
+                </div>
               )}
             </section>
             <section>
@@ -126,6 +137,7 @@ function ChallengeCard({ item, run, status, fail }: BoardControls & { item: Chal
               </ol>
             </section>
           </div>
+          {item.accepting === false && <p className={BODY}>{t("community.closed")}</p>}
           <button className={SECONDARY_BUTTON} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
             {t("community.activities")}
             <span className="ml-3" aria-hidden="true">{expanded ? "−" : "+"}</span>
@@ -172,7 +184,7 @@ export function DeliveryQueue({ deliveries, run }: { deliveries: (Delivery | Seg
   const [choice, setChoice] = useState<string>();
   return (
     <section className={CARD}>
-      <h3 className="mb-2">{t("community.pendingChanges")}</h3>
+      <h3 className="mb-2">{t(deliveries[0]?.status === "sent" ? "community.previouslySent" : "community.pendingChanges")}</h3>
       {deliveries.map(job => {
         const segment = "segment_id" in job;
         const key = (segment ? "segments/" + encodeURIComponent(job.segment_id) + "/attempts/"
@@ -185,7 +197,7 @@ export function DeliveryQueue({ deliveries, run }: { deliveries: (Delivery | Seg
             {!segment && <WorkoutDetails {...job} />}
           </div>
           <span className={caption}>{t("community." + job.status)}</span>
-          {job.status === "queued" && (choice === key ? (
+          {job.status !== "withdrawing" && (choice === key ? (
             <Confirmation segment={segment} cancel={() => setChoice(undefined)} confirm={() => {
               setChoice(undefined);
               void run(() => apiRequest("/community/" + key, { method: "DELETE" }));

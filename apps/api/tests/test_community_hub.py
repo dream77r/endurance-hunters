@@ -217,3 +217,54 @@ def test_pairing_limit_trusts_only_the_dedicated_edge(test_app, database):
             assert conn.scalar(text("""
                 SELECT count(*) FROM community.pairing_limits WHERE requests>=60
             """)) >= 1
+
+
+def test_pairing_throttles_even_if_all_traffic_comes_from_a_private_proxy(test_app):
+    config = replace(test_app.state.settings, community_hub=True)
+    with TestClient(create_app(settings=config), client=("172.19.0.5", 5050)) as web:
+        token = {"device_code": "not-an-active-code" * 3}
+        for n in range(61):
+            headers = {"X-EH-Community-Peer": f"1.2.3.{n}", "X-Forwarded-For": f"1.2.3.{n}"}
+            res = web.post(BASE + "/token", json=token, headers=headers)
+            assert res.status_code == (410 if n < 60 else 429)
+        assert web.post(BASE + "/device", json={"label": "Phone"}).is_success
+
+
+def test_lost_exchange_expires_only_an_unused_credential(hub, signup, database):
+    _, auth = signup("lost-exchange")
+    profile(hub, auth, "First use")
+    unused = connect(hub, auth, "Interrupted")
+    active = connect(hub, auth, "Connected")
+    assert hub.get(BASE + "/dashboard", headers=active).is_success
+    with database.begin() as conn:
+        conn.execute(text("""
+            UPDATE community.devices SET activate_by=now()-interval '1 minute'
+            WHERE activate_by IS NOT NULL AND label IN ('Interrupted','Connected')
+        """))
+    assert hub.get(BASE + "/dashboard", headers=unused).status_code == 401
+    assert hub.get(BASE + "/dashboard", headers=active).is_success
+    devices = hub.get(BASE + "/account", headers=auth).json()["devices"]
+    assert [x["label"] for x in devices] == ["Connected"]
+
+
+def test_closed_event_keeps_withdrawals_and_idempotent_receipts(hub, signup, database):
+    _, auth = signup("race-closes")
+    profile(hub, auth, "Finisher")
+    start = datetime.now(UTC).date() - timedelta(days=5)
+    rules = {"club": "Sun", "name": "Sprint", "timezone": "UTC", "starts_on": str(start),
+             "ends_on": str(datetime.now(UTC).date()), "target_m": 5000, "sport": "running"}
+    assert hub.post(BASE + "/challenges", headers=auth, json=rules).is_success
+    event = next(c for c in dashboard(hub, auth) if c["club"] == "Sun")
+    path = BASE + "/challenges/" + event["id"]
+    assert hub.post(path + "/join", headers=auth).is_success
+    url = path + "/contributions"
+    body = {"day": str(start), "distance_m": 5000, "sport": "running", "fingerprint": "a" * 64}
+    assert hub.post(url, headers=auth, json=body).is_success
+    with database.begin() as db:
+        db.execute(text("UPDATE community.challenges SET ends_on=:day WHERE id=:id"),
+                   {"day": start, "id": event["id"]})
+    assert hub.post(url, headers=auth, json=body).is_success
+    second = body | {"fingerprint": "b" * 64}
+    assert hub.post(url, headers=auth, json=second).status_code == 422
+    assert hub.delete(url + "/" + body["fingerprint"], headers=auth).is_success
+    assert hub.post(url, headers=auth, json=body).status_code == 410

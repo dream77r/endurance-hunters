@@ -102,6 +102,7 @@ class Challenge(BaseModel):
     timezone: str
     target_m: int
     joined: bool
+    accepting: bool = True
     total_m: int = 0
     my_m: int = 0
     earned: bool = False
@@ -185,7 +186,8 @@ def dashboard(db: Session, profile: Profile) -> Dashboard:
     rows = db.execute(text("""
         WITH visible AS (
             SELECT c.id, club.name AS club, c.name, c.sport, c.starts_on, c.ends_on,
-                   c.timezone, c.target_m, e.profile_id IS NOT NULL AS joined
+                   c.timezone, c.target_m, e.profile_id IS NOT NULL AS joined,
+                   c.ends_on + 2 >= (now() AT TIME ZONE c.timezone)::date AS accepting
             FROM community.challenges c
             JOIN community.clubs club ON club.id = c.club_id
             LEFT JOIN community.entries e ON e.challenge_id = c.id AND e.profile_id = :me
@@ -275,6 +277,13 @@ def share(db: Session, profile: Profile, challenge_id: UUID, body: ContributionI
     """), values)
     if int(previous or 0) + body.distance_m > _MAX_MPS[body.sport] * 86400:
         raise HTTPException(422, "Distance exceeds daily limit")
+    # Allow two local calendar days for delayed uploads. Exact retries and
+    # withdrawals still work after that window.
+    if today > rules["ends_on"] + timedelta(days=2) and not db.scalar(text("""
+        SELECT 1 FROM community.contributions
+        WHERE profile_id=:profile AND challenge_id=:challenge AND fingerprint=:fingerprint
+    """), values):
+        raise HTTPException(422, "Submission window closed")
     inserted = db.scalar(text("""
         INSERT INTO community.contributions(profile_id, challenge_id, fingerprint, day, distance_m)
         VALUES (:profile, :challenge, :fingerprint, :day, :distance_m)
@@ -295,6 +304,10 @@ def share(db: Session, profile: Profile, challenge_id: UUID, body: ContributionI
 
 def withdraw(db: Session, profile: Profile, challenge_id: UUID, fingerprint: str) -> None:
     """Keep a tombstone even if the withdrawal beats the first upload."""
+    if not db.scalar(text("SELECT 1 FROM community.challenges WHERE id=:id FOR SHARE"),
+                     {"id": challenge_id}):
+        # The FK cascades through entries. Absence here is authoritative.
+        return
     _require_entry(db, profile, challenge_id)
     db.execute(text("""
         INSERT INTO community.contributions(profile_id, challenge_id, fingerprint)

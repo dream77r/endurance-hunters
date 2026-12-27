@@ -1438,6 +1438,7 @@
     "undo": "Undo attendance"
   },
   "groupStats": {
+    "unconfirmed": "Visibility is unconfirmed. You can still request removal.",
     "pending": "Pending requests to hide your results · {{count}}. Your results remain visible until the server confirms removal. The journal will retry automatically.",
     "awards": "My awards",
     "onlyYou": "Only you can see these",
@@ -1531,6 +1532,9 @@
     "reviewChanged": "The attempt status changed or its category conflicts with a previously confirmed result. Refresh the list before deciding."
   },
   "community": {
+    "closed": "Submissions are closed. You can still withdraw your activities.",
+    "unavailableInvite": "The challenge in this invitation has closed or is unavailable.",
+    "previouslySent": "Results sent from this diary",
     "views": {
       "challenges": "Challenges",
       "clubs": "Clubs",
@@ -1609,7 +1613,7 @@
     "publish": "Open for entries",
     "created": "Challenge added to the directory.",
     "pending": "The code has not been approved on the community site yet.",
-    "expired": "The code expired. Request a new one.",
+    "expired": "The code is no longer valid. If the connection failed, remove the incomplete link on the community site and request a new code. Unused access expires after 24 hours.",
     "invalidCode": "The code is invalid or has expired.",
     "revoked": "Community access has been revoked. Disconnect the journal and link it again.",
     "unavailable": "The community server is unavailable. Any results shown may be out of date.",
@@ -1778,6 +1782,32 @@
     "plan_adherence_pct": "Plan adherence",
     "challenge_completions": "Challenges completed",
     "training_hours_12w": "Training hours in 12 weeks"
+  },
+  "award": {
+    "post": "Post 4×5",
+    "story": "Story 9×16",
+    "signature": "Signature on the image (optional)",
+    "privacy": "Only the image is shared. Your profile, club and route stay in your diary.",
+    "sendError": "Sharing failed. Download the PNG to send it manually.",
+    "first_5k": "5 KM",
+    "first_5kCaption": "My first 5 km in challenges",
+    "century_ride": "100 KM",
+    "century_rideCaption": "A century on two wheels · total",
+    "swim_1k": "1 KM",
+    "swim_1kCaption": "My first 1,000 m in challenges",
+    "group_training": "CREW",
+    "group_trainingCaption": "My first club session",
+    "first_century_ride": "100 KM",
+    "first_century_rideCaption": "My first metric century",
+    "challenge_finisher": "FINISH",
+    "challenge_finisherCaption": "Challenge complete",
+    "green_week_90pct": "7 DAYS",
+    "green_week_90pctCaption": "A week in the green zone",
+    "marathon_finisher": "42.195 KM",
+    "marathon_finisherCaption": "Marathon distance",
+    "challenge": "Challenge complete · {{sport}}",
+    "invite": "Invite to club",
+    "inviteMissing": "Club not found. You can choose another club."
   },
   "shareCard": {
     "openButton": "Share",

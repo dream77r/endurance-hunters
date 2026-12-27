@@ -7,7 +7,7 @@ import { HubAccount, Connection } from "./community/Connection";
 import { DeliveryQueue, DashboardView, NewChallenge, type Dashboard } from "./community/Challenges";
 import { Groups, type GroupData } from "./community/Groups";
 import { Segments, type SegmentData } from "./community/Segments";
-import { caption, row, errorKey, type Account, type Status, type Run } from "./community/shared";
+import { caption, row, errorKey, type Account, type Delivery, type SegmentDelivery, type Status, type Run } from "./community/shared";
 
 const views = ["challenges", "clubs", "events", "stats", "segments"] as const;
 type View = typeof views[number];
@@ -43,6 +43,7 @@ function Community({ view }: { view: View }) {
   const [status, setStatus] = useState<Status>();
   const [account, setAccount] = useState<Account>();
   const [panel, setPanel] = useState<Panel>();
+  const [sent, setSent] = useState<(Delivery | SegmentDelivery)[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(true);
@@ -59,6 +60,7 @@ function Community({ view }: { view: View }) {
     const hub = state.hub ? await apiRequest<Account>("/community-hub/account", { signal }) : undefined;
     if (signal.aborted) return;
     setStatus(state);
+    setSent([]);
     setAccount(hub);
     if (state.hub ? hub?.profile : state.connected) {
       const identity = hub?.profile ?? state.profile;
@@ -66,15 +68,23 @@ function Community({ view }: { view: View }) {
       const profileId = identity?.id;
       setPanel(old => old?.profileId === profileId ? old : undefined);
       if (localOnly) return;
-      if (view === "challenges") {
-        const data = await apiRequest<Dashboard>("/community/dashboard", { signal });
-        if (!signal.aborted) setPanel({ type: "challenges", profileId, data });
-      } else if (view === "segments") {
-        const data = await apiRequest<SegmentData>("/community/segments", { signal });
-        if (!signal.aborted) setPanel({ type: "segments", profileId, data });
-      } else {
-        const data = await apiRequest<GroupData>("/community/groups", { signal });
-        if (!signal.aborted) setPanel({ type: "groups", profileId, data });
+      try {
+        if (view === "challenges") {
+          const data = await apiRequest<Dashboard>("/community/dashboard", { signal });
+          if (!signal.aborted) setPanel({ type: "challenges", profileId, data });
+        } else if (view === "segments") {
+          const data = await apiRequest<SegmentData>("/community/segments", { signal });
+          if (!signal.aborted) setPanel({ type: "segments", profileId, data });
+        } else {
+          const data = await apiRequest<GroupData>("/community/groups", { signal });
+          if (!signal.aborted) setPanel({ type: "groups", profileId, data });
+        }
+      } catch (e) {
+        if (!signal.aborted && !state.hub && e instanceof ApiError && e.status === 503) {
+          const list = await apiRequest<(Delivery | SegmentDelivery)[]>("/community/published", { signal });
+          if (!signal.aborted && Array.isArray(list)) setSent(list);
+        }
+        throw e;
       }
     } else {
       setPanel(undefined);
@@ -145,13 +155,14 @@ function Community({ view }: { view: View }) {
         {connected && deliveries.length > 0 && (
           <DeliveryQueue key={"deliveries-" + profile?.id} deliveries={deliveries} run={run} />
         )}
+        {connected && sent.length > 0 && <DeliveryQueue key={"sent-" + profile?.id} deliveries={sent} run={run} />}
         {connected && !!status.stats_withdrawals?.length && <p role="status"
           className={BODY + " rounded-xl bg-[var(--eh-blush)] p-4"}>
           {t("groupStats.pending", { count: status.stats_withdrawals.length })}
         </p>}
         {panel?.type === "challenges" && <DashboardView key={panel.profileId} board={panel.data} run={run} status={status} fail={fail} />}
         {panel?.type === "groups" && (view === "clubs" || view === "events" || view === "stats") &&
-          <Groups key={panel.profileId} view={view} data={panel.data} run={run} withdrawals={status.stats_withdrawals} />}
+          <Groups key={panel.profileId} origin={status?.hub ? location.origin : status?.server} view={view} data={panel.data} run={run} withdrawals={status.stats_withdrawals} />}
         {panel?.type === "segments" && <Segments key={panel.profileId + "/" + panel.data.reviewer}
           data={panel.data} run={run} status={status} fail={fail} />}
         {view === "challenges" && account?.profile && <NewChallenge key={"new-" + account.profile.id} run={run} />}

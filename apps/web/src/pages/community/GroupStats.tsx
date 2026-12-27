@@ -1,3 +1,4 @@
+import { AwardTile } from "../../components/AwardShare";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest } from "../../api";
@@ -20,21 +21,27 @@ export function GroupStats({ data, clubs, run, withdrawals }: {
   const enabled = club?.stats_enabled ?? data.global_enabled;
   const withdrawing = withdrawals?.includes(club?.id ?? null);
   const path = club ? "/community/groups/" + encodeURIComponent(club.id) + "/stats" : "/community/groups/global";
-  const change = () => run(() => apiRequest(path, { body: { enabled: !enabled } }), "common.saved");
+  // The server may have applied a choice before the connection failed. Keep
+  // offering opt-out until a fresh overview confirms this audience's status.
+  const [changes, setChanges] = useState<{ board: GroupData; paths: string[] }>();
+  const unknown = changes?.board === data && changes.paths.includes(path);
+  const change = () => run(async () => {
+    setChanges(previous => ({ board: data, paths: [
+      ...(previous?.board === data ? previous.paths : []), path,
+    ] }));
+    await apiRequest(path, { body: { enabled: !(enabled || unknown) } });
+  }, "common.saved");
   return <>
     <section className={CARD}>
       <div className={row}>
         <h3>{t("groupStats.awards")}</h3>
         <span className={caption}>{t("groupStats.onlyYou")}</span>
       </div>
-      <ul className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+      <ul className="mt-3 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 md:grid-cols-4">
         {["first_5k", "century_ride", "swim_1k", "group_training"].map(code => {
           const earned = data.awards.includes(code);
-          return <li key={code} className={"rounded-xl p-3 " + (earned ? "bg-[var(--eh-blush)]" : "bg-[var(--eh-subtle)]")}>
-            <p className={caption}>{t(earned ? "groupStats.earned" : "groupStats.goal")}</p>
-            <strong className="my-1 block">{t("groupStats." + code)}</strong>
-            <p className={caption}>{t("groupStats." + code + "Hint")}</p>
-          </li>;
+          return <AwardTile key={code} code={code} title={t("groupStats." + code)} earned={earned}
+            status={t(earned ? "groupStats.earned" : "groupStats.goal")} detail={t("groupStats." + code + "Hint")} />;
         })}
       </ul>
     </section>
@@ -46,8 +53,8 @@ export function GroupStats({ data, clubs, run, withdrawals }: {
         </select>
       </label>
       {withdrawing ? <p className={BODY}>{t("community.withdrawing")}</p> : <div className={row}>
-        <p className={BODY}>{t(enabled ? "groupStats.visible" : "groupStats.hidden")}</p>
-        {enabled ? <button className={SECONDARY_BUTTON} onClick={change}>{t("groupStats.hide")}</button>
+        <p className={BODY}>{t(unknown ? "groupStats.unconfirmed" : enabled ? "groupStats.visible" : "groupStats.hidden")}</p>
+        {enabled || unknown ? <button className={SECONDARY_BUTTON} onClick={change}>{t("groupStats.hide")}</button>
           : <ConfirmAction key={path} label={t(club ? "groupStats.showClub" : "groupStats.showAll")}
             hint={t(club ? "groupStats.clubHint" : "groupStats.globalHint", { name: club?.name })}
             confirm={t("groupStats.confirm")} onConfirm={change} />}

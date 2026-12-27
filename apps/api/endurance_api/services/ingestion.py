@@ -23,7 +23,7 @@ from uuid import UUID
 import endurance_core
 from sqlalchemy import Select, func, select, text
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased, load_only
 
 from endurance_api.models.activity import (
     Activity,
@@ -396,6 +396,30 @@ def refresh_share_state(db: Session, activity_ids: Iterable[UUID]) -> None:
     db.flush()
 
 
+def eligible_for_groups(owner: UUID):
+    """Screen the canonical row and every source, including late merged imports."""
+    child = aliased(Activity)
+    private = (
+        select(1).select_from(child)
+        .outerjoin(ActivitySourceLink, ActivitySourceLink.activity_id == child.id)
+        .where(child.owner_id == owner,
+               func.coalesce(child.merged_into_id, child.id) == Activity.id,
+               child.auto_share_blocked | ActivitySourceLink.private
+               | (ActivitySourceLink.source == "strava_api"))
+        .correlate(Activity).exists()
+    )
+    return (Activity.start_at <= func.now()) & ~private
+
+
+def shareable(owner: UUID):
+    return select(Activity).options(
+        load_only(Activity.id, Activity.sport, Activity.start_at, Activity.distance_m)
+    ).where(
+        Activity.owner_id == owner, Activity.merged_into_id.is_(None),
+        eligible_for_groups(owner), Activity.distance_m > 0, Activity.distance_m <= 100_000_000,
+    )
+
+
 def share_reason(db: Session, activity: Activity) -> str | None:
     if not activity.auto_share_blocked:
         return None
@@ -471,6 +495,12 @@ def record_external_activity(
     if existing_link is not None:
         activity = db.get(Activity, existing_link.activity_id)
         if activity is not None:
+            # A provider can restrict a previously shared source. An absent
+            # privacy flag on a later import must never lift that restriction.
+            if private and not existing_link.private:
+                existing_link.private = True
+                db.flush()
+                refresh_share_state(db, [activity.id])
             # Backfill time in motion for rows imported before the column existed.
             if moving_time_sec is not None and activity.moving_time_sec is None:
                 activity.moving_time_sec = moving_time_sec

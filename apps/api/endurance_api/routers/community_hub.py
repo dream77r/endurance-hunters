@@ -73,11 +73,18 @@ def _owner_profile(db: Session, owner: UUID) -> hub.Profile:
 
 def _member(request: Request, db: DB, bearer: Bearer) -> hub.Profile:
     if bearer and bearer.credentials.startswith(_DEVICE_PREFIX):
+        token = _digest(bearer.credentials)
+        # The exchange response may have been lost. Only a successful first use
+        # makes the grant permanent. No code or token can be reissued.
+        db.execute(text("""
+            UPDATE community.devices SET activate_by=NULL
+            WHERE token_hash=:token AND activate_by>clock_timestamp()
+        """), {"token": token})
         row = db.execute(text("""
             SELECT p.id, p.alias FROM community.devices d
             JOIN community.profiles p ON p.id = d.profile_id
-            WHERE d.token_hash = :token FOR SHARE OF d
-        """), {"token": _digest(bearer.credentials)}).mappings().first()
+            WHERE d.token_hash = :token AND d.activate_by IS NULL FOR SHARE OF d
+        """), {"token": token}).mappings().first()
         if not row:
             raise unauthorized()
         return hub.Profile.model_validate(row)
@@ -96,7 +103,8 @@ def account(db: DB, actor: Actor) -> Account:
         return Account(profile=None, devices=[])
     devices = db.execute(text("""
         SELECT id, label, created_at FROM community.devices WHERE profile_id = :profile
-          AND (token_hash IS NOT NULL OR expires_at > now()) ORDER BY created_at DESC
+          AND (token_hash IS NOT NULL OR expires_at > now())
+          AND (activate_by IS NULL OR activate_by>now()) ORDER BY created_at DESC
     """), {"profile": profile.id}).mappings()
     return Account(profile=profile, devices=[Device.model_validate(d) for d in devices])
 
@@ -122,8 +130,7 @@ def _peer_key(request: Request) -> bytes | None:
         if edge:
             raise HTTPException(403, "Expected edge address") from None
         return None
-    if not edge and not peer.is_global:
-        return None
+    # A proxy without a dedicated edge gets one shared budget. Never trust forwarded IPs.
     return hmac.digest(key, b"community-pairing:" + peer.packed, "sha256")
 
 
@@ -131,6 +138,9 @@ def _throttle(request: Request) -> None:
     digest = _peer_key(request)
     if digest is None:
         return
+    # Exhausting issuance never blocks approval or completion of an existing link.
+    action = request.url.path.rstrip("/").rsplit("/", 1)[-1]
+    digest = hmac.digest(digest, action.encode(), "sha256")
     # Failed code exchanges roll their transaction back. Count them too.
     with request.app.state.engine.begin() as conn:
         count = conn.scalar(text("""
@@ -207,7 +217,7 @@ def exchange(body: ExchangeIn, db: DB) -> Token:
     access_token = _DEVICE_PREFIX + secrets.token_urlsafe(32)
     db.execute(text("""
         UPDATE community.devices SET token_hash = :token, device_hash = NULL,
-            expires_at = NULL, peer_hash = NULL
+            expires_at = NULL, peer_hash = NULL, activate_by = now() + interval '24 hours'
         WHERE id = :id
     """), {"id": grant["id"], "token": _digest(access_token)})
     profile = db.execute(text("""

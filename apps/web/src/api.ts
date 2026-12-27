@@ -648,6 +648,7 @@ export type AchievementCatalogItem = {
   category: string;
   title: { ru: string; en: string };
   earned: boolean;
+  can_share: boolean;
 };
 
 export type EarnedAchievement = {

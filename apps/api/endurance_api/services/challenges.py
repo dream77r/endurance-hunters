@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from endurance_api.models.activity import Activity, ActivitySample, ActivitySourceLink
 from endurance_api.models.planning import PlannedWorkout
 from endurance_api.models.social import Challenge, ChallengeEntry, Club
+from endurance_api.services.ingestion import eligible_for_groups
 from endurance_api.services.workout_matching import (
     activity_query,
     completed_ids,
@@ -154,7 +155,7 @@ def eligible_activities(
     sport_names = allowed_sports(challenge)
     eligible = list(db.scalars(
         activity_query(athlete_id, challenge.starts_on, challenge.ends_on, timezone)
-        .where(Activity.sport.in_(sport_names))
+        .where(Activity.sport.in_(sport_names), eligible_for_groups(athlete_id))
         .order_by(Activity.start_at, Activity.id)
     ))
     if challenge.require_device_file:
@@ -310,19 +311,31 @@ def join(
 
 
 def leaderboard(db: Session, challenge: Challenge, limit: int = 10) -> list[dict[str, object]]:
+    if limit <= 0:
+        return []
     entries = db.scalars(
         select(ChallengeEntry)
         .where(ChallengeEntry.challenge_id == challenge.id)
         .order_by(ChallengeEntry.progress_value.desc(), ChallengeEntry.joined_at)
-        .limit(limit)
-    ).all()
+    )
+    # A stored score may reflect a source made private since the last
+    # recompute. Cap it at today's eligible result. Scan down the ordered
+    # list until no later entry can reach the top, including replacements.
+    scores: list[tuple[ChallengeEntry, float]] = []
+    for entry in entries:
+        if len(scores) >= limit and entry.progress_value <= scores[-1][1]:
+            break
+        value = min(entry.progress_value, compute_progress(db, challenge, entry.athlete_id))
+        scores.append((entry, value))
+        scores.sort(key=lambda pair: -pair[1])
+        del scores[limit:]
     return [
         {
             "athlete": alias(entry.athlete_id),
-            "progress_value": round(entry.progress_value, 2),
-            "completed": entry.completed,
+            "progress_value": round(value, 2),
+            "completed": value >= challenge.target_value,
         }
-        for entry in entries
+        for entry, value in scores
     ]
 
 

@@ -388,3 +388,62 @@ def test_disconnect_rechecks_unconfirmed_upload_without_reposting(installations,
     assert fork.delete(LOCAL + "/connection", headers=local).is_success
     assert board(hub, auth)["my_m"] == 0
     assert all(req.method == "DELETE" for req in wire.requests)
+
+
+def test_offline_sent_list_is_local_and_owner_scoped(installations, signup, database):
+    hub, fork, wire = installations
+    owner, local = signup("offline-sent")
+    _, auth = signup("offline-hub")
+    _, other = signup("offline-other")
+    assert hub.post(HUB + "/profile", headers=auth, json={"alias": "Offline"}).is_success
+    pair(hub, auth, fork, local)
+    path = LOCAL + "/challenges/" + board(fork, local)["id"]
+    assert fork.post(path + "/join", headers=local).is_success
+    add_run(database, owner, datetime.now(UTC).replace(microsecond=0))
+    item, = selected(fork, local, path)
+    assert fork.post(path + "/share", headers=local, json=consent(item)).is_success
+    wire.offline = True
+    count = len(wire.requests)
+    assert fork.get(LOCAL + "/published", headers=other).status_code == 403
+    sent, = fork.get(LOCAL + "/published", headers=local).json()
+    assert len(wire.requests) == count
+    assert sent["fingerprint"] == item["fingerprint"] and sent["status"] == "sent"
+    url = path + "/contributions/" + sent["fingerprint"]
+    assert fork.delete(url, headers=local).status_code == 202
+    assert not fork.get(LOCAL + "/published", headers=local).json()
+    wire.offline = False
+    assert fork.post(LOCAL + "/sync", headers=local).is_success
+    assert board(hub, auth)["my_m"] == 0
+
+
+def test_one_proxy_error_does_not_block_other_withdrawals(installations, signup, database):
+    from datetime import timedelta
+
+    hub, fork, wire = installations
+    owner, local = signup("two-withdrawals")
+    _, auth = signup("two-withdrawals-hub")
+    assert hub.post(HUB + "/profile", headers=auth, json={"alias": "Retries"}).is_success
+    pair(hub, auth, fork, local)
+    path = LOCAL + "/challenges/" + board(fork, local)["id"]
+    assert fork.post(path + "/join", headers=local).is_success
+    now = datetime.now(UTC)
+    add_run(database, owner, now.replace(hour=0, minute=0, second=0, microsecond=0))
+    add_run(database, owner, now - timedelta(microseconds=1))
+    items = selected(fork, local, path)
+    assert len(items) == 2
+    for item in items:
+        assert fork.post(path + "/share", headers=local, json=consent(item)).is_success
+    wire.offline = True
+    for item in items:
+        endpoint = path + "/contributions/" + item["fingerprint"]
+        assert fork.delete(endpoint, headers=local).status_code == 202
+    wire.offline = False
+
+    def proxy(request):
+        return httpx.Response(404) if request.url.path.endswith(items[0]["fingerprint"]) else (
+            wire(request)
+        )
+
+    fork.app.state.community_transport = httpx.MockTransport(proxy)
+    assert fork.post(LOCAL + "/sync", headers=local).status_code == 503
+    assert board(hub, auth)["my_m"] == 5000

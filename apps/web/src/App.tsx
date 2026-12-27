@@ -146,7 +146,7 @@ export default function App() {
       setSessionExpired(true);
       setTourRequested(false);
       setDraft(undefined);
-      navigate("/");
+      if (!/^\/community\/?$/.test(location.pathname)) navigate("/");
     }
     window.addEventListener(SESSION_CLEARED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_CLEARED_EVENT, onExpired);
@@ -165,7 +165,7 @@ export default function App() {
       .catch(() => { /* Keep menu usable if profile endpoint is unavailable. */ });
     return () => abort.abort();
   }, [primary]);
-  const showTour = primary && (tourRequested || !tourDone);
+  const showTour = primary && (tourRequested || (!tourDone && route.name !== "community"));
   const account = (
     <AuthPanel
       key={demo ? "demo" : "account"}

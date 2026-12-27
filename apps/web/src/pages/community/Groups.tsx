@@ -16,8 +16,8 @@ export type GroupData = {
   groups: Club[]; global_enabled: boolean; global_stats: SportStats[]; awards: string[];
 };
 
-export function Groups({ view, data, run, withdrawals }: {
-  view: "clubs" | "events" | "stats"; data: GroupData; run: Run; withdrawals?: (string | null)[];
+export function Groups({ view, data, run, withdrawals, origin }: {
+  origin?: string | null; view: "clubs" | "events" | "stats"; data: GroupData; run: Run; withdrawals?: (string | null)[];
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
@@ -25,14 +25,17 @@ export function Groups({ view, data, run, withdrawals }: {
   if (view === "events") return <Events clubs={clubs} run={run} />;
   if (view === "stats") return <GroupStats data={data} clubs={clubs} run={run} withdrawals={withdrawals} />;
 
+  const invited = new URLSearchParams(location.search).get("group");
+  const priority = (c: Club) => c.id === invited ? 2 : Number(!!c.role);
   const matches = data.groups.filter(c => c.name.toLowerCase().includes(search.toLowerCase().trim()));
   return <>
     <p className={BODY}>{t("groups.intro")}</p>
+    {invited && !data.groups.some(c => c.id === invited) && <p role="status">{t("award.inviteMissing")}</p>}
     {data.groups.length > 5 && <label className={field}>{t("groups.find")}
       <input type="search" className={INPUT} value={search} onChange={e => setSearch(e.target.value)} />
     </label>}
     {!matches.length && <p>{t(data.groups.length ? "groups.noMatch" : "groups.empty")}</p>}
-    {matches.sort((a, b) => Number(!!b.role) - Number(!!a.role)).map(club => {
+    {matches.sort((a, b) => priority(b) - priority(a)).map(club => {
       const path = "/community/groups/" + encodeURIComponent(club.id);
       const groupQuery = "&group=" + encodeURIComponent(club.id);
       return <article key={club.id} className={CARD + " grid gap-3"}>
@@ -53,6 +56,11 @@ export function Groups({ view, data, run, withdrawals }: {
           {club.role === "member" && <ConfirmAction label={t("groups.leave")} hint={t("groups.leaveHint")}
             confirm={t("groups.confirmLeave")} onConfirm={() => run(() => apiRequest(path + "/leave", { body: {} }), "groups.left")} />}
         </div>}
+        {club.role && origin && <details>
+          <summary className="journal-link cursor-pointer">{t("award.invite")}</summary>
+          <input className={INPUT} aria-label={t("award.invite")} readOnly onFocus={e => e.target.select()}
+            value={origin + "/community?view=clubs" + groupQuery} />
+        </details>}
         {club.role === "owner" && <NewChallenge run={run} club={club} />}
       </article>;
     })}

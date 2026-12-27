@@ -181,3 +181,26 @@ it("warns when consent withdrawals are pending for both audiences, even while th
   await screen.findByRole("alert");
   expect(screen.getByText(/до подтверждения сервером/i)).toBeVisible();
 });
+
+it("puts an invited club first without joining and points its invite to the hub", async () => {
+  const requests = mockCommunity("clubs&group=target", path => path === "groups"
+    ? answer({ ...response, groups: [group, { ...group, id: "target", name: "Friends", role: null }] }) : undefined);
+  render(<CommunityPage hasSession />);
+  await screen.findByText("Friends");
+  expect(screen.getAllByRole("article")[0]).toHaveTextContent("Friends");
+  fireEvent.click(screen.getByText("Пригласить в клуб"));
+  expect(screen.getByLabelText("Пригласить в клуб")).toHaveValue("https://club.example.org/community?view=clubs&group=north");
+  expect(requests.filter(r => r.method !== "GET")).toHaveLength(0);
+});
+
+it("allows hiding immediately after an unconfirmed opt-in, even without a new dashboard", async () => {
+  const requests = mockCommunity("stats", (path, _, method) =>
+    path === "groups" ? answer(response) : method === "POST" ? answer({}, 503) : undefined);
+  render(<CommunityPage hasSession />);
+  await click("Добавить мои результаты в общий зачёт");
+  await click("Разрешить публикацию");
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Ваши результаты не включены в этот зачёт.")).toBeNull();
+  await click("Исключить мои результаты");
+  expect(requests.filter(r => r.method === "POST").map(r => r.body)).toEqual([{ enabled: true }, { enabled: false }]);
+});

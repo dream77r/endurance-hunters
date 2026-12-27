@@ -36,7 +36,7 @@ def status(request: Request, db: DB, actor: Actor):
     profile = hub.get_profile(db, actor) if settings.community_hub else None
     if link and link.profile_id:
         profile = hub.Profile(id=link.profile_id, alias=link.alias or "")
-    deliveries = sync.pending_deliveries(db, actor, server, profile.id, link) if profile else []
+    deliveries = sync.local_deliveries(db, actor, server, profile.id, link) if profile else []
     segments = []
     hidden = []
     if profile:
@@ -62,6 +62,25 @@ def status(request: Request, db: DB, actor: Actor):
         "segment_deliveries": segments, "stats_withdrawals": hidden,
         "pending": bool(link and link.expires_at and link.expires_at > datetime.now(UTC)),
     }
+
+
+@router.get("/published")
+def published(user: Member):
+    """Offline withdrawal needs no copy of the remote leaderboard or the GPS track."""
+    if not user.link:
+        return []
+    entries = sync.local_deliveries(
+        user.db, user.owner, user.server, user.profile.id, user.link, statuses=("sent",)
+    )
+    for job in user.db.scalars(user.jobs().where(
+        Delivery.kind == "segment", Delivery.status == "sent",
+    )):
+        entries.append({
+            "segment_id": job.challenge_id, "fingerprint": job.fingerprint,
+            "name": job.segment["course"]["name"] if job.segment else None,
+            "status": job.status,
+        })
+    return entries
 
 
 @router.post("/connect")
@@ -176,6 +195,8 @@ def candidates(user: Member, challenge_id: UUID):
             prior = sent[fact.fingerprint]
             same = prior.day == fact.day and prior.distance_m == fact.distance_m
             state = "sent" if same else "rejected"
+        if not item.accepting and state == "available":
+            continue
         options.append({
             "id": row.id, "start_at": row.start_at, "status": state, **fact.model_dump(),
         })
@@ -243,8 +264,15 @@ def retry(user: Member):
     query = user.jobs().where(Delivery.status.in_(sync.ACTIVE)).order_by(
         Delivery.status != "withdrawing", Delivery.status == "sent", Delivery.check_at
     )
+    failed = None
     for job in user.db.scalars(query):
         code = sync.deliver(user, job)
+        if code == 403:
+            # A revoked grant affects every job. Never send another payload.
+            failed = code
+            break
         if code and code != 410:
-            return JSONResponse({"detail": "Community sync failed"}, status_code=code)
+            failed = failed or code
+    if failed:
+        return JSONResponse({"detail": "Community sync failed"}, status_code=failed)
     return OK

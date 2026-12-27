@@ -4,12 +4,12 @@ import { ApiError } from "../../api";
 import { BODY, LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../styles";
 
 export type SegmentDelivery = {
-  segment_id: string; fingerprint: string; name: string | null; status: "queued" | "withdrawing";
+  segment_id: string; fingerprint: string; name: string | null; status: "queued" | "withdrawing" | "sent";
 };
 export type Profile = { id: string; alias: string };
 export type Account = { profile: Profile | null; devices: { id: string; label: string; created_at: string }[] };
 export type Delivery = {
-  challenge_id: string; fingerprint: string; status: "queued" | "withdrawing";
+  challenge_id: string; fingerprint: string; status: "queued" | "withdrawing" | "sent";
   start_at: string | null; day: string | null; distance_m: number | null;
   sport: string | null; club: string | null; name: string | null;
 };

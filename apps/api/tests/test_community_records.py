@@ -212,3 +212,54 @@ def test_expired_track_hidden_even_before_cleanup(race, database):
     assert str(case) not in hub.get(REVIEW, headers=judge).text
     assert hub.post(REVIEW + "/" + str(case), headers=judge, json=APPROVE).status_code == 410
     assert not view(hub, auth, path)["leaderboard"]
+
+
+def test_revoked_grant_cannot_keep_sending_queued_gps(race, database):
+    hub, _, auth, diary, owner, local, path, wire = race
+    record_run(database, owner, datetime.now(UTC).replace(microsecond=0) - timedelta(hours=1))
+    item, = diary.get(path + "/candidates", headers=local).json()["activities"]
+    wire.offline = True
+    assert diary.post(path + "/attempts", headers=local, json=attempt(item)).status_code == 202
+    device, = hub.get(HUB + "/account", headers=auth).json()["devices"]
+    assert hub.delete(HUB + "/devices/" + device["id"], headers=auth).is_success
+    wire.offline = False
+    assert diary.post(LOCAL + "/sync", headers=local).status_code == 403
+    wire.requests.clear()
+    assert diary.post(LOCAL + "/sync", headers=local).status_code == 403
+    assert all(r.method != "POST" and not r.content for r in wire.requests)
+    with database.connect() as conn:
+        assert conn.scalar(text("""
+            SELECT proof IS NULL FROM community_outbox
+            WHERE kind='segment' AND owner_id=:owner
+        """), {"owner": owner})
+
+
+def test_worker_stops_entire_revoked_link_before_second_track(race, database):
+    from threading import Event
+
+    from endurance_api.services.community_sync import run_due
+
+    hub, _, auth, diary, owner, local, path, wire = race
+    now = datetime.now(UTC).replace(microsecond=0)
+    for hours in (1, 2):
+        record_run(database, owner, now - timedelta(hours=hours))
+    items = diary.get(path + "/candidates", headers=local).json()["activities"]
+    assert len(items) == 2
+    wire.offline = True
+    for item in items:
+        assert diary.post(path + "/attempts", headers=local, json=attempt(item)).status_code == 202
+    device, = hub.get(HUB + "/account", headers=auth).json()["devices"]
+    assert hub.delete(HUB + "/devices/" + device["id"], headers=auth).is_success
+    wire.offline = False
+    wire.requests.clear()
+    for _ in range(2):
+        with database.begin() as conn:
+            conn.execute(text("UPDATE community_outbox SET check_at=now() WHERE owner_id=:owner"),
+                         {"owner": owner})
+        run_due(diary.app, Event())
+    assert [r.method for r in wire.requests if r.method == "POST"] == ["POST"]
+    with database.connect() as conn:
+        assert conn.scalar(text("""
+            SELECT count(*) FROM community_outbox WHERE owner_id=:owner
+            AND status='withdrawing' AND proof IS NULL
+        """), {"owner": owner}) == 2

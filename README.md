@@ -113,13 +113,14 @@ Our hosted Cloud (`/ee`, proprietary extension plugged strictly via `ExtensionRe
 
 ### Shared community and compatible forks
 
-Running or upgrading a diary needs no community account. A server operator can enable a shared league with `COMMUNITY_HUB=true`. On each independent diary, including a fork, set `COMMUNITY_URL=https://community.example.org` to that server's actual HTTPS origin and restart the API. Leave both settings at their defaults to stay local. Use a different database and signing secret for each installation.
+Running or upgrading a diary needs no community account. A server operator can enable a shared league with `COMMUNITY_HUB=true`. On each independent diary, including a fork, set `COMMUNITY_URL=https://endurance-hunters.org` to that server's actual HTTPS origin and restart the API. Leave both settings at their defaults to stay local. Use a different database and signing secret for each installation.
 
 1. Sign in on the hub, open **Community** (`/community`) and choose a public alias. This creates a separate sports profile.
 2. On your own installation open **Community**, name the connection and request a code. Enter the code on the hub under connected devices. Confirm only requests you started. Finish connecting in the diary.
-3. Join the weekly 5 km run or follow a challenge invitation. Choose a workout and review the day, sport and distance before sending. You can withdraw a result on the hub even when the original computer is offline.
+3. Join the weekly 5 km run or follow a challenge invitation. Choose a workout and review the day, sport and distance before sending. You can withdraw a result on the hub even when the original computer is offline. After the finish, members have two more calendar days in the event time zone to send results for eligible workouts.
 4. Join a club, schedule a group session as its organizer or reserve a spot. Any member of the open club can see the meeting point. Club and global statistics have separate visibility controls.
 5. Search the diary for a running or cycling segment. Applying for an official time requires separate consent to send the matched GPS interval. The hub calculates elapsed time. A reviewer must independently verify the source and time before it appears in the standings.
+6. In Stats and awards, choose an earned badge and select Share. Sign the image if you like, preview the post or story and download the PNG. Browsers with file sharing can also open the system share sheet. Images are composed locally without a profile name, GPS or other participants’ data. Withdrawing a result does not remove copies you posted elsewhere.
 
 All compatible clients can use the same scoring rules without a subscription, a vendor key, usage tracking or proprietary extensions. Unlinking a diary keeps membership and past results. Use the result's withdrawal control to remove a contribution. See [the API and privacy model](ARCHITECTURE.md#community-protocol-v1).
 

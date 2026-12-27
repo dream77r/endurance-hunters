@@ -239,3 +239,16 @@ def test_pod_and_green_week_share_calendar_credits(client, signup, database):
             "timezone": zone, "mode": mode,
         }).status_code == 204
         check(1 if mode == "unlinked" else 2)
+
+
+def test_pod_does_not_reveal_private_or_future_runs(client, signup, database):
+    owner, auth = signup("pod-shared-privacy")
+    pod = client.post(PODS, headers=auth, json={
+        "name": "Safe group", "display_name": "Runner", "timezone": "UTC",
+        "max_members": 3, "goal_label": "Run",
+    }).json()
+    for day in ("2020-01-02", "2099-01-02"):
+        add_activity(database, owner, start=day + "T06:00:00Z", distance=5100,
+                     blocked=day.startswith("2020"))
+        response = client.get(f"{PODS}/{pod['id']}/board", params={"date": day}, headers=auth)
+        assert response.json()["members"][0]["today_status"] == "rest_day"

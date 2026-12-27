@@ -22,15 +22,16 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, aliased, load_only
+from sqlalchemy.orm import Session, load_only
 
 from endurance_api.core.config import Settings
-from endurance_api.models.activity import Activity, ActivitySourceLink
+from endurance_api.models.activity import Activity
 from endurance_api.models.community_sync import Connection, Delivery
 from endurance_api.services import community_hub as hub
 from endurance_api.services import community_records as records
 from endurance_api.services import segment_preview
 from endurance_api.services.challenges import SPORTS, lock
+from endurance_api.services.ingestion import shareable as shareable
 
 LOCAL = "local"
 PENDING = ("queued", "withdrawing")
@@ -48,8 +49,8 @@ def seal(config: Settings, owner: UUID, value: str) -> bytes:
 
 
 def unseal(config: Settings, link: Connection) -> str:
-    if config.community_url != link.server:
-        raise HTTPException(403, "Community origin changed")
+    if not link.secret or config.community_url != link.server:
+        raise HTTPException(403, "Reconnect this installation")
     try:
         return _cipher(config).decrypt(
             link.secret[:12], link.secret[12:], _aad(link.owner_id, config)
@@ -189,27 +190,6 @@ def member(app: FastAPI, db: Session, owner: UUID) -> Member:
     raise HTTPException(403, "Connect your community profile")
 
 
-def shareable(owner: UUID):
-    """Screen the canonical row and every source, including late merged imports."""
-    child = aliased(Activity)
-    private = (
-        select(1).select_from(child)
-        .outerjoin(ActivitySourceLink, ActivitySourceLink.activity_id == child.id)
-        .where(child.owner_id == owner,
-               func.coalesce(child.merged_into_id, child.id) == Activity.id,
-               child.auto_share_blocked | ActivitySourceLink.private
-               | (ActivitySourceLink.source == "strava_api"))
-        .correlate(Activity).exists()
-    )
-    return select(Activity).options(
-        load_only(Activity.id, Activity.sport, Activity.start_at, Activity.distance_m)
-    ).where(
-        Activity.owner_id == owner, Activity.merged_into_id.is_(None),
-        Activity.start_at <= func.now(), Activity.distance_m > 0,
-        Activity.distance_m <= 100_000_000, ~private,
-    )
-
-
 def projection(
     profile: UUID, activity: Activity, timezone: str,
 ) -> hub.ContributionIn | None:
@@ -346,7 +326,21 @@ def deliver(user: Member, job: Delivery, *, allow_publish: bool = True) -> int |
             user.publish(job.challenge_id, fact)
             job.status = "sent"
     except HTTPException as exc:
-        if job.status == "queued" and exc.status_code == 410:
+        if user.link and exc.status_code == 403:
+            # An access denial stops the entire grant, across worker ticks and
+            # restarts. Retain tombstone requests for a later re-link.
+            user.link.secret = b""
+            for pending in user.db.scalars(user.jobs().where(Delivery.status == "queued")):
+                pending.status = "withdrawing"
+                pending.proof = None
+                pending.check_at = now + timedelta(hours=1)
+        if job.status == "queued" and exc.status_code in (403, 404):
+            # A revoked grant must not transmit another proof. The first POST
+            # might have reached the hub, so keep only the intent to withdraw.
+            job.status = "withdrawing"
+            job.proof = None
+            job.check_at = now + timedelta(hours=1)
+        elif job.status == "queued" and exc.status_code == 410:
             mark_withdrawn(job)
         elif job.status == "queued" and exc.status_code in (409, 422):
             job.status = "rejected"
@@ -381,8 +375,8 @@ def dispatch(user: Member, job: Delivery) -> int | None:
         return deliver(current, pending)
 
 
-def pending_deliveries(db: Session, owner: UUID, server: str, profile: UUID,
-                       link: Connection | None) -> list[dict]:
+def local_deliveries(db: Session, owner: UUID, server: str, profile: UUID,
+                     link: Connection | None, *, statuses: tuple[str, ...] = PENDING) -> list[dict]:
     """Local, owner-only cancellation list usable without contacting the hub."""
     result = []
     jobs = db.execute(
@@ -391,7 +385,7 @@ def pending_deliveries(db: Session, owner: UUID, server: str, profile: UUID,
         .options(load_only(Activity.id, Activity.sport, Activity.start_at, Activity.distance_m))
         .where(Delivery.owner_id == owner, Delivery.server == server,
                Delivery.profile_id == profile, Delivery.kind == "distance",
-               Delivery.status.in_(PENDING))
+               Delivery.status.in_(statuses))
         .order_by(Delivery.check_at)
     )
     for job, record in jobs:

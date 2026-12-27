@@ -60,7 +60,7 @@ For the official service origins only, the Docker build defaults to the public .
 - `caddy` (`deploy/Dockerfile.web`): `mem_limit: 48m` (bound to `127.0.0.1:${HTTP_PORT:-8080}`; put a host HTTPS reverse proxy in front for production)
 - `redis` (`profiles: ["cloud"]`): `mem_limit: 64m` (not started in self-host)
 
-## 5. Key domain modules (migrations `0001`–`0047`)
+## 5. Key domain modules (migrations `0001`–`0048`)
 
 - **AI Coach Threads & History Search (`0042`):** groups `ai_coach_messages` into persistent per-owner `ai_coach_threads` (`title`, `created_at`, `updated_at`, `archived_at`). `POST /api/v1/ai/coach/chat` creates a new thread when `thread_id` is omitted and appends to the existing active thread otherwise; `GET /api/v1/ai/coach/threads` lists active threads with counts and previews; `GET /api/v1/ai/coach/messages` supports `thread_id`, `limit` (default 200, max 500) and `before_id` pagination. Starting a new chat in the UI never deletes server history; `DELETE /api/v1/ai/coach/threads/{id}`, `POST /api/v1/ai/coach/threads/{id}/archive` and `DELETE /api/v1/ai/coach/messages` perform soft-archiving (`archived_at`) so rows stay in PostgreSQL until the owning user account is deleted (`ON DELETE CASCADE`). The coach tool `search_coach_history` lets the assistant recall context across past active and archived threads for the same owner.
 
@@ -117,13 +117,17 @@ The v1 fingerprint is the lowercase SHA-256 hex digest of UTF-8 `eh-v1/{profile 
 
 For remote delivery, commit the approved projection digest and local reference before sending. Recheck the owner, current eligibility and exact projection before each attempt. A background worker periodically rechecks previously shared entries locally. A blocked, missing or changed record causes a withdrawal. During outages the queue is stored in PostgreSQL. A withdrawal clears the day and distance and retains a tombstone per profile, challenge and fingerprint. Late retries return 410. The hub computes totals, rankings and the earned badge from currently valid rows. Losing access to an installation never removes the profile. If a grant is revoked before a pending withdrawal reaches the hub, finish the withdrawal on the hub or reconnect that profile. Daily local clubs and their existing leaderboards remain separate.
 
+A device grant expires after 24 hours unless the token is successfully used. This bounds unused grants after a lost exchange response. Code issuance, approval and exchange have separate limits. Clients behind an ordinary reverse proxy share the proxy address budget. During an outage the local `GET /api/v1/community/published` lists this diary’s deliveries for offline withdrawal. Only the hub can confirm current standings.
+
+To roll back the application while preserving results, include the full set of migrations through the current database revision in the previous release. Images missing revision `0048` fail at Alembic startup. Schema downgrades discard community data.
+
 ### Clubs and records
 
 Migration `0046` adds independent club memberships and group sessions. A club owner automatically joins, schedules sessions, controls capacity, cancels future sessions and confirms attendance after the start. Joining a challenge never silently joins a club. The roster is visible to its organizer. Any member of the open club can see meeting locations including prior sessions. A club row lock protects registration and capacity. Leaving drops registrations, attendance and club visibility. Owners cannot leave.
 
 Club and global statistics require separate opt-ins, both off by default. Club tables cover members' contributions in that club and are visible to members. Global standings cover all submitted challenges and are visible to community users. For each audience count one fingerprint per athlete and sport and omit conflicting distances. Personal badges cover cumulative 5 km running, 100 km cycling, 1 km swimming, and confirmed group attendance. Withdrawing a fact affects the selected challenge. Separate contributions to other challenges remain. As a coarse abuse check, daily totals of distinct declarations per athlete and sport cannot exceed 24 hours at 12.5, 35 or 5 m/s for running, cycling or swimming. Declared distance cannot award official records.
 
-Migration `0047` adds official courses, attempts, pairing limits and separate delivery kinds. A failed visibility opt-out is queued just like a withdrawal. Existing results can remain visible until the hub confirms. Reconnect the same profile or use the hub directly if a grant becomes invalid. Session analytics and billing are outside this protocol.
+Migration `0047` adds official courses, attempts, pairing limits and separate delivery kinds. Migration `0048` adds the activation deadline for new device grants. A failed visibility opt-out is queued just like a withdrawal. Existing results can remain visible until the hub confirms. Reconnect the same profile or use the hub directly if a grant becomes invalid. Session analytics and billing are outside this protocol.
 
 | Path under `/api/v1/community-hub` | Operation with profile or linked device |
 | --- | --- |

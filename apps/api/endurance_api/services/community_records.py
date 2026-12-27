@@ -185,7 +185,11 @@ def submit(db: Session, profile: hub.Profile, segment: UUID, body: Claim) -> Non
 
 
 def withdraw(db: Session, profile: hub.Profile, segment: UUID, fingerprint: str) -> None:
-    course_by_id(db, segment)
+    # Deleting a course cascades to all attempts. A transport 404 alone
+    # cannot certify this, so positively acknowledge absence here.
+    if not db.scalar(text("SELECT 1 FROM community.segments WHERE id=:id FOR SHARE"),
+                     {"id": segment}):
+        return
     lock(db, f"record:{profile.id}")
     db.execute(text("""
         INSERT INTO community.attempts(id,segment_id,profile_id,fingerprint,status)
@@ -247,7 +251,7 @@ def decide(db: Session, reviewer: hub.Profile, case: UUID, body: Decision) -> No
 
 def expire(db: Session) -> None:
     db.execute(text("DELETE FROM community.pairing_limits WHERE expires_at<=now()"))
-    db.execute(text("DELETE FROM community.devices WHERE expires_at<=now()"))
+    db.execute(text("DELETE FROM community.devices WHERE expires_at<=now() OR activate_by<=now()"))
     db.execute(text("""
         UPDATE community.attempts SET status='rejected',track=NULL,evidence=NULL
         WHERE status='pending' AND created_at < now()-interval '30 days'

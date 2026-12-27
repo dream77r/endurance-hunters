@@ -1,3 +1,4 @@
+import { AwardShare } from "../../components/AwardShare";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BODY, CARD, INPUT, SECONDARY_BUTTON } from "../../styles";
@@ -43,10 +44,10 @@ export function Segments({ data, ...controls }: BoardControls & { data: SegmentD
         <div className="grid gap-4 sm:grid-cols-2">
           <SegmentRoute route={item.route} />
           <div className="grid grid-cols-2 gap-2">
-            <RecordCard entries={item.leaderboard} label={t("segments.best")} />
-            <RecordCard entries={item.leaderboard.filter(e => e.me)} label={t("segments.personal")} />
-            <RecordCard entries={item.leaderboard.filter(e => e.category === "men")} label={t("segments.kom")} />
-            <RecordCard entries={item.leaderboard.filter(e => e.category === "women")} label={t("segments.qom")} />
+            <RecordCard sport={item.sport} entries={item.leaderboard} label={t("segments.best")} />
+            <RecordCard sport={item.sport} entries={item.leaderboard.filter(e => e.me)} label={t("segments.personal")} />
+            <RecordCard sport={item.sport} entries={item.leaderboard.filter(e => e.category === "men")} label={t("segments.kom")} />
+            <RecordCard sport={item.sport} entries={item.leaderboard.filter(e => e.category === "women")} label={t("segments.qom")} />
           </div>
         </div>
         <Rankings key={item.id} entries={item.leaderboard} />
@@ -56,7 +57,7 @@ export function Segments({ data, ...controls }: BoardControls & { data: SegmentD
   </>;
 }
 
-function RecordCard({ entries, label }: { entries: Entry[]; label: string }) {
+function RecordCard({ entries, label, sport }: { entries: Entry[]; label: string; sport: Segment["sport"] }) {
   const { t } = useTranslation();
   const best = entries[0]?.elapsed_ms;
   const names = new Set(entries.filter(e => e.elapsed_ms === best).map(e => e.alias));
@@ -65,6 +66,8 @@ function RecordCard({ entries, label }: { entries: Entry[]; label: string }) {
     {best !== undefined ? <>
       <strong className="my-1 block text-base">{time(best)}</strong>
       <p className={caption}>{Array.from(names).join(" · ")}</p>
+      {entries.some(e => e.me && e.elapsed_ms === best) && <AwardShare title={label} headline={time(best)}
+        scene={sport === "cycling" ? "ride" : "run"} caption={label + " · " + t("sport." + sport)} />}
     </> : <p className={caption}>{t("segments.noTime")}</p>}
   </div>;
 }
