@@ -13,6 +13,24 @@ REVIEWED = {
     "apps/web/public/preview-en.png": (
         "63296112be376bb6e50e85eb1d763163e32f25241d858798cb7faa5eb8be83ae"
     ),
+    "docs/screenshots/analytics-en.png": (
+        "5d62f9e9fc3dade80af5410da8b680f9a2f9403630151d48b2fa1f84e01c2f8a"
+    ),
+    "docs/screenshots/analytics-ru.png": (
+        "6f60d948e78ff8c382976c28661e43b74c1801ebb58d56f694bf1779596aa87e"
+    ),
+    "docs/screenshots/calendar-en.png": (
+        "7f27d343a866134c0a7498593e1c48eb2ca1ea97558958cef737f241293fa793"
+    ),
+    "docs/screenshots/calendar-ru.png": (
+        "b5000fea946211df230d70fd332f0e2ef613368a60703bdedc59bebfe4ad2ff4"
+    ),
+    "docs/screenshots/my-morning-en.png": (
+        "a28fed594691ed1093f9e7d467051aea42c3d590b0edb3fb2f239e7798472916"
+    ),
+    "docs/screenshots/my-morning-ru.png": (
+        "681d82411ab3774b7471362add67997b18d1fb4d238229282945a41125668a24"
+    ),
     "apps/api/tests/fixtures/run_relative.fit": (
         "ae893718b2d2ece417e74b272b78ed648e5346ce8de1722b04ac06110aeddcdd"
     ),
