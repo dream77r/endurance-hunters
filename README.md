@@ -8,7 +8,7 @@
 [![MCP OAuth 2.1](https://img.shields.io/badge/AI%20Coach-MCP%20OAuth%202.1-7c3aed.svg)](#connect-your-ai-coach-via-mcp-claude-desktop--codex--cursor--opencode)
 [![FIT Parser](https://img.shields.io/badge/Rust%20FIT-no%20Garmin%20SDK-ea580c.svg)](ARCHITECTURE.md)
 
-**[Try Live Demo (no signup)](https://endurance-hunters.org)** · **[Русская версия (endurance-hunters.ru)](README.ru.md)** · **[Self-host in 3 commands](#try-it-locally)** · **[Architecture](ARCHITECTURE.md)** · **[Contributing](CONTRIBUTING.md)**
+**[Try Live Demo (no signup)](https://endurance-hunters.org)** · **[Русская версия (endurance-hunters.ru)](docs/ru/README.md)** · **[Self-host in 3 commands](#try-it-locally)** · **[Architecture](ARCHITECTURE.md)** · **[Contributing](CONTRIBUTING.md)**
 
 ---
 

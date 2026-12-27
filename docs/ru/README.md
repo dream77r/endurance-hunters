@@ -2,13 +2,13 @@
 
 **Спокойный open-source дневник и планировщик для бега, велоспорта, плавания и триатлона.**
 
-[![Лицензия: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
+[![Лицензия: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](../../LICENSE)
 [![Живое демо RU](https://img.shields.io/badge/демо-endurance--hunters.ru-16a34a.svg)](https://endurance-hunters.ru)
 [![Self-host RAM](https://img.shields.io/badge/self--host-%3C500%20МБ%20RAM-0f172a.svg)](#первый-запуск-на-своём-компьютере)
 [![MCP OAuth 2.1](https://img.shields.io/badge/ИИ--тренер-MCP%20OAuth%202.1-7c3aed.svg)](#подключение-своего-ии-тренера-по-mcp)
-[![Rust FIT](https://img.shields.io/badge/Rust%20FIT-без%20Garmin%20SDK-ea580c.svg)](ARCHITECTURE.ru.md)
+[![Rust FIT](https://img.shields.io/badge/Rust%20FIT-без%20Garmin%20SDK-ea580c.svg)](ARCHITECTURE.md)
 
-**[Открыть демо без регистрации](https://endurance-hunters.ru)** · **[English version (endurance-hunters.org)](README.md)** · **[Запустить у себя за 3 шага](#первый-запуск-на-своём-компьютере)** · **[Архитектура](ARCHITECTURE.ru.md)** · **[Участие в разработке](CONTRIBUTING.ru.md)**
+**[Открыть демо без регистрации](https://endurance-hunters.ru)** · **[English version (endurance-hunters.org)](../../README.md)** · **[Запустить у себя за 3 шага](#первый-запуск-на-своём-компьютере)** · **[Архитектура](ARCHITECTURE.md)** · **[Участие в разработке](CONTRIBUTING.md)**
 
 ---
 
@@ -16,7 +16,7 @@
 
 Проверьте свежесть сна, HRV и пульса покоя относительно **личного 30-дневного диапазона**, отметьте самочувствие за 10 секунд и посмотрите сегодняшнюю сессию без визуального шума. *Подсказки носят тренировочный характер и не заменяют врача.*
 
-![Endurance Hunters — экран «Моё утро»](docs/screenshots/my-morning-ru.png)
+![Endurance Hunters — экран «Моё утро»](../screenshots/my-morning-ru.png)
 
 <table>
   <tr>
@@ -24,13 +24,13 @@
       <strong>Календарь, планировщик сезона и предохранители</strong><br />
       3 оси периодизации, навигатор «Опыт × Цель», Workout DSL, проверка совместимости часов (Garmin, Wahoo, COROS, Suunto, Apple Watch) и предохранитель скачка нагрузки (&gt;12%/нед).
       <br /><br />
-      <img src="docs/screenshots/calendar-ru.png" alt="Endurance Hunters — Календарь и планировщик сезона" />
+      <img src="../screenshots/calendar-ru.png" alt="Endurance Hunters — Календарь и планировщик сезона" />
     </td>
     <td width="50%" valign="top">
       <strong>Тренды и Аналитика Pro (отдельно от первого экрана)</strong><br />
       Чистое Rust-ядро 1 Гц: 13 окон MMP, 7 зон мощности Coggan, 5 зон ЧСС Friel, W'bal, decoupling, Durability, тренд EF и история порогов с датами (FTP, LTHR, темп, CSS).
       <br /><br />
-      <img src="docs/screenshots/analytics-ru.png" alt="Endurance Hunters — Тренды и Аналитика Pro" />
+      <img src="../screenshots/analytics-ru.png" alt="Endurance Hunters — Тренды и Аналитика Pro" />
     </td>
   </tr>
 </table>
@@ -57,7 +57,7 @@
 
 В настройках подключите источник дневных измерений или загрузите файл занятия. Файл тренировки сам по себе не заполняет данные сна. Добавьте занятие в календарь и откройте «Сегодня». Для личного диапазона нужны как минимум 14 сопоставимых дней из предыдущих 30.
 
-HTTP доступен на `127.0.0.1`. Для внешнего доступа настройте HTTPS и адреса сервиса по [руководству по установке](ARCHITECTURE.ru.md). Заявки в лист ожидания сохраняются в базе данной установки. Для nginx на том же сервере доступен [пример HTTPS с ограничением частоты запросов](deploy/nginx-pilot.conf.example).
+HTTP доступен на `127.0.0.1`. Для внешнего доступа настройте HTTPS и адреса сервиса по [руководству по установке](ARCHITECTURE.md). Заявки в лист ожидания сохраняются в базе данной установки. Для nginx на том же сервере доступен [пример HTTPS с ограничением частоты запросов](../../deploy/nginx-pilot.conf.example).
 
 В разделе `/dream` администратор сервера видит адреса почты зарегистрированных пользователей, провайдеров и модели ИИ, число запросов, расход и лимиты токенов. Статистика включает запросы с личными API-ключами. Укажите `ADMIN_USER_ID` явно. Если поле пустое, сервер использует `GARMIN_PERSONAL_OWNER_ID`, когда он задан.
 
@@ -92,7 +92,7 @@ Endurance Hunters — не клон Strava и не «убийца» всех з�
 
 ## Честная граница Open-Core
 
-Всё спортивное, тренерское, планирование, соцсеть, Связки, клубы и подключение своего ИИ через API/MCP **полностью открыто под `AGPL-3.0-only`** (`LICENSE`, права двойного лицензирования — в [CLA.ru.md](CLA.ru.md) / [CLA.md](CLA.md)) без искусственных лимитов на тренировки или число учеников.
+Всё спортивное, тренерское, планирование, соцсеть, Связки, клубы и подключение своего ИИ через API/MCP **полностью открыто под `AGPL-3.0-only`** (`LICENSE`, права двойного лицензирования — в [CLA.md](CLA.md) / [English CLA](../../CLA.md)) без искусственных лимитов на тренировки или число учеников.
 
 Облачная коммерческая версия (`/ee`, подключается только через порты `ExtensionRegistry`) монетизирует удобство:
 - хостинг без настройки Docker и серверов;
@@ -115,8 +115,8 @@ uv run maturin develop --manifest-path crates/endurance-core/Cargo.toml
 
 ## Сторонние компоненты и контакты
 
-В [перечне лицензий зависимостей](DEPENDENCY-LICENSES.tsv) собраны сведения из метаданных пакетов для версий, зафиксированных в Cargo, uv и pnpm. В перечень входят инструменты разработки и пакеты для разных платформ. [Лицензия JetBrains Mono](apps/web/public/fonts/jetbrains-mono/OFL.txt) поставляется вместе со шрифтами.
+В [перечне лицензий зависимостей](../../DEPENDENCY-LICENSES.tsv) собраны сведения из метаданных пакетов для версий, зафиксированных в Cargo, uv и pnpm. В перечень входят инструменты разработки и пакеты для разных платформ. [Лицензия JetBrains Mono](../../apps/web/public/fonts/jetbrains-mono/OFL.txt) поставляется вместе со шрифтами.
 
 Образы контейнеров загружаются отдельно. Компоненты [TimescaleDB](https://github.com/timescale/timescaledb/blob/main/LICENSE) распространяются под разными лицензиями. Облачный профиль использует `redis:7-alpine`. У версий 7.2 и 7.4 разные [условия Redis](https://redis.io/legal/licenses/). Перед распространением образов проверьте версии и лицензии их содержимого.
 
-Общие вопросы и CLA — [hello@endurance-hunters.org](mailto:hello@endurance-hunters.org) · [privacy@endurance-hunters.org](mailto:privacy@endurance-hunters.org) · [security@endurance-hunters.org](mailto:security@endurance-hunters.org) · [Безопасность](SECURITY.ru.md) · [CLA](CLA.ru.md)
+Общие вопросы и CLA — [hello@endurance-hunters.org](mailto:hello@endurance-hunters.org) · [privacy@endurance-hunters.org](mailto:privacy@endurance-hunters.org) · [security@endurance-hunters.org](mailto:security@endurance-hunters.org) · [Безопасность](SECURITY.md) · [CLA](CLA.md)
