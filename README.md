@@ -7,6 +7,7 @@
 [![Self-host RAM](https://img.shields.io/badge/self--host-%3C500%20MB%20RAM-0f172a.svg)](#try-it-locally)
 [![MCP OAuth 2.1](https://img.shields.io/badge/AI%20Coach-MCP%20OAuth%202.1-7c3aed.svg)](#connect-your-ai-coach-via-mcp-claude-desktop--codex--cursor--opencode)
 [![FIT Parser](https://img.shields.io/badge/Rust%20FIT-no%20Garmin%20SDK-ea580c.svg)](ARCHITECTURE.md)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-dream77r-endurance-hunters-3e68b1f6/badge.svg)](https://www.tensorblock.co/mcp/servers/github-dream77r-endurance-hunters-3e68b1f6)
 
 **[Try Live Demo (no signup)](https://endurance-hunters.ru/en/)** · **[Русская версия (endurance-hunters.ru)](docs/ru/README.md)** · **[Self-host in 3 commands](#try-it-locally)** · **[Architecture](ARCHITECTURE.md)** · **[Contributing](CONTRIBUTING.md)**
 
