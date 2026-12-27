@@ -18,6 +18,7 @@ export type Route =
   | { name: "pro" }
   | { name: "settings" }
   | { name: "admin" }
+  | { name: "agents" }
   | { name: "privacy" }
   | { name: "challenge"; slug: string }
   | { name: "coach"; coachId: string };
@@ -48,6 +49,8 @@ export function parseRoute(pathname: string): Route {
     case "/dream":
     case "/dream/":
       return { name: "admin" };
+    case "/ai":
+      return { name: "agents" };
     case "/privacy":
       return { name: "privacy" };
     default:

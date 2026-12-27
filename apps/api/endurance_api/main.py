@@ -205,7 +205,7 @@ def create_app(
     app.include_router(feedback.router, prefix="/api/v1")
 
     @app.middleware("http")
-    async def cache_control(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    async def response_headers(request: Request, call_next: RequestResponseEndpoint) -> Response:
         private = _private_path(request)
         try:
             response = await call_next(request)
@@ -223,6 +223,15 @@ def create_app(
             )
         if private:
             response.headers["Cache-Control"] = "no-store"
+        # Both FastAPI auth failures and JSON-RPC scope errors need the same discovery URL.
+        if request.url.path == "/api/mcp" or request.url.path.startswith("/api/v1/ai/context/"):
+            challenge = response.headers.get("WWW-Authenticate")
+            if challenge:
+                metadata = oauth.issuer(request) + oauth.MCP_METADATA
+                separator = " " if challenge == "Bearer" else ", "
+                response.headers["WWW-Authenticate"] = (
+                    f'{challenge}{separator}resource_metadata="{metadata}"'
+                )
         return response
 
     @app.exception_handler(RequestValidationError)

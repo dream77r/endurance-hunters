@@ -1,3 +1,4 @@
+import { AgentsPage } from "./pages/AgentsPage";
 import { renderToStaticMarkup } from "react-dom/server";
 import i18n from "./i18n";
 import { GuestWelcome } from "./components/GuestWelcome";
@@ -20,6 +21,7 @@ export async function renderPage(doc: Document, path: string, origin: string) {
       <a href={localizedPath(path, other)} hrefLang={other}>{other.toUpperCase()}</a>
     </div></header>
     {path.endsWith("/library") ? <MethodologyPage /> :
+      path.endsWith("/ai") ? <AgentsPage origin={origin} /> :
       path.endsWith("/privacy") ? <PrivacyPage /> : <GuestWelcome />}
     {!path.endsWith("/") && <footer className={PAGE + " flex flex-wrap gap-5 underline"}>
       <a href={localizedPath("/library", lang)}>{i18n.t("methodology.title")}</a>

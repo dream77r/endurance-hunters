@@ -21,6 +21,33 @@ from endurance_api.services.scoped_tokens import Scoped, authenticate
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 router = APIRouter()
 
+TITLES = {
+    "get_state_window": "Review daily recovery",
+    "get_training_history": "Read training history",
+    "get_methodology_guide": "Review training plans and methods",
+    "propose_plan_diff": "Save a training plan proposal",
+}
+
+
+def tool_descriptor(name: str) -> dict[str, Any]:
+    scope, description, schema = TOOLS[name]
+    read_only = scope.startswith("read:")
+    return {
+        "name": name,
+        "title": TITLES[name],
+        "description": description,
+        "inputSchema": schema,
+        "annotations": {
+            "title": TITLES[name],
+            "readOnlyHint": read_only,
+            # The only write appends a proposal. Applying it requires separate approval.
+            "destructiveHint": False,
+            "openWorldHint": False,
+            "idempotentHint": read_only,
+        },
+        "_meta": {"securitySchemes": [{"type": "oauth2", "scopes": [scope]}]},
+    }
+
 
 def error(identifier, code: int, message: str, data: object = None):
     detail = {"code": code, "message": message}
@@ -57,8 +84,9 @@ def dispatch(
     elif method == "tools/list":
         result = {
             "tools": [
-                {"name": name, "description": description, "inputSchema": schema}
-                for name, (_, description, schema) in TOOLS.items()
+                tool_descriptor(name)
+                for name, (scope, _, _) in TOOLS.items()
+                if scope in token.scopes
             ]
         }
     elif method == "tools/call":

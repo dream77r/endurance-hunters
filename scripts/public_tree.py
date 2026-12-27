@@ -7,6 +7,9 @@ import sys
 from pathlib import PurePosixPath
 
 REVIEWED = {
+    "integrations/claude/.claude-plugin/icon.png": (
+        "73b971e4210372204c41b54584b45fd09e6a84e384744d39011d543e79d05103"
+    ),
     "apps/web/public/preview-ru.png": (
         "8443a0af8e6223b9dd07d0d5c75c7c43509a6e2bfffc7b739c4a7ea46ed51244"
     ),

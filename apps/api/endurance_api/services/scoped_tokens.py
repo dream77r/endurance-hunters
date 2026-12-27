@@ -18,6 +18,7 @@ from endurance_api.models.coaching import CoachAthleteLink
 Scope = Literal["read:activities", "read:wellness", "read:plan", "propose:plan"]
 SCOPES = list(get_args(Scope))
 METADATA = "/.well-known/oauth-protected-resource"
+MCP_METADATA = METADATA + "/api/mcp"
 
 
 def digest(secret: str) -> bytes:
@@ -80,7 +81,7 @@ def authenticate(db: Session, raw: str | None) -> ApiToken:
     raise HTTPException(
         401,
         "Invalid or expired credentials",
-        headers={"WWW-Authenticate": f'Bearer resource_metadata="{METADATA}"'},
+        headers={"WWW-Authenticate": "Bearer"},
     )
 
 
@@ -100,9 +101,6 @@ def require(token: ApiToken, scope: Scope) -> None:
             403,
             "Insufficient scope",
             headers={
-                "WWW-Authenticate": (
-                    f'Bearer error="insufficient_scope", scope="{scope}", '
-                    f'resource_metadata="{METADATA}"'
-                )
+                "WWW-Authenticate": f'Bearer error="insufficient_scope", scope="{scope}"'
             },
         )

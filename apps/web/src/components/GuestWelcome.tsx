@@ -152,6 +152,7 @@ export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
           <a href={`${repo}/blob/main/CONTRIBUTING${docSuffix}`}>{t("publicPage.contribute")}</a>
           <a href={`${repo}/blob/main/LICENSE`}>AGPL-3.0-only</a>
           <Link to="/library">{t("publicPage.guide")}</Link>
+          <Link to="/ai">{t("agents.heading")}</Link>
         </nav>
       </section>
       <p className={`mt-4 ${MUTED}`}>
