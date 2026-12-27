@@ -5,6 +5,9 @@
 
 import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 
+import { useTranslation } from "react-i18next";
+import { localizedPath, publicLanguage } from "./publicPages";
+
 export type Route =
   | { name: "today" }
   | { name: "calendar" }
@@ -20,6 +23,7 @@ export type Route =
   | { name: "coach"; coachId: string };
 
 export function parseRoute(pathname: string): Route {
+  if (publicLanguage(pathname) === "en") pathname = localizedPath(pathname, "ru");
   const challenge = /^\/c\/([^/]+)\/?$/.exec(pathname);
   if (challenge) return { name: "challenge", slug: decodeURIComponent(challenge[1]) };
   const coach = /^\/coaches\/([^/]+)\/showcase\/?$/.exec(pathname);
@@ -77,6 +81,8 @@ export function navigate(to: string): void {
 type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { to: string };
 
 export function Link({ to, onClick, children, ...rest }: LinkProps) {
+  const { i18n } = useTranslation();
+  to = localizedPath(to, i18n.resolvedLanguage ?? "ru");
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.(event);
     if (

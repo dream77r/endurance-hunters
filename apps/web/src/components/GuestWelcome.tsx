@@ -19,7 +19,9 @@ type GuestWelcomeProps = {
 const statusRetryDelays = [1000, 4000, 10000];
 
 export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const repo = "https://github.com/dream77r/endurance-hunters";
+  const docSuffix = i18n.language === "ru" ? ".ru.md" : ".md";
   const [loginOpen, setLoginOpen] = useState(false);
   const [publicStatus, setPublicStatus] = useState<PublicStatus | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
@@ -74,8 +76,21 @@ export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
   return (
     <main className={PAGE}>
       <section className="rounded-[18px] border border-[var(--eh-border)] bg-[var(--eh-bg)] p-6 sm:p-8">
-        <h2 className="max-w-2xl text-2xl font-bold tracking-tight text-[var(--eh-ink)] sm:text-3xl">{t("morning.title")}</h2>
-        <p className={`mt-3 max-w-xl ${BODY}`}>{t("today.welcome")}</p>
+        <div className="grid items-center gap-6 md:grid-cols-[2fr_1fr]">
+          <div>
+            <h2 className="max-w-2xl text-2xl font-bold tracking-tight text-[var(--eh-ink)] sm:text-3xl">{t("publicPage.headline")}</h2>
+            <p className={`mt-3 max-w-xl ${BODY}`}>{t("publicPage.intro")}</p>
+          </div>
+          <aside className="hidden rounded-2xl bg-[var(--eh-subtle)] p-5 md:block">
+            <p className={MUTED}>{t("publicPage.sample")}</p>
+            <strong>{t("publicPage.session")}</strong>
+            <div className="my-3 h-1.5 rounded-full bg-[var(--eh-border)]">
+              <div className="h-full w-[95%] rounded-full bg-[var(--eh-salmon)]" />
+            </div>
+            <p className={BODY}>{t("publicPage.planned")} · {t("publicPage.actual")}</p>
+            <p className={MUTED}>{t("publicPage.note")}</p>
+          </aside>
+        </div>
 
         <div className="mt-6 flex flex-wrap items-start gap-3">
           {demoEnabled && !loginOpen && (
@@ -84,13 +99,13 @@ export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
               {t(demoBusy ? "guest.demoOpening" : "guest.tryDemo")}
             </button>
           )}
-          <AuthPanel
+          {import.meta.env.SSR ? <p className={MUTED}>{t("publicPage.js")}</p> : <AuthPanel
             journal
             open={loginOpen}
             setOpen={setLoginOpen}
             onChange={onSessionChange}
             serverStatus={publicStatus}
-          />
+          />}
         </div>
         {demoEnabled && !loginOpen && <p className={`mt-3 ${MUTED}`}>{t("guest.demoHint")}</p>}
         {demoError ? (
@@ -128,6 +143,17 @@ export function GuestWelcome({ onSessionChange }: GuestWelcomeProps) {
         ))}
       </section>
 
+      <section className="mt-6 space-y-2">
+        <h2>{t("publicPage.source")}</h2>
+        <p className={BODY}>{t("publicPage.sourceBody")}</p>
+        <nav className="flex flex-wrap gap-4 text-sm font-semibold underline underline-offset-4">
+          <a href={`${repo}/blob/main/README${docSuffix}`}>{t("publicPage.install")}</a>
+          <a href={repo}>{t("publicPage.code")}</a>
+          <a href={`${repo}/blob/main/CONTRIBUTING${docSuffix}`}>{t("publicPage.contribute")}</a>
+          <a href={`${repo}/blob/main/LICENSE`}>AGPL-3.0-only</a>
+          <Link to="/library">{t("publicPage.guide")}</Link>
+        </nav>
+      </section>
       <p className={`mt-4 ${MUTED}`}>
         <Link to="/privacy" className="underline">{t("privacy.link")}</Link>
       </p>

@@ -1,4 +1,30 @@
 {
+  "publicPage": {
+    "contribute": "Contributing",
+    "homeTitle": "Endurance Hunters — Open Source Training Log for Endurance Athletes",
+    "homeDescription": "Plan training and compare your workload with recovery. Import FIT, GPX and TCX files or host the training diary on your own server.",
+    "headline": "An open-source training diary for endurance athletes",
+    "intro": "Running, cycling, swimming and triathlon in one calendar. Check how you feel against today’s plan, then compare the session you completed with the one you planned.",
+    "sample": "Sample day",
+    "session": "Easy run",
+    "planned": "Planned · 40 min",
+    "actual": "Completed · 38 min",
+    "note": "Conversational pace, steady breathing.",
+    "source": "Host your own training diary",
+    "sourceBody": "The core is open source under AGPL-3.0-only. Install it with Docker and Docker Compose and choose where your training files live.",
+    "install": "Installation guide",
+    "code": "Source code",
+    "guide": "How to choose a season goal",
+    "libraryTitle": "Training season planner — Endurance Hunters",
+    "libraryDescription": "Choose your experience level and season goal. Learn how endurance, speed and power training differ.",
+    "goals": [
+      "Endurance. Track how much time you spend at an easy effort from week to week.",
+      "Speed. Compare your pace over repeats of the same length with equal rest.",
+      "Strength and power. On the bike, compare average power over intervals of the same duration."
+    ],
+    "privacyDescription": "Learn what Endurance Hunters stores, who can access your information and how you can manage your data.",
+    "js": "Enable JavaScript to sign in or use the interactive season planner."
+  },
   "weightLog": {
     "garminSource": "Garmin",
     "intervalsSource": "Intervals.icu",

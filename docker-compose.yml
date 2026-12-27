@@ -89,6 +89,9 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile.web
+      args:
+        SERVICE_ORIGIN: "${PUBLIC_ORIGIN:-${WEBAUTHN_ORIGIN:-}}"
+        VITE_PUBLIC_ORIGIN: "${VITE_PUBLIC_ORIGIN:-}"
     restart: unless-stopped
     depends_on:
       - api

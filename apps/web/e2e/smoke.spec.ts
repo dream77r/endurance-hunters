@@ -1,3 +1,5 @@
+import ru from "../src/locales/ru.json" with { type: "json" };
+import en from "../src/locales/en.json" with { type: "json" };
 import { expect, test, type Page } from "@playwright/test";
 
 type Locale = "ru" | "en";
@@ -22,7 +24,6 @@ const COPY: Record<Locale, {
   pick: string;
   wearables: string;
   garmin: string;
-  advanced: string;
   signOut: string;
   guestSignIn: string;
   loginRequired: string;
@@ -47,7 +48,6 @@ const COPY: Record<Locale, {
     pick: "Выбрать файлы",
     wearables: "Устройства и Apple Health",
     garmin: "Garmin Connect",
-    advanced: "Дополнительно",
     signOut: "Выйти",
     guestSignIn: "Войти",
     loginRequired: "Войдите, чтобы управлять настройками.",
@@ -72,7 +72,6 @@ const COPY: Record<Locale, {
     pick: "Choose files",
     wearables: "Devices and Apple Health",
     garmin: "Garmin Connect",
-    advanced: "More options",
     signOut: "Sign out",
     guestSignIn: "Sign in",
     loginRequired: "Sign in to manage settings.",
@@ -342,6 +341,7 @@ async function prepareGuest(page: Page, locale: Locale) {
 
 async function openDemo(page: Page, locale: Locale) {
   await page.getByRole("button", { name: COPY[locale].demo, exact: true }).click();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await expect(page.getByText(COPY[locale].readOnly, { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: COPY[locale].morning, level: 2 })).toBeVisible();
   await expect(page.getByRole("heading", { name: COPY[locale].stateTitle, exact: true })).toBeVisible();
@@ -385,18 +385,45 @@ test.describe("smoke", () => {
     await mockApi(page);
   });
 
+  test("public URLs set the language across reloads and history", async ({ page }) => {
+    await page.goto("/en/privacy");
+    await expect(page.getByRole("heading", { name: en.privacy.title })).toBeVisible();
+    await expect(page.getByRole("link", { name: en.privacy.back })).toHaveAttribute("href", "/en/");
+    await page.getByRole("button", { name: "RU", exact: true }).click();
+    await expect(page).toHaveURL(/\/privacy$/);
+    await expect(page.getByRole("heading", { name: ru.privacy.title })).toBeVisible();
+    await page.goBack();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.reload();
+    await expect(page.getByRole("heading", { name: en.privacy.title })).toBeVisible();
+    await page.goto("/library");
+    await expect(page.getByRole("heading", { name: ru.publicPage.guide })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+  });
+
+  test("an English diary at the root keeps English links and removes public metadata", async ({ page }) => {
+    await prepareGuest(page, "en");
+    await openDemo(page, "en");
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: COPY.en.morning, level: 2 })).toBeVisible();
+    await expect(page.locator('a[data-nav-key="library"]').first()).toHaveAttribute("href", "/en/library");
+    await expect(page.locator('link[rel=canonical],script[type="application/ld+json"]')).toHaveCount(0);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  });
+
   test("guest screen in ru switches to en without console errors", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     await prepareGuest(page, "ru");
     await expect(page.getByRole("heading", { name: "Endurance Hunters", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: COPY.ru.morning, level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: ru.publicPage.headline, level: 2 })).toBeVisible();
     await expect(page.getByRole("button", { name: COPY.ru.signIn, exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: COPY.ru.demo, exact: true })).toBeVisible();
     await expect(page.getByText(COPY.ru.demoHint, { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "EN", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(page.getByRole("heading", { name: COPY.en.morning, level: 2 })).toBeVisible();
+    await expect(page).toHaveURL(/\/en\/$/);
+    await expect(page.getByRole("heading", { name: en.publicPage.headline, level: 2 })).toBeVisible();
     await expect(page.getByRole("button", { name: COPY.en.signIn, exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: COPY.en.demo, exact: true })).toBeVisible();
     await expect(page.getByText(COPY.en.demoHint, { exact: true })).toBeVisible();
@@ -431,17 +458,21 @@ test.describe("smoke", () => {
       await expect(page).toHaveURL(/\/settings$/);
       await expect(page.getByRole("heading", { name: COPY[locale].settings, level: 2 })).toBeVisible();
       await expect(page.getByText(COPY[locale].quickStart, { exact: true })).toBeVisible();
+      const settings = (locale === "ru" ? ru : en).settings;
+      await expect(page.getByRole("heading", { name: COPY[locale].garmin, exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: settings.sourceFilesTitle }).click();
       await expect(page.getByRole("heading", { name: COPY[locale].uploadTitle, exact: true })).toBeVisible();
       await expect(page.getByText(COPY[locale].uploadHint, { exact: true })).toBeVisible();
       await expect(page.getByText(COPY[locale].pick, { exact: true })).toBeVisible();
       const fileInput = page.locator('input[type="file"][accept=".fit,.gpx,.tcx"]');
       await expect(fileInput).toBeAttached();
       await expect(fileInput).toBeEnabled();
+      await page.getByRole("tab", { name: settings.sourceCloudTitle }).click();
       await expect(page.getByText(COPY[locale].wearables, { exact: true })).toBeVisible();
-      await expect(page.getByRole("heading", { name: COPY[locale].garmin, exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: COPY[locale].advanced, exact: true })).toBeVisible();
+      await expect(page.getByRole("tab", { name: settings.navSystem, exact: true })).toBeVisible();
 
       await page.getByRole("button", { name: COPY[locale].signOut, exact: true }).click();
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
       await expect(page.getByText(COPY[locale].readOnly, { exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: COPY[locale].guestSignIn, exact: true })).toBeVisible();
       await expect(page.getByText(COPY[locale].loginRequired, { exact: true })).toBeVisible();
@@ -465,6 +496,9 @@ test.describe("smoke", () => {
 
       await openMenuAndNavigate(page, COPY[locale].settings);
       await expect(page.getByRole("heading", { name: COPY[locale].settings, level: 2 })).toBeVisible();
+      const settings = (locale === "ru" ? ru : en).settings;
+      await expect(page.getByRole("heading", { name: COPY[locale].garmin, exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: settings.sourceFilesTitle }).click();
       await expect(page.getByRole("heading", { name: COPY[locale].uploadTitle, exact: true })).toBeVisible();
       await expectNoHorizontalOverflow(page, `${locale} Settings`);
       expect(errors).toEqual([]);
