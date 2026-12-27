@@ -36,10 +36,10 @@ endurance-hunters/
 
 ### Public HTML and private sessions
 
-`corepack pnpm build` in `apps/web` renders the landing, library, AI connection guide and privacy policy in Russian and English from the local React components and translations. The build reads no training data. Caddy serves these eight documents, static assets and an explicit list of SPA routes. Unknown paths return 404. API authorization remains independent of crawler instructions. Shared challenge and coach pages use the unindexed shell.
+`corepack pnpm build` in `apps/web` renders the landing, library, calculators and converter, indoor workouts, AI connection guide and privacy policy in Russian and English from the local React components and translations. The build reads no training data. Caddy serves these twelve documents, static assets and an explicit list of SPA routes. Unknown paths return 404. API authorization remains independent of crawler instructions. Shared challenge and coach pages use the unindexed shell.
 The MCP server filters tool discovery by scope and checks access again on invocation. Wellness details and existing plan entries in previews each require their own read permission.
 
-Self-hosted builds default to `noindex` with no sitemap. Set the build argument `VITE_PUBLIC_ORIGIN` only for a public site (bare HTTPS origin, no trailing slash). Compose passes it through from the environment. Rebuild to change the origin. The sitemap lists only the eight public URLs. The wildcard rule permits search crawlers on public pages and the separate GPTBot rule opts out of training. Run `node scripts/check-public.mjs` from `apps/web` with the same environment and Caddy on PATH to check local HTTP responses.
+Self-hosted builds default to `noindex` with no sitemap. Set the build argument `VITE_PUBLIC_ORIGIN` only for a public site (bare HTTPS origin, no trailing slash). Compose passes it through from the environment. Rebuild to change the origin. The sitemap lists only the twelve public URLs. The wildcard rule permits search crawlers on public pages and the separate GPTBot rule opts out of training. Run `node scripts/check-public.mjs` from `apps/web` with the same environment and Caddy on PATH to check local HTTP responses.
 
 For the official service origins only, the Docker build defaults to the public .ru domain independently of the OAuth issuer.
 

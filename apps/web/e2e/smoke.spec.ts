@@ -385,6 +385,24 @@ test.describe("smoke", () => {
     await mockApi(page);
   });
 
+  test("guest tools and downloadable rides work without a diary", async ({ page }) => {
+    await page.goto("/en/");
+    await page.getByRole("link", { name: en.tools.heading }).click();
+    await expect(page).toHaveURL(/\/en\/tools$/);
+    await page.getByLabel(en.tools.distance, { exact: true }).fill("5");
+    await expect(page.locator("#run [role=status]")).toContainText("10:00");
+    await expect(page.locator("#power [role=status]")).toContainText("3.2");
+    expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+    await page.goto("/");
+    await page.getByRole("link", { name: ru.workouts.heading }).click();
+    await expect(page).toHaveURL(/\/workouts$/);
+    await expect(page.locator("main a[download]")).toHaveCount(8);
+    const download = page.waitForEvent("download");
+    await page.locator('a[download="canal.zwo"]').click();
+    expect((await download).suggestedFilename()).toBe("canal.zwo");
+    expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+  });
+
   test("public URLs set the language across reloads and history", async ({ page }) => {
     await page.goto("/en/privacy");
     await expect(page.getByRole("heading", { name: en.privacy.title })).toBeVisible();

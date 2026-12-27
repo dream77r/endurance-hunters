@@ -1,4 +1,83 @@
 {
+  "install": {
+    "heading": "Install calculators for your AI assistant",
+    "intro": "Choose one method. Calculators work without access to your diary.",
+    "repo": "Endurance Hunters Tools setup and source code on GitHub",
+    "skills": "From your project folder, list the available skills and review their instructions. The second command installs three calculators for OpenCode in the project. For another client, replace opencode with codex, cursor, github-copilot or gemini-cli.",
+    "codex": "Add the project’s plugin repository, then install the calculator package. It contains no MCP configuration.",
+    "bb": "The plugin adds five skills and three local tools. Try asking your agent to call endurance_watts_per_kg with 240 W and 75 kg. Expect 3.2 W/kg."
+  },
+  "tools": {
+    "heading": "Running, cycling and triathlon calculators",
+    "intro": "Plan your splits, calculate watts per kilogram or estimate your finish time. All calculators and the TCX to GPX converter run in your browser without an account.",
+    "run": "Running pace and splits",
+    "runHelp": "Divide finish time by distance for an even pace. To run 10 km in 50 minutes, aim for 5:00 per kilometre. The table shows elapsed time from the start at each marker.",
+    "distance": "Distance, km",
+    "time": "Time, h:mm:ss",
+    "step": "Split length, km",
+    "pace": "Pace",
+    "speed": "Speed",
+    "km": "km",
+    "kph": "km/h",
+    "perKm": "min/km",
+    "elapsed": "Elapsed",
+    "runError": "Enter a distance up to 500 km and a positive time in h:mm:ss or mm:ss.",
+    "power": "Cycling power-to-weight ratio",
+    "powerHelp": "Divide power by rider weight, excluding the bike. For example, 240 W at 75 kg gives 3.20 W/kg. Compare efforts of equal duration.",
+    "watts": "Power, W",
+    "weight": "Weight, kg",
+    "ratio": "W/kg",
+    "powerError": "Enter positive values for power and weight.",
+    "tri": "Triathlon finish time",
+    "triHelp": "Choose a distance and enter your swim pace, bike speed and run pace. Include time for changing gear in transitions T1 and T2.",
+    "course": "Course (swim / bike / run)",
+    "m": "m",
+    "swimPace": "Swim, min:ss/100 m",
+    "bikeSpeed": "Bike, km/h",
+    "runPace": "Run, min:ss/km",
+    "t1": "T1, min:ss",
+    "t2": "T2, min:ss",
+    "swim": "Swim",
+    "bike": "Bike",
+    "running": "Run",
+    "finish": "Finish",
+    "triError": "Enter a positive pace and speed. Use mm:ss for time and 0:00 to skip a transition.",
+    "convert": "TCX to GPX converter",
+    "convertHelp": "Choose a TCX file up to 5 MB containing a GPS track. The browser keeps coordinates, time and elevation in GPX and leaves out heart rate and power. The file stays on your device. Check which locations the route reveals before sharing.",
+    "choose": "Choose TCX",
+    "download": "Download GPX",
+    "busy": "Reading track…",
+    "fileError": "Could not read the track. Check that the TCX contains GPS points and is no larger than 5 MB."
+  },
+  "workouts": {
+    "heading": "Indoor cycling workouts",
+    "intro": "Four Endurance Hunters rides from 25 to 60 minutes. Download ZWO for Zwift or MRC for other training apps. No account required.",
+    "guide": "Bar width shows time and height shows power as a percentage of your functional threshold power (FTP). With an FTP of 200 W, a 70% block means 140 W.",
+    "duration": "{{minutes}} min",
+    "step": "{{minutes}} min at {{percent}}% FTP",
+    "details": "All intervals",
+    "download": "Download {{format}}",
+    "import": "How to import a workout",
+    "zwift": "On Mac or PC, copy the ZWO file into the folder named after your numeric ID inside Zwift/Workouts. Restart Zwift.",
+    "trainerday": "Open the new workout editor on the website, import the ZWO or MRC file and save the workout.",
+    "intervals": "Choose a folder in your workout library and drag ZWO or MRC files onto the import area. You can add several files at once.",
+    "canal": {
+      "title": "Canal path",
+      "description": "An easy spin with a steady middle. Two short steps lead into 12 minutes at 62% FTP."
+    },
+    "hills": {
+      "title": "Three hills",
+      "description": "Three 5-minute climbs at 82% FTP with 3 minutes of easy spinning between climbs."
+    },
+    "ridge": {
+      "title": "Ridge line",
+      "description": "Ride for 3, 5 and 7 minutes at 90% FTP. Each effort lasts a little longer at the same power."
+    },
+    "coast": {
+      "title": "Coast road",
+      "description": "Two long endurance blocks. Ride 18 minutes at 68% FTP, spin easily for 4 minutes, then ride another 18 minutes at 73%."
+    }
+  },
   "agents": {
     "heading": "Connect an AI assistant to your training log",
     "intro": "Calculate pace without signing in or connect Endurance Hunters to ChatGPT, Claude and other assistants via MCP to review your training week.",

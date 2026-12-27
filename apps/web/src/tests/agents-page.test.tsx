@@ -29,3 +29,20 @@ it("does not send self-hosted users to the public diary", () => {
     expect(examples.bb).toContain("--home project");
   }
 });
+
+it.each(["ru", "en"])("offers local calculator installs without a hosted diary (%s)", async lang => {
+  await i18n.changeLanguage(lang);
+  const { container } = render(<AgentsPage origin="https://example.org" />);
+  expect(container.querySelector('a[href$="/tools"]')).toHaveAttribute("href", lang === "en" ? "/en/tools" : "/tools");
+  const section = container.querySelector("#install")!;
+  expect(section.querySelector("a")).toHaveAttribute("href", "https://github.com/dream77r/endurance-hunters-tools");
+  expect(section.textContent).not.toContain("install.");
+  expect(section.textContent).not.toContain("endurance-hunters.org");
+  expect(Array.from(section.querySelectorAll("pre"), pre => pre.textContent)).toEqual([
+    "npx skills@1.12.2 add dream77r/endurance-hunters --list",
+    "npx skills@1.12.2 add dream77r/endurance-hunters -a opencode --skill running-pace watts-per-kg triathlon-splits",
+    "codex plugin marketplace add dream77r/endurance-hunters-tools@v0.1.0",
+    "codex plugin add endurance-hunters-calculators@endurance-tools",
+    "bb plugin install git:https://github.com/dream77r/endurance-hunters-tools.git@v0.1.0",
+  ]);
+});
