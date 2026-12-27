@@ -1,0 +1,12 @@
+{
+  "name": "endurance-hunters",
+  "version": "0.1.0",
+  "description": "Review a training week, compare planned and completed sessions, and calculate running pace, cycling power-to-weight and triathlon splits.",
+  "author": { "name": "Endurance Hunters", "url": "https://endurance-hunters.ru/" },
+  "homepage": "https://endurance-hunters.ru/en/",
+  "privacyPolicyUrl": "https://endurance-hunters.ru/en/privacy",
+  "icon": "./.claude-plugin/icon.png",
+  "repository": "https://github.com/dream77r/endurance-hunters",
+  "license": "AGPL-3.0-only",
+  "keywords": ["running", "cycling", "swimming", "triathlon", "training diary"]
+}

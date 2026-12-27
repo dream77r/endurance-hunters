@@ -34,7 +34,7 @@ try {
       if (attempt === 49) throw err;
     }
   }
-  const paths = ["/", "/library", "/privacy", "/en/", "/en/library", "/en/privacy"];
+  const paths = ["/", "/library", "/privacy", "/ai", "/en/", "/en/library", "/en/privacy", "/en/ai"];
   const robots = await get("/robots.txt");
   assert.match(robots.headers.get("content-type"), /^text\/plain/);
   const rules = await robots.text();
@@ -54,6 +54,7 @@ try {
     const doc = new JSDOM(await (await get(path)).text()).window.document;
     assert.equal(doc.documentElement.lang, path.startsWith("/en/") ? "en" : "ru");
     assert.ok(doc.querySelector("main").textContent.length > 200, path);
+    if (path.endsWith("/ai")) assert.ok(doc.querySelector("#support a[href]"));
     assert.ok(doc.querySelectorAll("h1").length === 1);
     assert.equal(doc.querySelector("link[rel=canonical]")?.href, origin ? origin + path : undefined);
     assert.equal(doc.querySelectorAll("link[hreflang]").length, origin ? 3 : 0);

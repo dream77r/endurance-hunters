@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dream77r/endurance-hunters",
+  "title": "Endurance Hunters",
+  "description": "Read endurance workouts, wellness and plans with consent. Propose plan changes for approval.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/dream77r/endurance-hunters",
+    "source": "github"
+  },
+  "websiteUrl": "https://endurance-hunters.ru/en/",
+  "icons": [
+    {
+      "src": "https://endurance-hunters.ru/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://endurance-hunters.org/api/mcp"
+    }
+  ]
+}

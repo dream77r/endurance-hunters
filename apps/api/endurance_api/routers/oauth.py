@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from endurance_api.core.db import DB
 from endurance_api.core.security import Actor
 from endurance_api.models.api_tokens import AuthorizationCode, OAuthClient
-from endurance_api.services.scoped_tokens import METADATA, SCOPES, digest, issue
+from endurance_api.services.scoped_tokens import MCP_METADATA, METADATA, SCOPES, digest, issue
 
 router = APIRouter()
 OAUTH = "/api/v1/oauth"
@@ -32,7 +32,7 @@ def issuer(request: Request) -> str:
 
 
 @router.get(METADATA)
-@router.get(METADATA + "/api/mcp")
+@router.get(MCP_METADATA)
 def protected_resource(request: Request):
     base = issuer(request)
     return {

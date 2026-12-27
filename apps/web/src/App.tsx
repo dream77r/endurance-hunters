@@ -1,3 +1,4 @@
+import { AgentsPage } from "./pages/AgentsPage";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -293,6 +294,8 @@ export default function App() {
             />
           ) : route.name === "admin" ? (
             <AdminPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
+          ) : route.name === "agents" ? (
+            <AgentsPage origin={import.meta.env.VITE_PUBLIC_ORIGIN ?? ""} />
           ) : route.name === "privacy" ? (
             <PrivacyPage />
           ) : (

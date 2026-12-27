@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "endurance-hunters": {
+      "type": "http",
+      "url": "https://endurance-hunters.org/api/mcp"
+    }
+  }
+}

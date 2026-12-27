@@ -1,4 +1,21 @@
 {
+  "agents": {
+    "heading": "Connect an AI assistant to your training log",
+    "intro": "Calculate pace without signing in or connect Endurance Hunters to ChatGPT, Claude and other assistants via MCP to review your training week.",
+    "local": "Calculations without a diary",
+    "pace": "“I ran 10 km in 50 minutes. What was my pace?” The answer is 5 minutes per kilometre. Pace, watts per kilogram and triathlon splits only need the numbers you type in chat.",
+    "skills": "Browse five open skills on GitHub",
+    "connect": "Connect via MCP",
+    "hosted": "The hosted diary uses the .org server address below with Streamable HTTP.",
+    "self": "Replace your-domain.example with your own server host. Check the address in diary settings.",
+    "web": "In ChatGPT on the web, create an app in developer mode. In Claude, add a custom connector. Paste the URL and choose OAuth if prompted. Availability depends on your plan and workspace settings. Expand a client below for more examples.",
+    "access": "First request and permissions",
+    "consent": "Sign in on the diary site. History only requires read:activities. Cancel if the client asks for more than you need. The assistant receives full pages of records, including names, tags and workouts outside the requested week.",
+    "try": "“Total my training time by sport for last week. Flag days with no records. Leave my plan unchanged.”",
+    "stop": "Reading plans requires read:plan and wellness data requires read:wellness. Plan proposals require confirmation. Revoke access in diary settings.",
+    "support": "Support",
+    "safe": "Include your client and the step that failed. Issues are public. Keep passwords, tokens, routes and workout files private."
+  },
   "publicPage": {
     "contribute": "Contributing",
     "homeTitle": "Endurance Hunters — Open Source Training Log for Endurance Athletes",

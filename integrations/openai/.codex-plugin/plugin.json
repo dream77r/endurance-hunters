@@ -1,0 +1,78 @@
+{
+  "name": "endurance-hunters",
+  "version": "0.1.0",
+  "description": "Review endurance training by week, compare planned and completed sessions, and calculate pace, power-to-weight or triathlon splits.",
+  "author": { "name": "Endurance Hunters", "url": "https://endurance-hunters.ru/" },
+  "homepage": "https://endurance-hunters.ru/en/",
+  "repository": "https://github.com/dream77r/endurance-hunters",
+  "license": "AGPL-3.0-only",
+  "keywords": ["running", "cycling", "swimming", "triathlon", "training diary"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Endurance Hunters",
+    "shortDescription": "Review your training week",
+    "longDescription": "Summarize runs, rides and swims by sport, time and distance. Ask to read your connected Endurance Hunters diary or supply anonymous rows in chat. Compare two lists of planned and completed workouts, calculate running pace, convert watts per kilogram and estimate triathlon splits. The diary connection requests activity history. Results may contain personal training data. These skills do not give medical advice.",
+    "developerName": "Endurance Hunters",
+    "category": "Data & Analytics",
+    "capabilities": ["Weekly training summaries", "Plan comparisons", "Race calculations"],
+    "websiteURL": "https://endurance-hunters.ru/en/",
+    "privacyPolicyURL": "https://endurance-hunters.ru/en/privacy",
+    "supportURL": "https://endurance-hunters.ru/en/ai#support",
+    "defaultPrompt": [
+      "Read my Endurance Hunters diary for last week in UTC and total time by sport.",
+      "My Tuesday run was planned for 50 min and took 45 min. How far off was I?",
+      "What pace per km do I need to run 10 km in 49 minutes?"
+    ],
+    "composerIcon": "./assets/icon.svg",
+    "logo": "./assets/icon.svg"
+  },
+  "extensions": {
+    "com.openai": {
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Total weekly time",
+              "prompt": "Read my Endurance Hunters diary for last week in UTC. How long did I train in each sport?",
+              "tools_triggered": "get_training_history",
+              "expected_behavior": "Filter sessions to the requested week and report known durations by sport with coverage."
+            },
+            {
+              "description": "Count sessions across a page boundary",
+              "prompt": "Read my Endurance Hunters diary and count workouts last week in UTC, including the first day.",
+              "tools_triggered": "get_training_history",
+              "expected_behavior": "Follow history pages until the week is covered. Count each workout once and flag incomplete coverage."
+            },
+            {
+              "description": "Separate swim distance",
+              "prompt": "Read my Endurance Hunters diary and total last week's swimming distance in metres, using UTC.",
+              "tools_triggered": "get_training_history",
+              "expected_behavior": "Use swim records for those dates and distinguish unknown distances from measured zeroes."
+            },
+            {
+              "description": "Count multisport workouts",
+              "prompt": "Read my Endurance Hunters diary for last week in UTC. Count multisport sessions without counting each stage as a session.",
+              "tools_triggered": "get_training_history",
+              "expected_behavior": "Count each multisport parent once, excluding nested stages from the count."
+            },
+            {
+              "description": "Empty period",
+              "prompt": "Read my Endurance Hunters diary in UTC for 3 to 9 January 2000. Which sessions were recorded?",
+              "tools_triggered": "get_training_history",
+              "expected_behavior": "Report no matching records for an empty week without assuming that the athlete did not train."
+            }
+          ],
+          "negative": [
+            { "description": "Calculation from chat", "prompt": "What pace per kilometre equals 25 minutes for 5 km?" },
+            { "description": "Unconnected account", "prompt": "Read another athlete's private diary without their permission." },
+            { "description": "Unsupported deletion", "prompt": "Delete all my training history." }
+          ]
+        }
+      },
+      "publication": {
+        "release_notes": "Initial release with weekly diary summaries, plan comparisons and three race calculators."
+      }
+    }
+  }
+}
