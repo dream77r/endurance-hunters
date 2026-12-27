@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — Endurance Hunters
 
-[Русская версия (полный технический справочник)](ARCHITECTURE.ru.md)
+[Русская версия (полный технический справочник)](docs/ru/ARCHITECTURE.md)
 
 Open-Core monorepo for endurance sports (running, triathlon, cycling, swimming).
 The open core is licensed under **AGPL-3.0-only** (`LICENSE`, with dual-licensing preserved via [CLA.md](CLA.md)). Proprietary cloud extensions live strictly in `/ee` and plug in through `ExtensionRegistry`; the AGPL core never imports `/ee`.
