@@ -222,8 +222,8 @@ SCIENCE_CARDS: tuple[ScienceCard, ...] = (
         ),
         evidence_level="high",
         sources=(
-            "https://pubmed.ncbi.nlm.nih.gov/19955749/",
-            "https://pubmed.ncbi.nlm.nih.gov/24002340/",
+            "https://pubmed.ncbi.nlm.nih.gov/20861519/",
+            "https://pubmed.ncbi.nlm.nih.gov/24550842/",
         ),
         related_axes=("polarized_80_20", "linear"),
     ),
@@ -237,7 +237,7 @@ SCIENCE_CARDS: tuple[ScienceCard, ...] = (
             "planned unloading.",
         ),
         evidence_level="moderate",
-        sources=("https://pubmed.ncbi.nlm.nih.gov/20199124/",),
+        sources=("https://pubmed.ncbi.nlm.nih.gov/20199119/",),
         related_axes=("block", "pyramidal"),
     ),
     ScienceCard(
@@ -253,10 +253,7 @@ SCIENCE_CARDS: tuple[ScienceCard, ...] = (
             "beginners is unproven and needs coach supervision.",
         ),
         evidence_level="emerging",
-        sources=(
-            "https://pubmed.ncbi.nlm.nih.gov/24921787/",
-            "https://pubmed.ncbi.nlm.nih.gov/33633320/",
-        ),
+        sources=("https://pubmed.ncbi.nlm.nih.gov/36900796/",),
         related_axes=("norwegian_threshold", "block"),
     ),
     ScienceCard(
@@ -269,7 +266,7 @@ SCIENCE_CARDS: tuple[ScienceCard, ...] = (
             "at the target race.",
         ),
         evidence_level="high",
-        sources=("https://pubmed.ncbi.nlm.nih.gov/12679161/",),
+        sources=("https://pubmed.ncbi.nlm.nih.gov/12840640/",),
         related_axes=("pyramid", "linear"),
     ),
     ScienceCard(
@@ -286,8 +283,8 @@ SCIENCE_CARDS: tuple[ScienceCard, ...] = (
         ),
         evidence_level="moderate",
         sources=(
-            "https://pubmed.ncbi.nlm.nih.gov/24334206/",
-            "https://pubmed.ncbi.nlm.nih.gov/29470818/",
+            "https://pubmed.ncbi.nlm.nih.gov/23914932/",
+            "https://pubmed.ncbi.nlm.nih.gov/24532151/",
         ),
         related_axes=("strength_power", "sweet_spot"),
     ),
