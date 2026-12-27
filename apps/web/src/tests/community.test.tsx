@@ -128,8 +128,8 @@ it("allows an existing hub athlete to approve codes manually and revoke a diary"
     return answer({ ok: true });
   });
   render(<CommunityPage hasSession />);
-  fireEvent.click(await screen.findByText("Linked devices"));
-  fireEvent.change(screen.getByLabelText("Device code"), { target: { value: "abcd123456" } });
+  fireEvent.click(await screen.findByText("Linked journals"));
+  fireEvent.change(screen.getByLabelText("Code from another journal"), { target: { value: "abcd123456" } });
   expect(fetch.mock.calls.some(([path]) => path.endsWith("/approve"))).toBe(false);
   fireEvent.click(screen.getByText("Allow access"));
   expect(await screen.findByText("Tablet")).toBeVisible();
