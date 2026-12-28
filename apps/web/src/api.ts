@@ -571,6 +571,7 @@ export type PrivacyZone = {
 };
 
 export type Club = {
+  owner?: boolean;
   id: string;
   slug: string;
   name: string;
@@ -582,6 +583,7 @@ export type Club = {
 export type ChallengeMode = string;
 
 export type Challenge = {
+  progress_value?: number | null;
   id: string;
   club_id: string;
   slug: string;
