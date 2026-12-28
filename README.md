@@ -72,7 +72,7 @@ The server administrator can see registered email addresses, AI providers and mo
 
 ### Connect your AI coach via MCP (Claude Desktop / Codex / Cursor / OpenCode)
 
-[Hosted diary setup](https://endurance-hunters.ru/en/ai) · [Five skills and installation](integrations/TOOLS.md)
+[Hosted diary setup](https://endurance-hunters.ru/en/ai) · [Eleven skills and 23 calculators](integrations/TOOLS.md)
 
 Calculate pace, watts per kilogram and triathlon splits from numbers in chat. Install the three skills in your project and choose your client when prompted.
 

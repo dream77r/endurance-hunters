@@ -14,6 +14,7 @@ SERVER = "https://endurance-hunters.org/api/mcp"
 OAUTH = "https://endurance-hunters.org/api/v1/oauth/"
 SITE = "https://endurance-hunters.ru/en/"
 CALCULATORS = {
+    "sports-tools",
     "running-pace",
     "triathlon-splits",
     "watts-per-kg",
@@ -56,6 +57,11 @@ class Packages(unittest.TestCase):
         self.assertTrue(plugin["author"]["name"] and plugin["description"])
         skills = CALCULATORS | ({"training-week", "plan-vs-actual", "race-preparation"} if connected else set())
         expected = {"LICENSE", manifest}
+        if claude:
+            skills.discard("sports-tools")
+        else:
+            for name in ("engine.ts", "catalog.ts", "registry.ts", "schema.ts", "cli.ts"):
+                expected.add("skills/sports-tools/scripts/" + name)
         for name in skills:
             path = f"skills/{name}/SKILL.md"
             expected.add(path)

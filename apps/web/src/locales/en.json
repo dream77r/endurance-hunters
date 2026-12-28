@@ -107,12 +107,14 @@
   },
   "install": {
     "heading": "Use Endurance Hunters Tools in chat",
-    "intro": "A skill gives your assistant instructions, for example how to build an interval workout. The BB plugin also includes three calculators that run directly in BB. They work without your diary. Your AI provider can see what you type in chat.",
+    "intro": "Ask for a one-hour ride at an FTP of 250 W. A skill tells the assistant how to assemble the intervals. A calculator computes target watts. You can work without a diary. Your AI provider sees your chat messages.",
     "repo": "Endurance Hunters Tools setup and source code on GitHub",
-    "skills": "Run the first command in your project folder to list available skills. The second installs three skills in OpenCode for running pace, watts per kilogram and triathlon times. For another assistant, replace opencode with codex, cursor, github-copilot or gemini-cli.",
-    "codex": "The first command adds the project marketplace. The second installs 7 skills without a diary connection. Use them to calculate swim pace, build a workout or prepare intervals for export.",
-    "bb": "The plugin adds 10 skills and three local calculators for running pace, watts per kilogram and triathlon finish time including both transitions. After installation, ask “What is my power-to-weight ratio at 240 W and 75 kg?” The assistant can call the calculator and return 3.20 W/kg.",
-    "fullCodex": "For weekly reviews, plan comparisons and race preparation, replace the second command with the one below. The full package includes 10 skills. You must separately authorize access to your hosted diary via MCP."
+    "skills": "The first command lists the skills. The second installs calculations, workout planning and export for OpenCode. Script execution requires Node.js 22.24 or later. See the Tools repository for local MCP setup.",
+    "codex": "The first command adds the marketplace. The second installs 8 skills without a diary connection. To run the 23 calculators, your assistant needs local script access and Node.js 22.24 or later.",
+    "bb": "BB includes 11 skills and 23 calculators for running, cycling, swimming and triathlon. Ask “What is my power-to-weight ratio at 240 W and 75 kg?” The result is 3.20 W/kg.",
+    "fullCodex": "For weekly reviews, plan comparisons and race preparation, replace the second command with the one below. The full package includes 11 skills. You must separately authorize access to your hosted diary via MCP.",
+    "workout": "To take a ride from chat to Zwift, ask for intervals in seconds@percent FTP format, for example 600@50,2400@80,600@50. Paste the list into the builder and download the ZWO file.",
+    "openBuilder": "Open the cycling workout builder"
   },
   "tools": {
     "heading": "Running, cycling, swimming and triathlon calculators",
@@ -135,7 +137,7 @@
     "watts": "Power, W",
     "weight": "Weight, kg",
     "ratio": "W/kg",
-    "powerError": "Enter positive values for power and weight.",
+    "powerError": "Enter power of at least zero and a weight above zero.",
     "tri": "Triathlon finish time",
     "triHelp": "Choose a distance and enter your swim pace, bike speed and run pace. Include time for changing gear in transitions T1 and T2.",
     "course": "Course (swim / bike / run)",
@@ -243,7 +245,7 @@
     "intro": "Calculate running pace, watts per kilogram or triathlon times in chat with Endurance Hunters Tools for BB or Codex. Connect your diary via MCP to review workouts.",
     "local": "Calculate in your browser",
     "pace": "All website tools work without a plugin. Enter your power and weight to get watts per kilogram, or use your 400 m and 200 m swim times to calculate critical swim speed.",
-    "skills": "Browse all 10 skill instructions on GitHub",
+    "skills": "Browse all 11 skill instructions on GitHub",
     "connect": "Connect via MCP",
     "hosted": "The hosted diary uses the .org server address below with Streamable HTTP.",
     "self": "Replace your-domain.example with your own server host. Check the address in diary settings.",
@@ -2978,7 +2980,12 @@
     "start": "Start (local time)",
     "calendar": "Choose a date and time for an ICS calendar event.",
     "invalidStart": "Check the date and local time.",
-    "noScript": "Editing requires JavaScript. Sample downloads are available below."
+    "noScript": "Editing requires JavaScript. Sample downloads are available below.",
+    "fromChat": "Paste intervals from chat",
+    "paste": "Interval list",
+    "pasteHint": "Enter seconds and FTP percentage separated by @. For example, 600@50 means 10 minutes at 50% FTP. Separate intervals with commas. Check the chart before downloading your Zwift file.",
+    "pasteError": "Check the seconds@percent format. Use up to 100 intervals, each 1–10,859 seconds at 1–300% FTP.",
+    "apply": "Replace current intervals"
   },
   "widgets": {
     "heading": "Sports widgets for club and race websites",

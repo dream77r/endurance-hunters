@@ -5,6 +5,14 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
+LAB = ROOT.parent / "apps/web/src/tools/lab"
+SCRIPTS = {
+    "engine.ts": LAB / "engine.ts",
+    "catalog.ts": LAB / "catalog.ts",
+    "registry.ts": ROOT / "bb/registry.ts",
+    "schema.ts": ROOT / "bb/schema.ts",
+    "cli.ts": ROOT / "bb/cli.ts",
+}
 CALCULATORS = (
     "running-pace",
     "triathlon-splits",
@@ -21,6 +29,9 @@ def build(target: str, output: Path) -> None:
     source = ROOT / target
     skills = CALCULATORS if target == "calculators" else ALL_SKILLS
     files = {f"skills/{name}/SKILL.md": ROOT / "skills" / name / "SKILL.md" for name in skills}
+    if target != "claude":
+        files["skills/sports-tools/SKILL.md"] = ROOT / "skills/sports-tools/SKILL.md"
+        files.update({f"skills/sports-tools/scripts/{name}": file for name, file in SCRIPTS.items()})
     files["LICENSE"] = ROOT.parent / "LICENSE"
     if target != "calculators":
         files[".mcp.json"] = source / ".mcp.json"

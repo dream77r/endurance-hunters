@@ -1,9 +1,9 @@
 # Endurance Hunters integrations
 
-The [skills](skills/) work in English and Russian. Only `training-week`
-offers a diary lookup, and only when the user requests it. The other skills
+The [skills](skills/) work in English and Russian. Only `training-week` and
+`race-preparation` offer a diary lookup, and only when the user requests it. The other skills
 work from numbers or anonymous rows in chat. For example, “What pace gives
-me 50 minutes for 10 km?” should yield 5:00/km without any tool call.
+me 50 minutes for 10 km?” should yield 5:00/km without a diary connection.
 
 ## Pick an integration
 
@@ -33,9 +33,9 @@ python3 integrations/build.py "$out"
 
 | Output | Contents | Intended use |
 | --- | --- | --- |
-| `endurance-hunters-openai.zip` | Five skills and OAuth MCP configuration | ChatGPT and Codex, shared directory |
-| `endurance-hunters-calculators.zip` | Running pace, cycling W/kg and triathlon splits | Standalone ChatGPT and Codex skills, no MCP |
-| `endurance-hunters-claude.zip` | Five skills, MCP configuration, icon and README | Claude and Claude Code |
+| `endurance-hunters-openai.zip` | Eleven skills, 23 local calculations and OAuth MCP configuration | ChatGPT and Codex, shared directory |
+| `endurance-hunters-calculators.zip` | Eight standalone skills for calculations, workouts and file migration | Standalone ChatGPT and Codex skills, no MCP |
+| `endurance-hunters-claude.zip` | Ten skills, MCP configuration, icon and README | Claude and Claude Code |
 | [server.json](server.json) | Streamable HTTP remote with GitHub namespace | Official MCP Registry, outside the ZIPs |
 
 Use the built ZIPs. The source directories contain only the files specific
@@ -133,7 +133,7 @@ npm run typecheck
 bb plugin build
 ```
 
-The export contains an allowlist of BB source files, the license, five skills and two Codex packages. Only the connected Codex package includes an MCP configuration. The BB tools calculate from their arguments locally. They do not use the network, account credentials or diary access. Check the release repository with `bb plugin publish --check` before tagging. The application release and the tool distribution have independent version histories.
+The integrator sources in `bb/` are templates. The export adds the web calculation engine and contains an allowlist of BB source files, the license, eleven skills and two Codex packages. Only the connected Codex package includes an MCP configuration. The BB tools calculate from their arguments locally. They do not use the network, account credentials or diary access. Check the release repository with `bb plugin publish --check` before tagging. The application release and the tool distribution have independent version histories.
 
 ## Offline packs for clubs
 
