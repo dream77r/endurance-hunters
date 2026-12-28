@@ -1,9 +1,29 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import "../i18n";
 import { ProAnalyticsPage } from "../pages/ProAnalyticsPage";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it.each([true, false])("opens the workout linked from a medal even after selecting a recent workout (in list: %s)", async inList => {
+  const recent = { id: "recent", sport: "run", start_at: "2026-12-01", duration_sec: 1800 };
+  const first = { ...recent, id: "first", start_at: "2020-01-01" };
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.includes("/activities?limit=")) return Response.json({ items: inList ? [recent, first] : [recent] });
+    if (path.endsWith("/activities/first")) return Response.json(first);
+    return Response.json({}, { status: 404 });
+  }));
+  const url = window.location.href;
+  try {
+    const page = render(<ProAnalyticsPage hasSession initialTab="session" />);
+    expect(await screen.findByLabelText("Тренировка для разбора")).toHaveValue("recent");
+    history.replaceState(null, "", "/pro?activity=first");
+    page.rerender(<ProAnalyticsPage hasSession initialTab="session" />);
+    await waitFor(() => expect(screen.getByLabelText("Тренировка для разбора")).toHaveValue("first"));
+  } finally {
+    history.replaceState(null, "", url);
+  }
+});
 
 it("uses the chosen workout and leaves gaps in its published route", async () => {
   const cards = ["a", "b"].map((id, n) => ({ id, activity_id:id, caption:id, sport:"run",

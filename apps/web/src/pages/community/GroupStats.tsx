@@ -15,11 +15,15 @@ export type SportStats = {
 export function GroupStats({ data, clubs, run, withdrawals }: {
   data: GroupData; clubs: Club[]; run: Run; withdrawals?: (string | null)[];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [selection, setSelection] = useState(new URLSearchParams(location.search).get("group"));
   const club = clubs.find(c => c.id === selection);
   const stats = club?.stats ?? data.global_stats;
-  const visits = clubs.flatMap(c => c.events).filter(e => e.attended).length;
+  const attended = clubs.flatMap(c => c.events).filter(e => e.attended)
+    .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+  const visits = attended.length;
+  const visitDate = (n: number) => attended[n-1] &&
+    new Date(attended[n-1].starts_at).toLocaleDateString(i18n.language, { dateStyle: "medium" });
   const enabled = club?.stats_enabled ?? data.global_enabled;
   const withdrawing = withdrawals?.includes(club?.id ?? null);
   const path = club ? "/community/groups/" + encodeURIComponent(club.id) + "/stats" : "/community/groups/global";
@@ -35,7 +39,7 @@ export function GroupStats({ data, clubs, run, withdrawals }: {
     await apiRequest(path, { body: { enabled: !(enabled || unknown) } });
   }, "common.saved");
   return <>
-    <YearReview />
+    <YearReview rarity={data.rarity}/>
     <section className={CARD}>
       <div className={row}>
         <h3>{t("groupStats.awards")}</h3>
@@ -44,14 +48,18 @@ export function GroupStats({ data, clubs, run, withdrawals }: {
       <ul className="mt-3 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 md:grid-cols-4">
         {["first_5k", "century_ride", "swim_1k", "group_training"].map(code => {
           const earned = data.awards.includes(code);
+          const day = data.award_days?.[code];
+          const date = code === "group_training" ? visitDate(1) : day &&
+            new Date(day).toLocaleDateString(i18n.language, { dateStyle: "medium", timeZone: "UTC" });
           return <AwardTile key={code} code={code} title={t("groupStats." + code)} earned={earned}
+            date={earned ? date : undefined} rarity={data.rarity?.[code]}
             status={t(earned ? "groupStats.earned" : "groupStats.goal")} detail={t("groupStats." + code + "Hint")} />;
         })}
         {[5, 10, 25, 50].map(target => {
           const code = "visits" + target;
           const earned = visits >= target;
           return <AwardTile key={code} code={code} title={t("groupStats." + code)} earned={earned}
-            status={earned ? t("groupStats.earned") : visits + " / " + target}
+            date={visitDate(target)} status={earned ? t("groupStats.earned") : visits + " / " + target}
             detail={t("groupStats.visitsHint", { target })} />;
         })}
       </ul>

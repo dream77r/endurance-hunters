@@ -106,6 +106,15 @@ export function ProAnalyticsPage({
     setTab(sessionView ? "session" : initialTab);
   }, [initialTab, sessionView, requested]);
 
+  // Summary and workout links reuse this page. Drop the previous selection
+  // while resolving a new deep link, including workouts outside the first page.
+  useEffect(() => {
+    if (requested) {
+      setSelected("");
+      setLoaded(false);
+    }
+  }, [requested]);
+
   function switchTab(next: StatsTab) {
     setTab(next);
     if (next === "summary") {
@@ -129,13 +138,20 @@ export function ProAnalyticsPage({
     const range = new URLSearchParams({ end: today, timezone: zone, days: "126" });
     const zoneRange = new URLSearchParams({ end: today, timezone: zone, days: "84" });
     const rows = await Promise.allSettled([
-      apiRequest<{ items: Activity[] }>("/activities?limit=500", { signal }).then((data) => {
+      apiRequest<{ items: Activity[] }>("/activities?limit=500", { signal }).then(async (data) => {
+        // A first medal may predate the newest page. Never substitute another workout.
+        if (requested && !data.items.some(a => a.id === requested)) {
+          const historic = await apiRequest<Activity>("/activities/" + encodeURIComponent(requested), { signal });
+          if (historic.id === requested) data.items.push(historic);
+        }
         if (signal?.aborted) return;
         setActivities(data.items);
         setSelected((prev) =>
           prev && data.items.some((a) => a.id === prev)
             ? prev
-            : (data.items.find((a) => a.id === requested)?.id ?? data.items[0]?.id ?? ""),
+            : requested
+              ? data.items.find((a) => a.id === requested)?.id ?? ""
+              : data.items[0]?.id ?? "",
         );
       }),
       apiRequest<DailyVolume[]>("/activities/summary/recorded-volume?" + range, { signal }).then((data) => {

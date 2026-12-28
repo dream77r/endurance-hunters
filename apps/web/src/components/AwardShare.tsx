@@ -10,10 +10,10 @@ const artwork: Record<string, Scene> = {
   marathon_finisher: "run", first_century_ride: "ride", green_week_90pct: "week", challenge_finisher: "finish",
 };
 
-type Award = { level?: number; localOnly?: boolean; year?: YearPoster; title: string; scene: Scene; headline: string; caption: string };
+type Award = { date?: string; level?: number; localOnly?: boolean; year?: YearPoster; title: string; scene: Scene; headline: string; caption: string };
 
-export function AwardTile({ code, earned, title, detail, status, shareable = true }: {
-  code: string; earned: boolean; title: string; detail: string; status: string; shareable?: boolean;
+export function AwardTile({ code, earned, title, detail, status, date, rarity, shareable = true }: {
+  code: string; earned: boolean; title: string; detail: string; status: string; date?: string; rarity?: number; shareable?: boolean;
 }) {
   const { t } = useTranslation();
   const scene = artwork[code] ?? "finish";
@@ -23,8 +23,10 @@ export function AwardTile({ code, earned, title, detail, status, shareable = tru
       alt="" width="112" height="112" src={patchUrl(scene)} />
     <span className="text-xs text-[var(--eh-ink-2)]">{status}</span>
     <strong className="text-sm">{title}</strong>
+    {date && <span className="text-xs">{date}</span>}
+    {rarity != null && <Rarity percent={rarity} />}
     <p className="grow text-xs text-[var(--eh-ink-2)]">{detail}</p>
-    {earned && shareable && <AwardShare title={title} scene={scene}
+    {earned && shareable && <AwardShare date={date} title={title} scene={scene}
       headline={t("award." + code, { defaultValue: t("award.challenge_finisher") })}
       caption={t("award." + code + "Caption", { defaultValue: title })} />}
   </li>;
@@ -38,7 +40,7 @@ export function AwardShare(award: Award) {
     <button type="button" aria-label={action + " · " + award.title}
       className="journal-link inline-flex min-h-10 max-w-full items-center justify-center gap-1 text-xs"
       onClick={() => setOpen(true)}>
-      {!award.localOnly && <svg viewBox="0 0 24 24" className="w-4 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+      {!award.localOnly && <svg viewBox="0 0 24 24" className="hidden w-4 shrink-0 min-[380px]:block" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
         <circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/>
         <path d="m8.5 10.5 7-4m-7 7 7 4"/>
       </svg>}{action}
@@ -58,12 +60,12 @@ function canSend(file: File) {
 async function renderYear(data: YearPoster, format: Format, signature: string) {
   await document.fonts?.ready;
   const canvas = document.createElement("canvas");
-  drawYear(canvas, data, format, signature);
+  await drawYear(canvas, data, format, signature);
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob(blob => blob ? resolve(blob) : reject(), "image/png"));
 }
 
-function Preview({ title, level, localOnly, year, scene, headline, caption, close }: Award & { close: () => void }) {
+function Preview({ title, date, level, localOnly, year, scene, headline, caption, close }: Award & { close: () => void }) {
   const { t } = useTranslation();
   const modal = useRef<HTMLDialogElement>(null);
   const [format, setFormat] = useState<Format>("4x5");
@@ -71,7 +73,7 @@ function Preview({ title, level, localOnly, year, scene, headline, caption, clos
   const [output, setOutput] = useState<{ key: string; url: string; file: File }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const key = JSON.stringify([format, scene, headline, caption, signature, year, level]);
+  const key = JSON.stringify([format, scene, headline, caption, signature, year, level, date]);
   const png = output?.key === key ? output : undefined;
   useEffect(() => {
     const dialog = modal.current!;
@@ -89,7 +91,7 @@ function Preview({ title, level, localOnly, year, scene, headline, caption, clos
       try {
         const blob = year
           ? await renderYear(year, format, signature.trim())
-          : await paintPoster({ level, scene, headline, caption, signature: signature.trim() }, format);
+          : await paintPoster({ date, level, scene, headline, caption, signature: signature.trim() }, format);
         if (cancelled) return;
         const file = new File([blob], "endurance-hunters-" + format + ".png", { type: "image/png" });
         url = URL.createObjectURL(file);
@@ -103,7 +105,7 @@ function Preview({ title, level, localOnly, year, scene, headline, caption, clos
       clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [format, scene, headline, caption, signature, key, year, level]);
+  }, [format, scene, headline, caption, signature, key, year, level, date]);
 
   async function send(file: File) {
     setBusy(true);
@@ -145,4 +147,14 @@ function Preview({ title, level, localOnly, year, scene, headline, caption, clos
       </a>
     </div>}
   </dialog>;
+}
+
+export function Rarity({ percent }: { percent: number }) {
+  const { t, i18n } = useTranslation();
+  const level = percent < 1 ? 4 : percent < 5 ? 3 : percent < 10 ? 2 : percent < 25 ? 1 : 0;
+  const color = ["#269e73", "#3788d3", "#915de0", "#e48621", "#0eacbd"][level];
+  return <span className="inline-flex items-center gap-1 text-xs">
+    <span className="size-2 rounded-full" style={{ backgroundColor: color }}/>
+    {t("medal.rank" + level)} · {percent.toLocaleString(i18n.language)}%
+  </span>;
 }

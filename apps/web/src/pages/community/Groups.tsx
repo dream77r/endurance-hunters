@@ -16,6 +16,7 @@ export type Club = {
 };
 export type GroupData = {
   groups: Club[]; global_enabled: boolean; global_stats: SportStats[]; awards: string[];
+  rarity?: Record<string, number>; award_days?: Record<string, string>;
 };
 
 export function Groups({ view, data, run, withdrawals, origin }: {

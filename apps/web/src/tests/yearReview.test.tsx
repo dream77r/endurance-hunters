@@ -39,3 +39,22 @@ it("keeps private data out of shareable PNGs and resets the preview on year chan
   expect(screen.queryByText("Показать без них")).toBeNull();
   expect(screen.getByText("Сохранить для себя")).toBeVisible();
 });
+
+it("protects annual medal totals earned using a private workout in an earlier year", async () => {
+  const row = { id: "later", sport: "run", day: "2025-01-01", seconds: 1800, meters: 5000, share: true };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json([
+    { ...row, id: "first", day: "2024-12-30", meters: 96000, share: false }, row,
+  ])));
+  render(<YearReview rarity={{ run5000: 4.5 }} />);
+  fireEvent.click(screen.getByText("Итоги года и личные награды"));
+  fireEvent.click(await screen.findByText("Медали"));
+  expect(screen.getByRole("button", { name: /Сохранить для себя · Мои награды/ })).toBeVisible();
+  fireEvent.click(screen.getByText("Показать без них"));
+  expect(screen.getByRole("button", { name: /Поделиться · Мои награды/ })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "2024" }));
+  fireEvent.click(screen.getByRole("button", { name: "Бег · 5 км" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/Легендарная/)).toHaveTextContent("4,5%");
+  expect(dialog.getByText(/Открыть первую/)).toHaveAttribute("href", "/pro?activity=first");
+  expect(dialog.getByText(/Выполнено раз/)).toHaveTextContent("2");
+});

@@ -44,3 +44,42 @@ it("gives successive milestones distinct artwork", async () => {
   const { patchUrl } = await import("../components/awardArt");
   expect(new Set(Array.from({ length: 8 }, (_, i) => patchUrl("run", i + 1))).size).toBe(8);
 });
+
+it("dates first crossings, not the most recent record or import", () => {
+  const rows = [run, {...run, day: "2024-05-01", meters: 12000}, {...run, day: "2025-01-01", meters: 84000}];
+  const list = milestones(rows);
+  expect(list.find(a => a.id === "run5000")?.hits.map(h => h.row.day)).toEqual(rows.map(r => r.day));
+  expect(list.find(a => a.id === "totalRun100000")?.hits[0].row.day).toBe("2025-01-01");
+  expect(list.find(a => a.id === "sessions1")?.hits).toHaveLength(1);
+});
+
+it("keeps the first four-week period and splits old and ongoing records", async () => {
+  const { streaks } = await import("../year");
+  const rows = ["2023-12-27","2024-01-07","2024-01-08","2024-01-15","2024-01-16","2024-02-03"]
+    .map(day => ({ ...run, day }));
+  expect(milestones(rows).find(a => a.id === "weeks4")?.hits[0]).toMatchObject({
+    start: "2023-12-25", end: "2024-01-21", row: { day: "2024-01-15" },
+  });
+  expect(streaks(rows,"2024-02-08")).toMatchObject({ best: { length: 4, count: 5 }, current: { length: 1 } });
+  expect(streaks(rows,"2024-02-12").current).toBeUndefined();
+});
+
+it("ranks only the next goal per category and uses current weeks for remaining progress", async () => {
+  const { nearest } = await import("../year");
+  const rows = Array.from({ length: 26 }, (_, i) => ({
+    ...run, day: new Date(Date.UTC(2024, 0, 1 + i * 7)).toISOString().slice(0, 10), meters: 4564.1,
+  }));
+  const next = nearest(milestones(rows), 0);
+  expect(next).toHaveLength(3);
+  expect(next.filter(a => a.kind === "run").map(a => a.target)).toEqual([5000]);
+  expect(next.find(a => a.kind === "weeks")).toBeUndefined();
+});
+
+it("never shifts a hidden first or cumulative milestone into the shared album", async () => {
+  const { publicMedals } = await import("../year");
+  const rows = [{ ...run, share: false, meters: 96000 }, { ...run, day: "2025-01-01" }];
+  const safe = publicMedals(milestones(rows), milestones(rows.slice(1)));
+  expect(safe.map(a => a.id)).not.toContain("run5000");
+  expect(safe.map(a => a.id)).not.toContain("totalRun100000");
+  expect(safe.map(a => a.id)).toContain("newYear");
+});

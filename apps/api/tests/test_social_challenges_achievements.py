@@ -1409,12 +1409,16 @@ def test_year_history(client: TestClient, database: Engine, signup):
     original = add_activity(database, owner, start=start, distance=5000)
     add_activity(database, owner, start=start, merged_into=original, distance=5000)
     add_activity(database, other, start=start)
-    add_activity(database, owner, start="2024-02-29T01:00:00Z", source="strava_api", private=True)
+    hidden = add_activity(
+        database, owner, start="2024-02-29T01:00:00Z", source="strava_api", private=True
+    )
     path = f"{API}/activities/summary/history"
     response = client.get(path, params={"timezone": KIRITIMATI}, headers=headers)
     assert response.status_code == 200
     assert response.json() == [
-        {"day": "2024-01-01", "sport": "run", "meters": 5000, "seconds": 1800, "share": True},
-        {"day": "2024-02-29", "sport": "run", "meters": None, "seconds": 1800, "share": False},
+        {"id": str(original), "day": "2024-01-01", "sport": "run",
+         "meters": 5000, "seconds": 1800, "share": True},
+        {"id": str(hidden), "day": "2024-02-29", "sport": "run",
+         "meters": None, "seconds": 1800, "share": False},
     ]
     assert client.get(path, params={"timezone": "bad"}, headers=headers).status_code == 422
