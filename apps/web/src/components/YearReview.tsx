@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest } from "../api";
 import { Link } from "../router";
@@ -6,7 +6,10 @@ import { CARD, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../styles";
 import { milestones, recap, records, type Fact } from "../year";
 import { AwardShare } from "./AwardShare";
 import { patchUrl, type Scene } from "./awardArt";
+import { DeviceConnectGuide } from "./DeviceConnectGuide";
 import { drawYear, type YearPoster } from "./yearArt";
+
+const LazyVideoRecapModal = lazy(() => import("./VideoRecapModal"));
 
 export function YearReview() {
   const { t } = useTranslation();
@@ -38,10 +41,14 @@ function History() {
   if (failed) return <p className="p-4" role="alert">{t("common.error")}</p>;
   if (!rows) return <p className="p-4" role="status">{t("common.loading")}</p>;
   return <div className="grid gap-4 p-3">
-    {rows.length ? <Review rows={rows} /> : <p>{t("year.empty")}</p>}
+    {rows.length ? <Review rows={rows} /> : <>
+      <p>{t("year.empty")}</p>
+      <DeviceConnectGuide />
+    </>}
     <div className="flex flex-wrap items-center gap-3 text-sm">{t("year.import")}
       <Link className="journal-link" to="/settings#intervals">Intervals.icu</Link>
       <Link className="journal-link" to="/settings#garmin">Garmin</Link>
+      <Link className="journal-link" to="/settings#device-files">{t("videoRecap.connect.filesLink")}</Link>
     </div>
   </div>;
 }
@@ -65,6 +72,7 @@ function Review({ rows }: { rows: Fact[] }) {
   const [ring, setRing] = useState(false);
   const [night, setNight] = useState(false);
   const [safe, setSafe] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
   const allowed = rows.filter(r => r.share);
   const report = recap(safe ? allowed : rows, year);
   const visible = recap(allowed, year).count;
@@ -122,8 +130,24 @@ function Review({ rows }: { rows: Fact[] }) {
         </div>
         {(!canShare || safe) && <p className="text-sm">{t("year.private")} {visible > 0 &&
           <button className="journal-link" onClick={() => setSafe(!safe)}>{t(safe ? "year.all" : "year.safe")}</button>}</p>}
-        <AwardShare localOnly={!canShare} key={year + String(canShare)} year={poster} scene="finish" title={t("year.title") + " " + year}
-          headline={String(year)} caption={poster.title} />
+        <div className="flex flex-wrap items-center gap-3">
+          <AwardShare localOnly={!canShare} key={year + String(canShare)} year={poster} scene="finish" title={t("year.title") + " " + year}
+            headline={String(year)} caption={poster.title} />
+          <button type="button" className={PRIMARY_BUTTON} onClick={() => setVideoOpen(true)}>
+            {t("videoRecap.openButton")}
+          </button>
+        </div>
+        {videoOpen && (
+          <Suspense fallback={<p className="text-xs" role="status">{t("common.loading")}</p>}>
+            <LazyVideoRecapModal
+              rows={rows}
+              initialYear={year}
+              initialNight={night}
+              initialSafe={safe}
+              close={() => setVideoOpen(false)}
+            />
+          </Suspense>
+        )}
       </div>
     </div>
     <section className={CARD}>
