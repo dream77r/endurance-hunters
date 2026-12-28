@@ -1056,3 +1056,37 @@ def test_patch_plan_updates_experience_and_enforces_guardrails(client: TestClien
         client.get(f"{PLANS}/{advanced['id']}", headers=owner_headers).json()["experience"]
         == "experienced_5y_plus"
     )
+
+
+def test_pace_changes_leave_unrelated_garmin_versions_untouched(
+    client: TestClient, signup, database: Engine
+):
+    _, headers = signup("pace-versions")
+    plan = make_plan(client, headers)
+    for i, sport in enumerate(("cycling", "running", "swimming", "running"), 1):
+        response = add_workout(
+            client, headers, plan["id"], day=f"2026-12-0{i}", sport=sport, name=str(i)
+        )
+        assert response.status_code == 201, response.text
+
+    def versions():
+        with database.connect() as db:
+            rows = db.execute(
+                text("SELECT name, updated_at FROM planned_workouts WHERE plan_id = :id"),
+                {"id": plan["id"]},
+            )
+            return {name: version for name, version in rows}
+
+    for metric, value, day, changed in (
+        ("threshold_pace_sec_km", 300, 4, "4"),
+        ("threshold_pace_sec_km", 345, 1, "2"),
+        ("css_mps", 1, 1, "3"),
+    ):
+        before = versions()
+        saved = client.post(
+            f"{API}/thresholds", headers=headers,
+            json={"metric": metric, "value": value, "effective_from": f"2026-12-0{day}"},
+        )
+        assert saved.status_code == 201, saved.text
+        assert saved.json()["recalculated_workouts"] == 1
+        assert {k for k, v in versions().items() if before[k] != v} == {changed}
