@@ -295,3 +295,13 @@ it.each(["stats", "events"])("keeps identically named private clubs distinguisha
   expect(await screen.findByRole("option", { name: /North.*abcd1234/ })).toBeInTheDocument();
   expect(screen.getByRole("option", { name: /North.*eeff7788/ })).toBeInTheDocument();
 });
+
+it("counts confirmed club visits only for the new medals", async () => {
+  await i18n.changeLanguage("ru");
+  const events = Array.from({ length: 10 }, (_, index) =>
+    ({ ...session, id: String(index), starts_at: "2020-01-01T10:00:00Z", attended: index < 5 }));
+  mockCommunity("stats", () => answer({ ...response, groups: [{ ...group, events }] }));
+  render(<CommunityPage hasSession />);
+  expect(await screen.findByRole("button", { name: "Поделиться · В команде" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Поделиться · Завсегдатай" })).toBeNull();
+});
