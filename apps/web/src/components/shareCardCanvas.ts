@@ -6,6 +6,7 @@
  */
 
 import type { Activity, PeriodRecoverySummary } from "../api";
+import { drawBrandMark } from "./BrandMark";
 import { iconPathsForSport } from "./StatsIcons";
 import type { SportGroup } from "../analyticsCards";
 import {
@@ -203,27 +204,10 @@ function drawMountainMark(
   x: number,
   y: number,
   size: number,
-  color: string,
+  sunColor: string,
+  peakColor?: string,
 ): void {
-  const scale = size / 32;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.beginPath();
-  ctx.moveTo(2, 21);
-  ctx.lineTo(13, 4);
-  ctx.lineTo(18, 12);
-  ctx.moveTo(10, 21);
-  ctx.lineTo(21, 4);
-  ctx.lineTo(30, 21);
-  ctx.lineTo(17, 21);
-  ctx.lineTo(21, 15);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3.2;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.stroke();
-  ctx.restore();
+  drawBrandMark(ctx, x, y, size, peakColor ?? sunColor, sunColor);
 }
 
 function drawTopoRings(
@@ -441,7 +425,7 @@ function drawJournalTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptio
   drawTopoRings(ctx, width - 90, isStory ? 280 : 210, pal.accent, pal.ink);
 
   // Header: EH crest + stamp date badge
-  drawMountainMark(ctx, pad, pad - 6, 48, pal.accent);
+  drawMountainMark(ctx, pad, pad - 4, 48, pal.accent, pal.ink);
   ctx.fillStyle = pal.ink;
   ctx.font = `700 32px ${FONT_STACK}`;
   ctx.textBaseline = "middle";
@@ -577,7 +561,7 @@ function drawPhotoTheme(ctx: CanvasRenderingContext2D, options: ShareCardOptions
   ctx.fillRect(0, height * 0.48, width, height * 0.52);
 
   // Header
-  drawMountainMark(ctx, pad, pad - 6, 48, "#f06e50");
+  drawMountainMark(ctx, pad, pad - 4, 48, "#f06e50", "rgba(255,255,255,0.92)");
   ctx.fillStyle = "rgba(255,255,255,0.92)";
   ctx.font = `700 26px ${FONT_STACK}`;
   ctx.textBaseline = "middle";
@@ -1447,7 +1431,7 @@ export function drawPeriodShareCard(
   }
 
   // Header: Crest + Brand + Date stamp
-  drawMountainMark(ctx, pad, pad - 6, 48, pal.accent);
+  drawMountainMark(ctx, pad, pad - 4, 48, pal.accent, pal.ink);
   ctx.fillStyle = pal.ink;
   ctx.font = `700 30px ${FONT_STACK}`;
   ctx.textBaseline = "middle";

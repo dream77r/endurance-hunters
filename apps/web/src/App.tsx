@@ -8,6 +8,7 @@ import { apiRequest, isUserProfile, type Navigator, type UserProfile } from "./a
 import { AuthPanel } from "./components/AuthPanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GitHubLink } from "./components/GitHubLink";
+import { BrandMark } from "./components/BrandMark";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { OnboardingTour, TOUR_DONE_KEY } from "./components/OnboardingTour";
 import {
@@ -251,9 +252,7 @@ export default function App() {
       <header className="journal-header">
         <div className="journal-bar">
           <Brand className="journal-brand"><Link to="/">
-            <svg viewBox="0 0 32 26" aria-hidden="true">
-              <path d="M2 21 13 4l5 8m-8 9L21 4l9 17H17l4-6" />
-            </svg>{t("brand.name")}
+            <BrandMark />{t("brand.name")}
           </Link></Brand>
           {primary && <nav className="daily-nav" aria-label={t("nav.label")}>{links(true)}</nav>}
           {!primary && (

@@ -10,6 +10,7 @@ import { localizedPath, publicLanguage, publicPaths, setMetadata } from "./publi
 import { ResourcePage } from "./pages/ResourcePage";
 import { resourceSections } from "./resources";
 import { PublicNavigation } from "./components/PublicNavigation";
+import { BrandMark } from "./components/BrandMark";
 import { GitHubLink } from "./components/GitHubLink";
 import { SECONDARY_BUTTON } from "./styles";
 
@@ -36,9 +37,7 @@ export async function renderPage(doc: Document, path: string, origin: string) {
   root.innerHTML = renderToStaticMarkup(<div className="journal-shell" data-prerendered={path.endsWith("/") ? undefined : ""}>
     <header className="journal-header"><div className="journal-bar">
       <Brand className="journal-brand"><a href={localizedPath("/", lang)}>
-        <svg viewBox="0 0 32 26" aria-hidden="true">
-          <path d="M2 21 13 4l5 8m-8 9L21 4l9 17H17l4-6" />
-        </svg>{i18n.t("brand.name")}
+        <BrandMark />{i18n.t("brand.name")}
       </a></Brand>
       <div className="journal-header-tools">
         <GitHubLink fetchStars={false} />
