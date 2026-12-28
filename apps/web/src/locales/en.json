@@ -3953,5 +3953,182 @@
       "intro": "Combine an interrupted GPS recording or multi-segment ride from multiple FIT, GPX or TCX files into one chronological GPX or TCX without server uploads.",
       "example": "Files are automatically ordered by start timestamp. Useful when a watch restarts mid-race or you want one continuous GPX file."
     }
+  },
+  "videoRecap": {
+    "openButton": "Create video recap",
+    "title": "Video recap studio",
+    "subtitle": "Build an animated highlight reel from your widgets and awards right in your browser",
+    "durationSummary": "{{count}} scenes · ~{{seconds}} s",
+    "durationStatus": {
+      "short": "Short teaser",
+      "ideal": "Ideal for Reels / Stories",
+      "long": "A bit long for Stories (>22 s)"
+    },
+    "secShort": "s",
+    "emptyScenes": "Enable at least one scene",
+    "previewAria": "Video recap live preview",
+    "timelineAria": "Video scenes timeline",
+    "play": "Play",
+    "pause": "Pause",
+    "restart": "Restart",
+    "soundOn": "Audio on",
+    "soundPreview": "Preview audio",
+    "exportBtn": "Export video ({{width}}×{{height}})",
+    "exporting": "Rendering video...",
+    "qualityLabel": "Video quality",
+    "quality720": "720p · fast",
+    "quality1080": "1080p · HD",
+    "progressFrame": "Frame {{frame}} / {{total}}",
+    "stage": {
+      "probing": "Checking H.264 encoder...",
+      "encoding": "Rendering frames...",
+      "audio": "Encoding soundtrack...",
+      "finalizing": "Packaging MP4..."
+    },
+    "exportReady": "{{ext}} ready in {{sec}} s · {{engine}}",
+    "exportError": "Could not export video in this browser. Try another browser or switch to 720p.",
+    "downloadVideo": "Download {{ext}} ({{mb}} MB)",
+    "localRenderHint": "Rendered locally on your device; workout data never leaves your browser. {{domain}} stays visible on the reel.",
+    "localOnlyHint": "This reel includes private workouts — you can download it for yourself, or exclude private workouts to share.",
+    "stepSettings": "1. Period, style & sound",
+    "periodLabel": "Recap period",
+    "periodYear": "full year",
+    "presetsLabel": "Quick presets",
+    "preset": {
+      "balanced": "Highlights (~17 s)",
+      "fast": "Reels (~12 s)",
+      "medals": "Medals (~12 s)"
+    },
+    "formatLabel": "Aspect ratio",
+    "themeLabel": "Theme",
+    "paceLabel": "Scene pace",
+    "pace": {
+      "0_75": "Fast 0.75×",
+      "1": "Normal 1×",
+      "1_3": "Calm 1.3×"
+    },
+    "audioLabel": "Soundtrack",
+    "audio": {
+      "pulse": "Pulse · 126 BPM",
+      "sprint": "Sprint · 136 BPM",
+      "horizon": "Horizon · 114 BPM",
+      "silent": "Silent"
+    },
+    "signaturePlaceholder": "@handle or name",
+    "coverPhotoLabel": "Cover photo (local only)",
+    "uploadPhoto": "Add photo",
+    "replacePhoto": "Replace photo",
+    "removePhoto": "Remove",
+    "privacyToggle": "Exclude private workouts (shareable)",
+    "privacySafeActive": "Showing {{count}} public workouts",
+    "privacyLocalWarning": "Local download only",
+    "stepScenes": "2. Scenes (widget builder)",
+    "stepScenesHint": "Toggle widgets, reorder scenes, and pick specific achievements. Click any scene to jump the preview.",
+    "sceneNoData": "Not enough data in this period",
+    "moveUp": "Move scene up",
+    "moveDown": "Move scene down",
+    "weekShort": "W{{n}}",
+    "metric": {
+      "sessions": "Workouts",
+      "distance": "Distance",
+      "hours": "Hours",
+      "sports": "Sports mix"
+    },
+    "scenes": {
+      "intro": {
+        "name": "Intro cover",
+        "desc": "Period title, sport profile, and optional photo backdrop"
+      },
+      "metrics": {
+        "name": "Key numbers",
+        "desc": "Animated odometers and sport distribution"
+      },
+      "ring": {
+        "name": "Living wheel",
+        "desc": "Active-day rays sweep clockwise around the period"
+      },
+      "peaks": {
+        "name": "Growing summits",
+        "desc": "Layered mountain ridge by month or week"
+      },
+      "streak": {
+        "name": "Consistency wave",
+        "desc": "Best streak of consecutive active weeks"
+      },
+      "medals": {
+        "name": "Selected awards",
+        "desc": "Spotlight carousel of chosen medals & records + trophy wall"
+      },
+      "compare": {
+        "name": "Human scale",
+        "desc": "Marathon equivalents, days in motion, and active-day share"
+      },
+      "outro": {
+        "name": "Branded finale",
+        "desc": "Summary strip and Endurance Hunters address"
+      }
+    },
+    "canvas": {
+      "yearBadge": "YEAR IN REVIEW",
+      "monthBadge": "MONTH IN REVIEW",
+      "yearSubtitle": "Year in motion",
+      "monthSubtitle": "Month in motion · {{year}}",
+      "defaultArchetype": "Endurance diary",
+      "metricsTitle": "KEY NUMBERS",
+      "metricsSubYear": "Your volume in {{year}}",
+      "metricsSubMonth": "Your volume in {{month}}",
+      "distanceLabel": "DISTANCE",
+      "hoursLabel": "IN MOTION",
+      "sportsTitle": "SPORT BREAKDOWN",
+      "unitHours": "h",
+      "yearRingTitle": "YEAR WHEEL",
+      "monthRingTitle": "MONTH RHYTHM",
+      "yearRingSub": "Each glowing ray marks a workout day",
+      "monthRingSub": "Each glowing ray marks an active day this month",
+      "peakLine": "Busiest stretch: {{label}} — {{count}} workouts",
+      "regularityLine": "Consistency: {{pct}}% of calendar days",
+      "yearPeaksTitle": "YEAR SUMMITS",
+      "monthPeaksTitle": "MONTH WEEKS",
+      "peaksSub": "Summit height reflects workout count",
+      "peakBadge": "Peak: {{count}} workouts",
+      "streakTitle": "CONSISTENCY STREAK",
+      "streakUnit": "WEEKS IN A ROW",
+      "streakSessions": "WORKOUTS IN STREAK",
+      "streakHours": "IN MOTION",
+      "streakEmpty": "Add workouts to unlock your streak",
+      "medalsTitle": "AWARDS · {{count}}",
+      "medalsSub": "Selected milestones and personal records",
+      "recordTitle": "Record · {{sport}}",
+      "compareTitle": "IN PERSPECTIVE",
+      "compareSub": "Easy to appreciate even outside endurance sports",
+      "cmpMarathonsBig": "{{amount}} marathons",
+      "cmpMarathonsDetail": "Total recorded distance — {{km}} km",
+      "cmpHoursBig": "{{days}} full days",
+      "cmpHoursDetail": "{{hours}} h of pure movement",
+      "cmpDaysBig": "{{pct}}% of days",
+      "cmpDaysDetail": "{{days}} active days in this period",
+      "outroYear": "Ready for the next season",
+      "outroMonth": "Great rhythm — keep going",
+      "outroCta": "Make your recap"
+    },
+    "connect": {
+      "title": "How to connect your watch or import history",
+      "intro": "Missing workouts for this year? Connect Garmin directly or use free Intervals.icu as a universal bridge.",
+      "garminTitle": "Garmin Connect (direct)",
+      "garminDesc": "Using a Garmin watch? Link your account in Settings to sync your training history directly.",
+      "garminLink": "Connect Garmin",
+      "intervalsTitle": "Other watches via Intervals.icu",
+      "intervalsDesc": "Connect Polar, Coros, Suunto, Wahoo, Apple Watch, Amazfit, Zwift, or Strava in 2 minutes:",
+      "intervalsStep1Prefix": "Create a free account at",
+      "intervalsStep2": "Connect your watch or Strava inside Intervals.icu settings so your workout history syncs there.",
+      "intervalsStep3": "In Endurance Hunters settings, link Intervals.icu, choose the import date range and run import — then return here to build your recap.",
+      "intervalsLink": "Connect Intervals.icu",
+      "filesPrefix": "You can also upload .fit, .gpx, .tcx files or a Strava export archive manually in",
+      "filesLink": "File import"
+    },
+    "shareError": "Could not share the video directly. Download the file below.",
+    "noPublicWorkouts": "No public workouts in this period. Turn off the privacy filter to download a personal copy.",
+    "sceneSelectItem": "Select at least one item to include this scene in the video",
+    "audioUnavailableNote": "Could not record the soundtrack in this browser — the video was saved without audio."
   }
 }
