@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from endurance_api.services import community_hub as hub
+from endurance_api.services.medal_stats import MedalStats
 
 ClubAction = Literal["join", "leave", "request", "cancel", "revoke"]
 Decision = Literal["approve", "reject"]
@@ -118,6 +119,8 @@ class Groups(BaseModel):
     global_enabled: bool
     global_stats: list[Stat] = Field(default_factory=list)
     awards: list[str] = Field(default_factory=list)
+    award_days: dict[str, date] = Field(default_factory=dict)
+    rarity: dict[str, float] = Field(default_factory=dict)
 
 
 def create(db: Session, me: UUID, data: GroupIn) -> None:
@@ -390,7 +393,7 @@ def _standings(db: Session, me: UUID, clubs: dict[UUID, Group], result: Groups) 
     # contributions rather than materializing every athlete's history.
     rows = db.execute(text("""
         WITH facts AS NOT MATERIALIZED (
-            SELECT f.profile_id, f.fingerprint, f.distance_m, c.club_id, c.sport
+            SELECT f.profile_id, f.fingerprint, f.distance_m, f.day, c.club_id, c.sport
             FROM community.contributions f
             JOIN community.challenges c ON c.id = f.challenge_id
             WHERE f.distance_m IS NOT NULL
@@ -409,24 +412,40 @@ def _standings(db: Session, me: UUID, clubs: dict[UUID, Group], result: Groups) 
             JOIN community.group_members viewer ON viewer.club_id = f.club_id
                 AND viewer.profile_id = :me
         ), unique_facts AS (
-            SELECT scope, audience, profile_id, sport, fingerprint, min(distance_m) AS distance_m
+            SELECT scope, audience, profile_id, sport, fingerprint,
+                   min(day) AS day, min(distance_m) AS distance_m
             FROM permitted
             GROUP BY scope, audience, profile_id, sport, fingerprint
             HAVING min(distance_m) = max(distance_m)
         )
         SELECT f.scope, f.audience, f.sport, p.alias, f.profile_id = :me AS me,
-               sum(f.distance_m) AS distance_m, count(*) AS activities
+               sum(f.distance_m) AS distance_m, count(*) AS activities,
+               f.profile_id, max(f.distance_m) AS longest,
+               array_agg(f.day ORDER BY f.day, f.fingerprint)
+                   FILTER (WHERE f.scope IN ('personal', 'global')) AS days,
+               array_agg(f.distance_m ORDER BY f.day, f.fingerprint)
+                   FILTER (WHERE f.scope = 'personal') AS distances
         FROM unique_facts f JOIN community.profiles p ON p.id = f.profile_id
         GROUP BY f.scope, f.audience, f.sport, f.profile_id, p.alias
         ORDER BY f.sport, distance_m DESC, f.profile_id
     """), {"me": me}).mappings()
     stats: dict[tuple[UUID | None, str], Stat] = {}
+    medals = MedalStats()
     for row in rows:
         if row["scope"] == "personal":
             threshold, award = _MILESTONES[row["sport"]]
             if row["distance_m"] >= threshold:
                 result.awards.append(award)
+                running = 0
+                for day, meters in zip(row["days"], row["distances"], strict=True):
+                    running += meters
+                    if running >= threshold:
+                        result.award_days[award] = day
+                        break
             continue
+        if row["scope"] == "global":
+            medals.add(str(row["profile_id"]), row["sport"], row["distance_m"],
+                       row["longest"], row["days"])
         key = row["audience"], row["sport"]
         if key not in stats:
             stats[key] = Stat(sport=row["sport"])
@@ -436,6 +455,7 @@ def _standings(db: Session, me: UUID, clubs: dict[UUID, Group], result: Groups) 
         stat.activities += entry.activities
         stat.leaderboard.append(entry)
 
+    result.rarity = medals.percentages()
     for (club_id, _), stat in stats.items():
         if club_id is None:
             result.global_stats.append(stat)

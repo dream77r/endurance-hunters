@@ -569,10 +569,17 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
           </button>
         </div>
         <ul className="mt-3 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 md:grid-cols-4">
-          {achievements.catalog.map(item => <AwardTile key={item.key} code={item.key} earned={item.earned}
+          {achievements.catalog.map(item => {
+            const first = achievements.earned.filter(a => a.achievement_key === item.key)
+              .map(a => a.awarded_on).sort()[0];
+            const date = first && new Date(first).toLocaleDateString(i18n.language, {
+              timeZone: "UTC", dateStyle: "long",
+            });
+            return <AwardTile key={item.key} code={item.key} earned={item.earned}
             shareable={item.can_share === true} title={i18n.resolvedLanguage?.startsWith("en") ? item.title.en : item.title.ru}
-            detail={t(`category.${item.category}`)}
-            status={item.earned ? t("social.achievementsEarned") : t("social.achievementsLocked")} />)}
+            detail={[t(`category.${item.category}`), date].filter(Boolean).join(" · ")}
+            status={item.earned ? t("social.achievementsEarned") : t("social.achievementsLocked")} />;
+          })}
         </ul>
         {achievements.earned.length === 0 ? (
           <p className={`mt-2 ${MUTED}`}>{t("social.achievementsEmpty")}</p>

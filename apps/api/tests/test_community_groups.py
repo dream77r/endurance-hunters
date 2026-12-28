@@ -1,7 +1,7 @@
 """Groups must work the same way from the hub and a linked self-hosted diary."""
 
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
@@ -158,6 +158,9 @@ def test_group_scores_opt_ins_dedup_and_revocation(network, signup):
         assert hub.post(race + "/join", headers=owner).is_success
         assert hub.post(race + "/contributions", headers=owner, json=fact).is_success
     assert "first_5k" in groups(fork, local)["awards"]
+    assert groups(fork, local)["award_days"] == {"first_5k": now.isoformat()}
+    assert not groups(hub, other)["rarity"]
+    assert not groups(hub, other)["award_days"]
     assert "Group Captain" not in str(groups(hub, other))
     post(hub, other, path + "/join")
     assert not club(hub, other, name)["stats"]
@@ -434,3 +437,17 @@ def test_secret_club_needs_explicit_one_time_invite_even_on_linked_diary(network
     post(fork, local, path + "/leave")
     post(fork, local, path + "/accept", ticket, 404)
     assert name not in str(groups(fork, local))
+
+
+def test_medal_prevalence_uses_sport_peers_and_suppresses_small_samples():
+    from endurance_api.services.medal_stats import MedalStats
+
+    stats = MedalStats()
+    for i in range(30):
+        stats.add(str(i), "cycling", 120000, 120000, [date(2025, 1, 1)])
+        if i < 29:
+            stats.add(str(i), "running", 6000, 6000 if i < 6 else 3000, [date(2025, 1, 1)])
+    assert not stats.percentages()
+    stats.add("29", "running", 6000, 3000, [date(2025, 1, 1)])
+    assert stats.percentages()["run5000"] == 20
+    assert "bike100000" not in stats.percentages()

@@ -392,6 +392,7 @@ def weekly_volume(
 
 
 class HistoryFact(BaseModel):
+    id: UUID
     day: date
     sport: str
     meters: float | None
@@ -409,7 +410,7 @@ def read_history(actor: Actor, db: DB, timezone: str = "UTC") -> list[HistoryFac
     rows = db.execute(
         select(
             Activity.start_at, Activity.sport, Activity.distance_m, Activity.duration_sec,
-            ingestion.eligible_for_groups(actor),
+            ingestion.eligible_for_groups(actor), Activity.id,
         )
         .where(
             Activity.owner_id == actor,
@@ -421,10 +422,10 @@ def read_history(actor: Actor, db: DB, timezone: str = "UTC") -> list[HistoryFac
     )
     return [
         HistoryFact(
-            day=start.astimezone(zone).date(), sport=sport, meters=meters,
+            id=activity_id, day=start.astimezone(zone).date(), sport=sport, meters=meters,
             seconds=seconds, share=share,
         )
-        for start, sport, meters, seconds, share in rows
+        for start, sport, meters, seconds, share, activity_id in rows
         if start is not None
     ]
 

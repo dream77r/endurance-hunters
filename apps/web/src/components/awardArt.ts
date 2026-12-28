@@ -8,7 +8,7 @@ const palettes = {
   finish: ["#fe557d", "#ffcb74", "#af3360", "#62234d", "#260f30"],
 };
 export type Scene = keyof typeof palettes;
-export type Poster = { level?: number; scene: Scene; headline: string; caption: string; signature: string };
+export type Poster = { date?: string; level?: number; scene: Scene; headline: string; caption: string; signature: string };
 export type Format = "4x5" | "9x16";
 const ivory = "#fff3cf";
 
@@ -74,10 +74,11 @@ export function patchUrl(scene: Scene, level?: number) {
     return `<use href="#star" transform="rotate(${angle} 256 256) translate(256 427)"/>`;
   }).join("");
   const [bright, light, , deep, ink] = palettes[scene];
+  const skyTone = rank ? [bright, "#549ad8", "#ed8842", "#1ca88e", "#eb629d", "#7364d8", "#c3365c", "#356478"][rank - 1] : bright;
   const rim = rank ? ["#f19663", "#c6e4ff", "#ffce53", "#7affc3"][(rank - 1) % 4] : bright;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 512 512">
     <defs>
-      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="${deep}"/><stop offset=".4" stop-color="${bright}"/><stop offset=".83" stop-color="${light}"/></linearGradient>
+      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="${deep}"/><stop offset=".4" stop-color="${skyTone}"/><stop offset=".83" stop-color="${light}"/></linearGradient>
       <clipPath id="cut"><circle cx="256" cy="256" r="222"/></clipPath>
       <path id="star" d="M0 -15L4 -4 15 0 4 4 0 15 -4 4 -15 0 -4 -4Z"/>
     </defs>
@@ -86,7 +87,7 @@ export function patchUrl(scene: Scene, level?: number) {
     <g clip-path="url(#cut)">
       <rect width="512" height="512" fill="url(#sky)"/>
       <circle cx="256" cy="233" r="146" fill="none" stroke="${light}" stroke-width="2"/>
-      <circle cx="256" cy="233" r="128" fill="${light}"/>
+      <circle cx="${rank ? 180 + rank * 17 : 256}" cy="${rank ? 240 - rank * 6 : 233}" r="${rank ? 76 + rank * 6 : 128}" fill="${light}"/>
       <path fill="${ivory}" d="M12 147l187 6 -124 3Z M309 117l142 2 -43 6Z M240 189l178 -7 -20 7Z"/>
       ${landscape(scene)}
     </g>
@@ -157,8 +158,11 @@ export async function paintPoster(award: Poster, format: Format): Promise<Blob> 
   ctx.drawImage(image, -362, 138, 724, 724);
   label(award.headline, 1053, 205, ivory, true);
   label(award.caption, 1147, 54, light);
-  ctx.fillStyle = bright;
-  ctx.fillRect(-49, 1204, 98, 5);
+  if (award.date) label(award.date, 1213, 37, ivory);
+  else {
+    ctx.fillStyle = bright;
+    ctx.fillRect(-49, 1204, 98, 5);
+  }
   label(award.signature || "endurance-hunters.org", 1280, 36, ivory);
   return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(), "image/png"));
 }

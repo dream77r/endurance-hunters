@@ -1,12 +1,19 @@
-import type { Format } from "./awardArt";
+import { patchUrl, type Format, type Scene } from "./awardArt";
 
 export type YearPoster = {
+  medals?: { scene: Scene; level: number; name: string; cumulative: boolean }[];
   rays?: number[]; year: number; months: number[]; labels: string[]; metrics: [string, string][];
   title: string; legend: string; note: string; night: boolean;
 };
 
 // A ridge with one summit per month. The plotted line and dots encode actual counts.
-export function drawYear(canvas: HTMLCanvasElement, data: YearPoster, format: Format, signature = "") {
+export async function drawYear(canvas: HTMLCanvasElement, data: YearPoster, format: Format, signature = "") {
+  const images = await Promise.all((data.medals ?? []).map(async medal => {
+    const img = new Image();
+    img.src = patchUrl(medal.scene, medal.level);
+    await img.decode();
+    return img;
+  }));
   canvas.width = 1080;
   canvas.height = format === "4x5" ? 1350 : 1920;
   const c = canvas.getContext("2d")!;
@@ -19,7 +26,7 @@ export function drawYear(canvas: HTMLCanvasElement, data: YearPoster, format: Fo
   const sky = c.createLinearGradient(0, -pad, 0, 795);
   [ink, night ? "#353790" : "#8b2d61", night ? "#00abc5" : "#ff644c", accent]
     .forEach((color, i) => sky.addColorStop([0, .48, .82, 1][i], color));
-  c.fillStyle = data.rays ? ink : sky;
+  c.fillStyle = data.rays || data.medals ? ink : sky;
   c.fillRect(0, -pad, 1080, canvas.height);
   function label(text: string, x: number, y: number, size: number, color = white, width = 940, mono = false) {
     c.font = mono ? '700 ' + size + 'px "JetBrains Mono", monospace' : '900 ' + size + 'px Arial, sans-serif';
@@ -36,8 +43,42 @@ export function drawYear(canvas: HTMLCanvasElement, data: YearPoster, format: Fo
     for (let i = 0; i < 110; i++) c.fillRect((i * 71) % 1080, 1380 + i * 19 % 252, 2, 2);
   }
   label("E N D U R A N C E   /   H U N T E R S", 540, 82, 28, white, 935, true);
-  // Clockwise from January 1. Rest days are short ticks, active days get longer rays.
-  if (data.rays) {
+  if (data.medals) {
+    label(String(data.year), 540, 297, 118);
+    const cols = Math.max(1, Math.ceil(Math.sqrt(images.length * 1.55)));
+    const rows = Math.ceil(images.length / cols);
+    const w = Math.min(930 / cols, 590 / rows, 400);
+    const size = w * .67;
+    const fontSize = Math.min(w * .13, 30);
+    images.forEach((img, i) => {
+      const row = Math.floor(i / cols);
+      const inRow = Math.min(cols, images.length - row * cols);
+      const x = 540 + (i % cols - (inRow - 1) / 2) * w;
+      const y = 625 + (row - (rows - 1) / 2) * w;
+      c.drawImage(img, x - size / 2, y - w * .49, size, size);
+      const medal = data.medals![i];
+      const text = (medal.cumulative ? "Σ " : "") + medal.name;
+      c.font = '900 ' + fontSize + 'px Arial, sans-serif';
+      const maxWidth = w * .93;
+      const measure = (s: string) => c.measureText(s).width;
+      // Split long captions at the most balanced word boundary before scaling.
+      let lines = [text];
+      let widest = measure(text);
+      if (widest > maxWidth) {
+        for (const match of text.matchAll(/ /g)) {
+          const pair = [text.slice(0, match.index), text.slice(match.index + 1)];
+          const width = Math.max(...pair.map(measure));
+          if (width < widest) {
+            lines = pair;
+            widest = width;
+          }
+        }
+      }
+      const font = fontSize * Math.min(1, maxWidth / widest);
+      lines.forEach((line, index) => label(line, x, y + w * .33 + index * font * 1.08, font, white, maxWidth));
+    });
+  } else if (data.rays) {
+    // Clockwise from January 1. Rest days are short ticks, active days get longer rays.
     const days = data.rays;
     c.save();
     c.translate(540, 581);
