@@ -1,12 +1,20 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, apiRequest } from "../../api";
+import { TimezoneSelect } from "../../components/TimezoneSelect";
 import { navigate } from "../../router";
 import { BODY, INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON, SUBTLE_CARD } from "../../styles";
 import { divisors, goalPath, suggestedGoalName, unit, removeGoalPin, type Goal } from "./goals";
 
 export type EditableGoal = Goal & { can_edit_rules: boolean; can_delete: boolean };
-type Changes = { name: string; target_value?: number; daily_target?: number; starts_on?: string; ends_on?: string };
+type Changes = {
+  name: string;
+  target_value?: number;
+  daily_target?: number;
+  starts_on?: string;
+  ends_on?: string;
+  timezone?: string;
+};
 
 function EditFields({ item, submit }: { item: EditableGoal; submit: (body: Changes) => void }) {
   const { t, i18n } = useTranslation();
@@ -16,6 +24,7 @@ function EditFields({ item, submit }: { item: EditableGoal; submit: (body: Chang
   const [customName, setName] = useState<string>();
   const [start, setStart] = useState(item.starts_on);
   const [end, setEnd] = useState(item.ends_on);
+  const [tz, setTz] = useState(item.timezone);
   const [target, setTarget] = useState(String(item.target_value / divisor));
   const [daily, setDaily] = useState(String((item.daily_target ?? 0) / (sleep ? 60 : 1)));
   const days = 1 + (Date.parse(end) - Date.parse(start)) / 86400000;
@@ -34,6 +43,7 @@ function EditFields({ item, submit }: { item: EditableGoal; submit: (body: Chang
     if (unlocked) {
       if (start !== item.starts_on) body.starts_on = start;
       if (end !== item.ends_on) body.ends_on = end;
+      if (tz !== item.timezone) body.timezone = tz;
       if (Number(target) !== item.target_value / divisor) {
         body.target_value = Math.round(Number(target) * divisor * 100) / 100;
       }
@@ -58,6 +68,9 @@ function EditFields({ item, submit }: { item: EditableGoal; submit: (body: Chang
       </label>
       <label>{t("social.challengesEnd")}
         <input className={INPUT} type="date" required min={start} value={end} onChange={e => setEnd(e.target.value)} />
+      </label>
+      <label className="sm:col-span-2">{t("profile.timezone")}
+        <TimezoneSelect value={tz} onChange={setTz} />
       </label>
     </div> : <p className={BODY}>{t(item.can_delete ? "goals.rulesLocked" : "goals.rewardLocked")}</p>}
     <button className={PRIMARY_BUTTON} disabled={!name.trim()}>{t("common.save")}</button>

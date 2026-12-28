@@ -22,7 +22,9 @@ import {
   profilePrimaryText,
   profileSecondaryText,
 } from "../components/ProfileIdentity";
+import { TimezoneSelect } from "../components/TimezoneSelect";
 import { isoDayOffset, journalDate, journalDuration, todayIso } from "../format";
+import { browserTimezone } from "../timezones";
 import {
   INPUT,
   LABEL,
@@ -167,12 +169,14 @@ export function SettingsIntegrationsPage({
   const [plans, setPlans] = useState<Plan[]>([]);
   const [profile, setProfile] = useState<UserProfile | null>(initialProfile ?? null);
   const [displayNameDraft, setDisplayNameDraft] = useState(initialProfile?.display_name ?? "");
+  const [timezoneDraft, setTimezoneDraft] = useState(initialProfile?.timezone ?? "");
   const [profileBusy, setProfileBusy] = useState(false);
 
   useEffect(() => {
     if (initialProfile) {
       setProfile(initialProfile);
       setDisplayNameDraft(initialProfile.display_name ?? "");
+      setTimezoneDraft(initialProfile.timezone ?? "");
     }
   }, [initialProfile]);
 
@@ -187,25 +191,35 @@ export function SettingsIntegrationsPage({
         if (abort.signal.aborted || !isUserProfile(data)) return;
         setProfile(data);
         setDisplayNameDraft(data.display_name ?? "");
+        setTimezoneDraft(data.timezone ?? "");
         onProfileChange?.(data);
       })
       .catch(() => { /* ignore */ });
     return () => abort.abort();
   }, [hasSession, onProfileChange]);
 
+  const detectedTimezone = browserTimezone();
+  const profileNameChanged = displayNameDraft.trim() !== (profile?.display_name ?? "");
+  const profileTimezoneChanged = timezoneDraft !== (profile?.timezone ?? "");
+  const profileDirty = profileNameChanged || profileTimezoneChanged;
+
   async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (profileBusy || !hasSession) return;
+    if (profileBusy || !hasSession || !profileDirty) return;
     setProfileBusy(true);
     setError(null);
     setNotice(null);
     try {
+      const body: Record<string, string | null> = {};
+      if (profileNameChanged) body.display_name = displayNameDraft.trim() || null;
+      if (profileTimezoneChanged) body.timezone = timezoneDraft || null;
       const saved = await apiRequest<UserProfile>("/profile", {
         method: "PATCH",
-        body: { display_name: displayNameDraft.trim() || null },
+        body,
       });
       setProfile(saved);
       setDisplayNameDraft(saved.display_name ?? "");
+      setTimezoneDraft(saved.timezone ?? "");
       onProfileChange?.(saved);
       setNotice(t("profile.saved"));
     } catch (caught) {
@@ -1008,30 +1022,41 @@ export function SettingsIntegrationsPage({
                     </div>
                   )}
 
-                  <form className="flex flex-wrap items-end gap-2" onSubmit={saveProfile}>
-                    <label className="grid min-w-[12rem] flex-1 gap-1">
-                      <span className={LABEL}>{t("profile.displayName")}</span>
-                      <input
-                        type="text"
-                        className={INPUT}
-                        maxLength={80}
-                        placeholder={t("profile.displayNamePlaceholder")}
-                        value={displayNameDraft}
-                        disabled={profileBusy}
-                        onChange={(event) => setDisplayNameDraft(event.target.value)}
-                      />
-                    </label>
-                    <button
-                      type="submit"
-                      className={
-                        displayNameDraft.trim() === (profile?.display_name ?? "")
-                          ? SECONDARY_BUTTON
-                          : PRIMARY_BUTTON
-                      }
-                      disabled={profileBusy || displayNameDraft.trim() === (profile?.display_name ?? "")}
-                    >
-                      {t("profile.save")}
-                    </button>
+                  <form className="grid gap-3" onSubmit={saveProfile}>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="grid gap-1">
+                        <span className={LABEL}>{t("profile.displayName")}</span>
+                        <input
+                          type="text"
+                          className={INPUT}
+                          maxLength={80}
+                          placeholder={t("profile.displayNamePlaceholder")}
+                          value={displayNameDraft}
+                          disabled={profileBusy}
+                          onChange={(event) => setDisplayNameDraft(event.target.value)}
+                        />
+                      </label>
+                      <label className="grid gap-1">
+                        <span className={LABEL}>{t("profile.timezone")}</span>
+                        <TimezoneSelect
+                          value={timezoneDraft}
+                          disabled={profileBusy}
+                          allowAuto
+                          autoLabel={t("profile.timezoneAutoWithBrowser", { zone: detectedTimezone })}
+                          onChange={setTimezoneDraft}
+                        />
+                      </label>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className={`text-xs ${MUTED}`}>{t("profile.timezoneHint")}</p>
+                      <button
+                        type="submit"
+                        className={profileDirty ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                        disabled={profileBusy || !profileDirty}
+                      >
+                        {t("profile.save")}
+                      </button>
+                    </div>
                   </form>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--eh-border)] pt-3">

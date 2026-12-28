@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest, type Club } from "../../api";
+import { TimezoneSelect } from "../../components/TimezoneSelect";
 import { isoDayOffset, journalDate } from "../../format";
 import { navigate } from "../../router";
 import { BODY, INPUT, PRIMARY_BUTTON } from "../../styles";
+import { browserTimezone } from "../../timezones";
 import { dayIn, divisors, goalPath, suggestedGoalName, unit, type Score, type Goal } from "./goals";
 
 const sports = ["workouts", "moving_time", "mono_sport_distance", "mono_sport_elevation", "normalized_load", "plan_adherence"];
@@ -27,7 +29,15 @@ export function Scoring({ score, change }: { score: Score; change: (score: Score
   </fieldset>;
 }
 
-export function CreateGoal({ clubId, preset }: { clubId: string | null; preset: string | null }) {
+export function CreateGoal({
+  clubId,
+  preset,
+  profileTimezone,
+}: {
+  clubId: string | null;
+  preset: string | null;
+  profileTimezone?: string | null;
+}) {
   const { t } = useTranslation();
   const [club, setClub] = useState<Club>();
   const [error, setError] = useState(false);
@@ -62,15 +72,15 @@ export function CreateGoal({ clubId, preset }: { clubId: string | null; preset: 
       {scope && <button className="journal-link justify-self-start" onClick={() => setScope(null)}>← {t("goals.who")}</button>}
     </div>;
   }
-  return <GoalForm scope={scope} type={type} score={score} club={club} changeScore={setScore}
+  return <GoalForm scope={scope} type={type} score={score} club={club} profileTimezone={profileTimezone} changeScore={setScore}
     back={() => { if (preset) setScope(null); else setType(""); }} />;
 }
 
-function GoalForm({ scope, type, score, changeScore, club, back }: {
-  scope: Goal["scope"]; type: string; score: Score; changeScore: (s: Score) => void; club?: Club; back: () => void;
+function GoalForm({ scope, type, score, changeScore, club, profileTimezone, back }: {
+  scope: Goal["scope"]; type: string; score: Score; changeScore: (s: Score) => void; club?: Club; profileTimezone?: string | null; back: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const zone = club?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const [zone, setZone] = useState(() => club?.timezone ?? profileTimezone ?? browserTimezone());
   const [start, setStart] = useState(() => dayIn(zone));
   const [days, setDays] = useState(7);
   const [mode, setMode] = useState(type);
@@ -195,6 +205,15 @@ function GoalForm({ scope, type, score, changeScore, club, back }: {
               if (start && e.target.value >= start) changeDays(1 + (Date.parse(e.target.value) - Date.parse(start)) / 86400000);
             }} /></label>
         </div>
+        <label>{t("profile.timezone")}
+          <TimezoneSelect
+            value={zone}
+            onChange={next => {
+              if (start === dayIn(zone)) setStart(dayIn(next));
+              setZone(next);
+            }}
+          />
+        </label>
         {allowIndoorChoice && <label><input type="checkbox" name="indoor" defaultChecked />{t("social.challengesIndoor")}</label>}
         {type === "workouts" && <label><input type="checkbox" name="device" />{t("social.challengesDeviceFile")}</label>}
         {withRewards && <>
@@ -212,7 +231,7 @@ function GoalForm({ scope, type, score, changeScore, club, back }: {
     </details>
     <p className={BODY + " break-words"}>
       {regular && t(mode === "sleep" ? "goals.nights" : "goals.dates", { count: goal }) + " · "}
-      {journalDate(start, language)} – {journalDate(end, language)}
+      {journalDate(start, language)} – {journalDate(end, language)} · {zone}
     </p>
     {scope !== "personal" && <p className={BODY}>{t(club ? "goals.publicHint" : "goals.groupHint")}</p>}
     {error && <p role="alert">{t("goals.createError")}</p>}

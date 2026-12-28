@@ -125,6 +125,41 @@ def test_patch_and_delete_preserve_diary(client, signup, database):
     assert client.get(solo_path, headers=me).status_code == 404
 
 
+def test_challenge_timezone_defaults_from_profile_and_edits_until_joined(client, signup):
+    _, me = signup("tz-goal-owner")
+    _, them = signup("tz-goal-friend")
+    assert client.patch(f"{API}/profile", headers=me, json={"timezone": "Europe/Moscow"}).is_success
+    today = datetime.now(UTC).date()
+    created = client.post(
+        CHALLENGES,
+        headers=me,
+        json={
+            "name": "Morning steps",
+            "mode": "steps",
+            "scope": "group",
+            "scoring": "team",
+            "target_value": 100000,
+            "starts_on": str(today),
+            "ends_on": str(today + timedelta(days=6)),
+        },
+    )
+    assert created.status_code == 201, created.text
+    goal = created.json()
+    assert goal["timezone"] == "Europe/Moscow"
+
+    path = f"{CHALLENGES}/{goal['id']}"
+    for bad in ("Mars/Phobos", "", None):
+        assert client.patch(path, headers=me, json={"timezone": bad}).status_code == 422
+    assert client.patch(path, headers=me, json={"timezone": "Europe/Amsterdam"}).is_success
+    assert client.get(path, headers=me).json()["challenge"]["timezone"] == "Europe/Amsterdam"
+
+    join_challenge(client, them, goal["id"])
+    assert client.patch(path, headers=me, json={"timezone": "UTC"}).status_code == 409
+    same_tz = {"timezone": "Europe/Amsterdam", "name": "Renamed"}
+    assert client.patch(path, headers=me, json=same_tz).is_success
+    assert client.get(path, headers=me).json()["challenge"]["name"] == "Renamed"
+
+
 def test_club_single_non_owner_and_awarded_owner(client, signup, database):
     owner, me = signup("rules-club")
     _, them = signup("rules-entrant")

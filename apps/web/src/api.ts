@@ -32,6 +32,7 @@ export type UserProfile = {
   telegram_subject: string | null;
   telegram_username: string | null;
   display_name: string | null;
+  timezone?: string | null;
   target_preferences?: TargetPreferences;
 };
 
