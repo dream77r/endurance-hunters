@@ -136,3 +136,41 @@ it("finds file import from another settings tab and opens it without reloading",
   expect(document.getElementById("device-files")).toBeVisible();
   expect(search.closest("details")).not.toHaveAttribute("open");
 });
+
+it("saves running and swimming pace in API units and shows minutes and seconds", async () => {
+  const fallback = globalThis.fetch;
+  const writes: unknown[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path.endsWith("/thresholds") && init?.body) {
+      const data = JSON.parse(String(init.body));
+      writes.push(data);
+      return Response.json({ ...data, id: String(writes.length) });
+    }
+    return fallback(path, init);
+  });
+  history.replaceState(null, "", "/calendar?tool=thresholds");
+  render(<App />);
+  const metric = await screen.findByLabelText(i18n.t("thresholds.metric"));
+  const input = screen.getByLabelText(i18n.t("thresholds.value"));
+  const submit = screen.getByText(i18n.t("thresholds.add"));
+  for (const value of ["270", "4:60", "0:00"]) {
+    fireEvent.change(input, { target: { value } });
+    expect(input).toBeInvalid();
+    fireEvent.click(submit);
+  }
+  expect(writes).toHaveLength(0);
+  fireEvent.change(input, { target: { value: "4:05" } });
+  fireEvent.click(submit);
+  expect(await screen.findByText(/^4:05 ·/)).toBeVisible();
+  expect(writes[0]).toMatchObject({ metric: "threshold_pace_sec_km", value: 245 });
+
+  const swim = within(metric).getByRole("option", { name: /100 м/ }) as HTMLOptionElement;
+  fireEvent.change(metric, { target: { value: swim.value } });
+  expect(input).toHaveValue("");
+  fireEvent.change(input, { target: { value: "1:45" } });
+  fireEvent.click(submit);
+  expect(await screen.findByText(/^1:45 /)).toBeVisible();
+  expect(writes[1]).toMatchObject({ metric: "css_mps", value: 100 / 105 });
+  fireEvent.change(metric, { target: { value: "css_mps" } });
+  expect(input).toHaveAttribute("type", "number");
+});
