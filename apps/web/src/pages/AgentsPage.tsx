@@ -4,6 +4,7 @@ import { BODY, CARD, MUTED, PAGE } from "../styles";
 
 const repo = "https://github.com/dream77r/endurance-hunters";
 const toolsRepo = repo + "-tools";
+const toolsVersion = "v0.2.0";
 const installers = [
   {
     name: "Skills",
@@ -17,14 +18,14 @@ const installers = [
     name: "Codex CLI",
     key: "codex",
     commands: [
-      "codex plugin marketplace add dream77r/endurance-hunters-tools@v0.1.0",
+      `codex plugin marketplace add dream77r/endurance-hunters-tools@${toolsVersion}`,
       "codex plugin add endurance-hunters-calculators@endurance-tools",
     ],
   },
   {
     name: "BB",
     key: "bb",
-    commands: [`bb plugin install git:${toolsRepo}.git@v0.1.0`],
+    commands: [`bb plugin install git:${toolsRepo}.git@${toolsVersion}`],
   },
 ];
 
@@ -55,13 +56,17 @@ export function AgentsPage({ origin }: { origin: string }) {
         <section className="space-y-2">
           <h3>{t("agents.local")}</h3>
           <p className={BODY}>{t("agents.pace")}</p>
-          <Link className={link + " block"} to="/tools">{t("tools.heading")}</Link>
-          <a className={link} href={repo + "/tree/main/integrations/skills"}>{t("agents.skills")}</a>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            <Link className={link} to="/tools/watts-per-kg">{t("agents.powerLink")}</Link>
+            <Link className={link} to="/tools/swim-css">{t("agents.swimLink")}</Link>
+            <Link className={link} to="/tools">{t("agents.allTools")}</Link>
+          </div>
         </section>
         <section id="install" className="space-y-3">
           <h3>{t("install.heading")}</h3>
           <p className={BODY}>{t("install.intro")}</p>
           <a className={link + " block"} href={toolsRepo}>{t("install.repo")}</a>
+          <a className={link + " block"} href={`${toolsRepo}/tree/${toolsVersion}/skills`}>{t("agents.skills")}</a>
           {installers.map(({ name, key, commands }) => (
             <details className="space-y-3 border-t border-[var(--eh-border)] pt-3" key={key}>
               <summary className="cursor-pointer font-semibold">{name}</summary>
@@ -69,6 +74,12 @@ export function AgentsPage({ origin }: { origin: string }) {
               {commands.map(command => (
                 <pre className="select-all whitespace-pre-wrap break-all text-sm" key={command}>{command}</pre>
               ))}
+              {key === "codex" && examples.hosted && (
+                <>
+                  <p className={BODY}>{t("install.fullCodex")}</p>
+                  <code className="block select-all break-all text-sm">codex plugin add endurance-hunters@endurance-tools</code>
+                </>
+              )}
             </details>
           ))}
         </section>

@@ -60,12 +60,13 @@
     "import": "Import workouts from"
   },
   "install": {
-    "heading": "Install calculators for your AI assistant",
-    "intro": "Choose one method. Calculators work without access to your diary.",
+    "heading": "Use Endurance Hunters Tools in chat",
+    "intro": "A skill gives your assistant instructions, for example how to build an interval workout. The BB plugin also includes three calculators that run directly in BB. They work without your diary. Your AI provider can see what you type in chat.",
     "repo": "Endurance Hunters Tools setup and source code on GitHub",
-    "skills": "From your project folder, list the available skills and review their instructions. The second command installs three calculators for OpenCode in the project. For another client, replace opencode with codex, cursor, github-copilot or gemini-cli.",
-    "codex": "Add the project’s plugin repository, then install the calculator package. It contains no MCP configuration.",
-    "bb": "The plugin adds five skills and three local tools. Try asking your agent to call endurance_watts_per_kg with 240 W and 75 kg. Expect 3.2 W/kg."
+    "skills": "Run the first command in your project folder to list available skills. The second installs three skills in OpenCode for running pace, watts per kilogram and triathlon times. For another assistant, replace opencode with codex, cursor, github-copilot or gemini-cli.",
+    "codex": "The first command adds the project marketplace. The second installs 7 skills without a diary connection. Use them to calculate swim pace, build a workout or prepare intervals for export.",
+    "bb": "The plugin adds 10 skills and three local calculators for running pace, watts per kilogram and triathlon finish time including both transitions. After installation, ask “What is my power-to-weight ratio at 240 W and 75 kg?” The assistant can call the calculator and return 3.20 W/kg.",
+    "fullCodex": "For weekly reviews, plan comparisons and race preparation, replace the second command with the one below. The full package includes 10 skills. You must separately authorize access to your hosted diary via MCP."
   },
   "tools": {
     "heading": "Running, cycling, swimming and triathlon calculators",
@@ -191,12 +192,12 @@
     }
   },
   "agents": {
-    "heading": "Connect an AI assistant to your training log",
-    "shortTitle": "Connect an AI training assistant via MCP",
-    "intro": "Calculate pace without signing in or connect Endurance Hunters to ChatGPT, Claude and other assistants via MCP to review your training week.",
-    "local": "Calculations without a diary",
-    "pace": "“I ran 10 km in 50 minutes. What was my pace?” The answer is 5 minutes per kilometre. Pace, watts per kilogram and triathlon splits only need the numbers you type in chat.",
-    "skills": "Browse five open skills on GitHub",
+    "heading": "AI and your training diary",
+    "shortTitle": "BB and Codex tools, diary access via MCP",
+    "intro": "Calculate running pace, watts per kilogram or triathlon times in chat with Endurance Hunters Tools for BB or Codex. Connect your diary via MCP to review workouts.",
+    "local": "Calculate in your browser",
+    "pace": "All website tools work without a plugin. Enter your power and weight to get watts per kilogram, or use your 400 m and 200 m swim times to calculate critical swim speed.",
+    "skills": "Browse all 10 skill instructions on GitHub",
     "connect": "Connect via MCP",
     "hosted": "The hosted diary uses the .org server address below with Streamable HTTP.",
     "self": "Replace your-domain.example with your own server host. Check the address in diary settings.",
@@ -206,7 +207,10 @@
     "try": "“Total my training time by sport for last week. Flag days with no records. Leave my plan unchanged.”",
     "stop": "Reading plans requires read:plan and wellness data requires read:wellness. Plan proposals require confirmation. Revoke access in diary settings.",
     "support": "Support",
-    "safe": "Include your client and the step that failed. Issues are public. Keep passwords, tokens, routes and workout files private."
+    "safe": "Include your client and the step that failed. Issues are public. Keep passwords, tokens, routes and workout files private.",
+    "powerLink": "Watts per kilogram",
+    "swimLink": "Critical swim speed (CSS)",
+    "allTools": "All tools"
   },
   "publicPage": {
     "contribute": "Contributing",
