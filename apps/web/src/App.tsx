@@ -361,7 +361,11 @@ export default function App() {
           ) : route.name === "clubs" ? (
             <SocialClubsPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
           ) : route.name === "community" ? (
-            <CommunityPage key={profile?.id ?? readSessionUserId()} hasSession={primary} />
+            <CommunityPage
+              key={profile?.id ?? readSessionUserId()}
+              hasSession={primary}
+              profileTimezone={profile?.timezone}
+            />
           ) : route.name === "stats" || route.name === "pro" ? (
             <ProAnalyticsPage
               key={hasSession ? "athlete" : "guest"}
@@ -376,7 +380,11 @@ export default function App() {
               onProfileChange={setProfile}
             />
           ) : route.name === "admin" ? (
-            <AdminPage key={hasSession ? "athlete" : "guest"} hasSession={hasSession} />
+            <AdminPage
+              key={hasSession ? "athlete" : "guest"}
+              hasSession={hasSession}
+              profileTimezone={profile?.timezone}
+            />
           ) : route.name === "agents" ? (
             <AgentsPage origin={import.meta.env.VITE_PUBLIC_ORIGIN ?? ""} />
           ) : route.name === "privacy" ? (

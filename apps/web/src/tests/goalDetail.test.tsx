@@ -74,17 +74,22 @@ it("keeps contributions and management out of an invitation preview", async () =
   expect(fetcher.mock.calls.every(([url]) => !url.includes("contributions"))).toBe(true);
 });
 
-it("edits a solo goal in kilometres and reloads the card without fetching a roster", async () => {
+it("edits a solo goal in kilometres and timezone and reloads the card without fetching a roster", async () => {
   const fetcher = openGoal({ scope: "personal", scoring: "individual", can_edit_rules: true,
-    mode: "mono_sport_distance", target_value: 7500, participant_count: 1 });
+    mode: "mono_sport_distance", target_value: 7500, participant_count: 1, timezone: "America/New_York" });
   fireEvent.click(await screen.findByText("Управление"));
   fireEvent.click(screen.getByText("Редактировать"));
   fireEvent.change(screen.getByLabelText("Название"), { target: { value: "Мой маршрут" } });
   fireEvent.change(screen.getByDisplayValue("7.5"), { target: { value: "8.25" } });
+  fireEvent.change(screen.getByLabelText("Часовой пояс"), { target: { value: "Europe/Moscow" } });
   fireEvent.click(screen.getByText("Сохранить"));
   expect(await screen.findByText("Мой маршрут")).toBeVisible();
   const patch = fetcher.mock.calls.find(([, init]) => init.method === "PATCH");
-  expect(JSON.parse(String(patch?.[1].body))).toMatchObject({ name: "Мой маршрут", target_value: 8250 });
+  expect(JSON.parse(String(patch?.[1].body))).toMatchObject({
+    name: "Мой маршрут",
+    target_value: 8250,
+    timezone: "Europe/Moscow",
+  });
   expect(fetcher.mock.calls.every(([url]) => !url.includes("contributions"))).toBe(true);
 });
 

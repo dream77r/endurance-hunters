@@ -586,6 +586,12 @@ class ChallengePatch(BaseModel):
     starts_on: GoalDay | None = None
     ends_on: GoalDay | None = None
     daily_target: float | None = Field(default=None, strict=True)
+    timezone: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=64, pattern=r"^[^\x00]+$"
+        ),
+    ] | None = None
 
 
 class NicknameIn(BaseModel):
@@ -634,7 +640,7 @@ def _challenge_fields(challenge: Challenge) -> dict[str, object]:
 def _create_goal(
     db: Session, actor: UUID, body: ChallengeIn, club_id: UUID | None,
 ) -> Challenge:
-    zone = body.timezone or "UTC"
+    zone = body.timezone
     if club_id is not None:
         club = _member_club(db, club_id, actor)
         if club.owner_id != actor:
@@ -642,6 +648,9 @@ def _create_goal(
         zone = body.timezone or club.timezone
         slug = body.slug or _slug(body.name, "challenge")[:57] + "-" + uuid4().hex[:6]
     else:
+        if not zone:
+            owner_zone = db.scalar(select(User.timezone).where(User.id == actor))
+            zone = owner_zone or "UTC"
         # Private names must not be discoverable through public slug collisions.
         slug = uuid4().hex
     _lock(db, f"challenge-slug:{slug}")
@@ -769,6 +778,8 @@ def edit_challenge(challenge_id: UUID, body: ChallengePatch, actor: Actor, db: D
     if challenge.owner_id != actor:
         raise _social_error(403, "Only the owner can edit this challenge")
     changes = body.model_dump(exclude_unset=True)
+    if "timezone" in changes and changes["timezone"] is None:
+        raise _social_error(422, "Invalid challenge settings")
     current = {key: getattr(challenge, key) for key in ChallengeIn.model_fields}
     try:
         updated = ChallengeIn.model_validate({**current, **changes})

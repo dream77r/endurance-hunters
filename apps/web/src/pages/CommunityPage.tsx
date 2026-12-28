@@ -20,7 +20,13 @@ type Panel = { profileId?: string } & (
   | { type: "segments"; data: SegmentData }
 );
 
-export function CommunityPage({ hasSession }: { hasSession: boolean }) {
+export function CommunityPage({
+  hasSession,
+  profileTimezone,
+}: {
+  hasSession: boolean;
+  profileTimezone?: string | null;
+}) {
   const search = useCommunitySearch();
   const params = new URLSearchParams(search);
   const view = views.find(v => v === params.get("view")) ?? "challenges";
@@ -32,7 +38,7 @@ export function CommunityPage({ hasSession }: { hasSession: boolean }) {
       <Link className="journal-link my-3 inline-block text-sm" to="/community">← {t("goals.back")}</Link>}
     {view !== "challenges" || network ? <Community key={search} view={view} />
       : detail ? <GoalDetail key={search} id={detail} />
-      : params.has("create") ? <CreateGoal key={search} clubId={params.get("club")} preset={params.get("preset")} />
+      : params.has("create") ? <CreateGoal key={search} clubId={params.get("club")} preset={params.get("preset")} profileTimezone={profileTimezone} />
       : <ChallengeHome />}
   </CommunityLayout>;
 }

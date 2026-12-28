@@ -108,6 +108,20 @@ describe("User profile", () => {
         body: JSON.stringify({ display_name: "Алексей К." }),
       }),
     );
+
+    const tzSelect = screen.getByLabelText("Часовой пояс");
+    fireEvent.change(tzSelect, { target: { value: "Europe/Moscow" } });
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/v1/profile",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ timezone: "Europe/Moscow" }),
+        }),
+      );
+    });
   });
 
   it("shows Telegram handle when signed in with Telegram", async () => {

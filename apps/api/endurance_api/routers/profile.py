@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from endurance_api.core.db import DB
 from endurance_api.core.security import Actor
@@ -36,12 +37,30 @@ class ProfileOut(BaseModel):
     telegram_subject: str | None = None
     telegram_username: str | None = None
     display_name: str | None = None
+    timezone: str | None = None
     target_preferences: TargetPreferencesOut = Field(default_factory=TargetPreferencesOut)
 
 
 class ProfilePatchIn(BaseModel):
     display_name: str | None = Field(default=None, max_length=80)
+    timezone: str | None = Field(default=None, max_length=64)
     target_preferences: TargetPreferencesPatch | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if "\x00" in cleaned or "/" in cleaned and cleaned.startswith("/"):
+            raise ValueError("Unknown timezone")
+        try:
+            ZoneInfo(cleaned)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("Unknown timezone") from exc
+        return cleaned
 
 
 def _profile_out(user: User) -> ProfileOut:
@@ -54,6 +73,7 @@ def _profile_out(user: User) -> ProfileOut:
         telegram_subject=user.telegram_subject,
         telegram_username=user.telegram_username,
         display_name=user.display_name,
+        timezone=user.timezone,
         target_preferences=TargetPreferencesOut(
             running=prefs.running,
             cycling=prefs.cycling,
@@ -83,6 +103,8 @@ def update_profile(
         raw = body.display_name
         cleaned = raw.strip() if isinstance(raw, str) else None
         user.display_name = cleaned or None
+    if "timezone" in body.model_fields_set:
+        user.timezone = body.timezone
     prefs_changed = False
     before: dict[UUID, dict[str, Any]] = {}
     if body.target_preferences is not None:
