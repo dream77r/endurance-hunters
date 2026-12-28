@@ -1,7 +1,7 @@
 {
   "name": "endurance-hunters-calculators",
-  "version": "0.1.0",
-  "description": "Calculate running pace, cycling watts per kilogram and triathlon splits from figures supplied in chat.",
+  "version": "0.3.0",
+  "description": "Calculate pace, power and triathlon splits, build and export workouts, and get guidance on moving activity files.",
   "author": { "name": "Endurance Hunters", "url": "https://endurance-hunters.ru/" },
   "homepage": "https://endurance-hunters.ru/en/",
   "repository": "https://github.com/dream77r/endurance-hunters",
@@ -11,10 +11,10 @@
   "interface": {
     "displayName": "Endurance Hunters Calculators",
     "shortDescription": "Pace, power and race splits",
-    "longDescription": "Work out an even running pace, convert between watts and watts per kilogram, or estimate a triathlon finish with both transitions. Enter example numbers and units in chat. These three skills need no diary connection and call no external service. They provide arithmetic estimates without medical advice or body weight recommendations.",
+    "longDescription": "Use eight skills and 23 local calculators (Node.js 22.24+ for scripts) with numbers or anonymous examples in chat. Calculate running pace, cycling watts per kilogram, triathlon splits and swimming CSS. Build intervals, format workouts for a trainer or calendar and learn how to import files privately. No diary connection or MCP configuration is included.",
     "developerName": "Endurance Hunters",
     "category": "Data & Analytics",
-    "capabilities": ["Running pace", "Cycling power-to-weight", "Triathlon splits"],
+    "capabilities": ["Pace and power", "Swim sets and race splits", "Workout design and export", "Activity import guidance"],
     "websiteURL": "https://endurance-hunters.ru/en/",
     "privacyPolicyURL": "https://endurance-hunters.ru/en/privacy",
     "supportURL": "https://endurance-hunters.ru/en/ai#support",

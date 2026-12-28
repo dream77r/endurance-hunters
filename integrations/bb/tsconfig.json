@@ -8,5 +8,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["server.ts", "server.test.ts"]
+  "include": ["*.ts"]
 }

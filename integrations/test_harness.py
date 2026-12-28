@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent
 SKILLS = {
     "plan-vs-actual",
     "training-week",
+    "sports-tools",
     "running-pace",
     "watts-per-kg",
     "triathlon-splits",
@@ -38,6 +39,13 @@ class Harness(unittest.TestCase):
             manifest = json.loads((out / "package.json").read_text())
             self.assertEqual(manifest["name"], "bb-plugin-endurance-hunters")
             self.assertTrue((out / manifest["bb"]["server"]).is_file())
+            self.assertEqual(manifest["version"], "0.3.0")
+            self.assertTrue((out / "mcp.ts").is_file())
+            for name in ("engine.ts", "catalog.ts"):
+                self.assertEqual((out / name).read_bytes(),
+                                 (ROOT.parent / "apps/web/src/tools/lab" / name).read_bytes())
+            self.assertEqual((out / "registry.ts").read_bytes(), (ROOT / "bb/registry.ts").read_bytes())
+            self.assertIn("23", (out / "PLUGIN_OVERVIEW.md").read_text())
             market = json.loads((out / ".agents/plugins/marketplace.json").read_text())
             self.assertEqual(market["name"], "endurance-tools")
             self.assertEqual({p["name"] for p in market["plugins"]},
@@ -46,10 +54,14 @@ class Harness(unittest.TestCase):
                 directory = (out / plugin["source"]["path"]).resolve()
                 self.assertTrue(directory.is_relative_to(out))
                 meta = json.loads((directory / ".codex-plugin/plugin.json").read_text())
+                self.assertEqual(manifest["version"], meta["version"])
+                for name in ("engine.ts", "catalog.ts", "registry.ts", "schema.ts", "cli.ts"):
+                    file = directory / "skills" / "sports-tools" / "scripts" / name
+                    self.assertEqual(file.read_bytes(), (out / name).read_bytes())
                 self.assertEqual(meta["name"], plugin["name"])
                 diary = plugin["name"] == "endurance-hunters"
                 self.assertEqual((directory / ".mcp.json").exists(), diary)
-                self.assertEqual(len(list(directory.glob("skills/*/SKILL.md"))), 10 if diary else 7)
+                self.assertEqual(len(list(directory.glob("skills/*/SKILL.md"))), 11 if diary else 8)
                 self.assertEqual(plugin["policy"]["installation"], "AVAILABLE")
 
     def test_install_docs(self):

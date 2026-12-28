@@ -1,7 +1,7 @@
 {
   "name": "endurance-hunters",
-  "version": "0.1.0",
-  "description": "Review endurance training by week, compare planned and completed sessions, and calculate pace, power-to-weight or triathlon splits.",
+  "version": "0.3.0",
+  "description": "Plan a race, build and export workouts, calculate pace and power, and review your training week.",
   "author": { "name": "Endurance Hunters", "url": "https://endurance-hunters.ru/" },
   "homepage": "https://endurance-hunters.ru/en/",
   "repository": "https://github.com/dream77r/endurance-hunters",
@@ -12,7 +12,7 @@
   "interface": {
     "displayName": "Endurance Hunters",
     "shortDescription": "Review your training week",
-    "longDescription": "Summarize runs, rides and swims by sport, time and distance. Ask to read your connected Endurance Hunters diary or supply anonymous rows in chat. Compare two lists of planned and completed workouts, calculate running pace, convert watts per kilogram and estimate triathlon splits. The diary connection requests activity history. Results may contain personal training data. These skills do not give medical advice.",
+    "longDescription": "Use eleven skills and 23 local calculators (Node.js 22.24+ for scripts) in English or Russian. Calculate run and swim pace, cycling power and triathlon splits. Build and export intervals, learn how to import files, compare a plan with completed sessions, summarize a week and prepare for a race. Provide anonymous rows in chat. Reading a connected diary requires an explicit request and may expose personal activity history to your assistant.",
     "developerName": "Endurance Hunters",
     "category": "Data & Analytics",
     "capabilities": ["Weekly training summaries", "Plan comparisons", "Race calculations"],
@@ -71,7 +71,7 @@
         }
       },
       "publication": {
-        "release_notes": "Initial release with weekly diary summaries, plan comparisons and three race calculators."
+        "release_notes": "Adds swim sets, workout design and export, activity import guidance and race preparation. No new diary permissions."
       }
     }
   }

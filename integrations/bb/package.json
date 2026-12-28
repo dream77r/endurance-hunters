@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-endurance-hunters",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -9,7 +9,10 @@
     "triathlon",
     "pace",
     "watts-per-kg",
-    "race-planning"
+    "race-planning",
+    "swimming",
+    "intervals",
+    "ftp"
   ],
   "engines": {
     "bb": ">=0.52",
@@ -17,7 +20,7 @@
   },
   "bb": {
     "name": "Endurance Hunters",
-    "description": "Calculate running pace, cycling watts per kilogram and triathlon finish time with both transitions, directly in chat.",
+    "description": "Plan race splits, calculate swim pace and cycling power, and build interval workouts in chat with 23 local calculators.",
     "branding": {
       "icon": "Timer"
     },
@@ -43,7 +46,7 @@
   "repository": "github:dream77r/endurance-hunters-tools",
   "scripts": {
     "build": "bb plugin build",
-    "test": "node --experimental-strip-types --test server.test.ts",
+    "test": "node --experimental-strip-types --test server.test.ts local.test.ts",
     "typecheck": "tsc --noEmit"
   }
 }

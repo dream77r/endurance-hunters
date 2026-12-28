@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createFakePluginHost, experimental_scanPublicSdkOnly } from "@get-bb/plugin-sdk/testing";
 import plugin from "./server.ts";
+import { cases } from "./cases.ts";
 
 const { bb, harness } = createFakePluginHost({ pluginId: "endurance-hunters" });
 plugin(bb);
 after(() => harness.lifecycle.dispose());
-const call = (name: string, args: unknown) => harness.behavior.callAgentTool(name, args);
+const call = async (name: string, args: unknown) => {
+  const text = String(await harness.behavior.callAgentTool(name, args));
+  return args && typeof args === "object" && "language" in args ? text : text.split("\nhttps://")[0];
+};
 
 test("10 km in 52:30 and a pace that rounds up to the next minute", async () => {
   assert.equal(await call("endurance_running_pace", { distanceKm: 10, durationSeconds: 3150 }),
@@ -59,3 +63,14 @@ test("use only the public SDK and no account or thread lookups", async () => {
   assert.deepEqual(scan.privateDependencies, []);
   assert.deepEqual(harness.inspection.sdk.calls, []);
 });
+
+
+
+for (const [id, args, expected] of cases) {
+  test(id + " calculates locally and offers the relevant calculator", async () => {
+    const answer = String(await call("endurance_" + id, { ...args, language: "ru" }));
+    assert.ok(answer.includes(expected), answer);
+    const slug = id === "running_pace" ? "pace" : id === "triathlon_splits" ? "triathlon" : id.replaceAll("_", "-");
+    assert.ok(answer.endsWith("https://endurance-hunters.ru/tools/" + slug), answer);
+  });
+}

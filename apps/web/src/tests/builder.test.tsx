@@ -79,3 +79,19 @@ it("exports rounded watts only with FTP and calendar only with a local start", (
   expect(event).toMatch(/UID:.+\r\nDTSTAMP:\d{8}T\d{6}Z/);
   expect(event.endsWith("END:VEVENT\r\nEND:VCALENDAR\r\n")).toBe(true);
 });
+
+it.each(["en", "ru"])("imports a local chat plan for ZWO export (%s)", async lang => {
+  await i18n.changeLanguage(lang);
+  render(<BuilderPage />);
+  fireEvent.click(screen.getByText(i18n.t("builder.fromChat")));
+  const input = screen.getByRole("textbox", {name: i18n.t("builder.paste")});
+  fireEvent.change(input, { target: { value: "600@50,2400@80,600@50" } });
+  fireEvent.click(screen.getByText(i18n.t("builder.apply")));
+  expect(file("zwo")).toContain('Duration="2400" Power="0.8');
+  expect(screen.getByRole("status")).toHaveTextContent("60:00");
+  for (const value of ["0@50", "12@301", "30@x", "1@80,https://example.com", "1@80,".repeat(101) + "1@80"]) {
+    fireEvent.change(input, { target: { value } });
+    expect(screen.getByText(i18n.t("builder.apply"))).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("60:00");
+  }
+});
