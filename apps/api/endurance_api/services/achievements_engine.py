@@ -20,9 +20,9 @@ from sqlalchemy.orm import Session
 
 from endurance_api.models.activity import Activity
 from endurance_api.models.planning import PlannedWorkout, WorkoutMatch
-from endurance_api.models.social import Challenge, ChallengeEntry, UserAchievement
+from endurance_api.models.social import ChallengeEntry, UserAchievement
 from endurance_api.models.wellness import SubjectiveCheckin
-from endurance_api.services.challenges import compute_progress
+from endurance_api.services.challenges import public_finishes
 from endurance_api.services.ingestion import shareable
 from endurance_api.services.workout_matching import (
     activity_query,
@@ -252,13 +252,8 @@ def catalog_for(db: Session, owner_id: UUID, earned: set[str]) -> list[dict[str,
     # Private workouts still count in the diary. Require current public
     # eligibility for a distance poster, including historical awards.
     allowed = set(earned)
-    if "challenge_finisher" in earned:
-        completed = db.scalars(
-            select(Challenge).join(ChallengeEntry, ChallengeEntry.challenge_id == Challenge.id)
-            .where(ChallengeEntry.athlete_id == owner_id, ChallengeEntry.completed.is_(True))
-        )
-        if not any(compute_progress(db, c, owner_id) >= c.target_value for c in completed):
-            allowed.discard("challenge_finisher")
+    if "challenge_finisher" in earned and not any(public_finishes(db, owner_id)):
+        allowed.discard("challenge_finisher")
     for key, sport, target in (
         ("first_century_ride", "bike", 100_000), ("marathon_finisher", "run", 42_195)
     ):

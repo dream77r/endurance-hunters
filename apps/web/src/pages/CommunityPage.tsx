@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest, ApiError } from "../api";
 import { CommunityLayout, sharedViews as views, useCommunitySearch } from "./community/CommunityLayout";
+import { Link } from "../router";
+import { ChallengeHome } from "./community/ChallengeHome";
+import { GoalDetail } from "./community/GoalDetail";
+import { CreateGoal } from "./community/CreateGoal";
 import { BODY, SECONDARY_BUTTON } from "../styles";
 import { Devices, ProfileForm, Connection } from "./community/Connection";
 import { DeliveryQueue, DashboardView, type Dashboard } from "./community/Challenges";
@@ -20,8 +24,16 @@ export function CommunityPage({ hasSession }: { hasSession: boolean }) {
   const search = useCommunitySearch();
   const params = new URLSearchParams(search);
   const view = views.find(v => v === params.get("view")) ?? "challenges";
+  const { t } = useTranslation();
+  const network = params.has("challenge") || params.has("group") || params.has("network");
+  const detail = params.get("goal");
   return <CommunityLayout active={view} hasSession={hasSession}>
-    <Community key={search} view={view} />
+    {view === "challenges" && (network || detail || params.has("create")) &&
+      <Link className="journal-link my-3 inline-block text-sm" to="/community">← {t("goals.back")}</Link>}
+    {view !== "challenges" || network ? <Community key={search} view={view} />
+      : detail ? <GoalDetail key={search} id={detail} />
+      : params.has("create") ? <CreateGoal key={search} clubId={params.get("club")} preset={params.get("preset")} />
+      : <ChallengeHome />}
   </CommunityLayout>;
 }
 

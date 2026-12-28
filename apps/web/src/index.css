@@ -2273,3 +2273,31 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
   .journal-page .settings-source-tile {padding:.55rem;gap:.35rem}
   .settings-source-icon {display:none}
 }
+
+/* Personal and shared challenges use the same reading order on narrow screens. */
+.goal-tabs,.goal-filters {display:flex;align-items:center;flex-wrap:wrap;gap:.9rem}
+.goal-tabs {border-bottom:1px solid var(--eh-border)}
+.goal-tabs button,.goal-filters button {min-height:42px;color:var(--eh-ink-2);font-size:.875rem}
+.goal-tabs button {border-bottom:2px solid transparent}
+.goal-tabs button[aria-pressed=true] {color:var(--eh-ink);border-color:var(--eh-salmon);font-weight:600}
+.goal-filters {margin-top:.9rem;gap:.2rem}
+.goal-filters button {padding:.25rem .65rem;border-radius:10px;font-size:.8rem}
+.goal-filters button[aria-pressed=true],.goal-option[aria-pressed=true] {background:var(--eh-blush);color:var(--eh-salmon-deep);font-weight:600}
+.goal-row {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 32% 1rem;gap:1rem;padding:.72rem .2rem;border-bottom:1px solid var(--eh-border)}
+.goal-row:hover {background:var(--eh-subtle)}
+.goal-arrow {grid-column:3;grid-row:1;text-align:right;color:var(--eh-ink-3);font-size:1.25rem}
+.goal-row:not(:has(.goal-meter))>span:first-child {grid-column:1/3}
+.goal-option {min-height:44px;border-radius:12px;padding:.65rem .85rem;text-align:left;background:var(--eh-subtle);font-size:.9rem}
+.goal-option:hover {box-shadow:inset 0 0 0 1px var(--eh-border-strong)}
+.goal-form label {display:grid;gap:.4rem;min-width:0;font-size:.875rem}
+.goal-form input,.goal-form select {min-width:0;max-width:100%}
+.goal-form label:has(input[type=checkbox]) {display:flex;align-items:center}
+@media(max-width:640px){
+  .goal-row {grid-template-columns:minmax(0,1fr) .7rem;gap:.35rem .7rem}
+  .goal-arrow {grid-column:2;grid-row:1/-1}
+  .goal-meter {grid-row:2;grid-column:1}
+  .goal-row:not(:has(.goal-meter))>span:first-child {grid-column:1}
+  .goal-tabs {gap:.65rem}
+  .goal-tabs button {font-size:.8rem}
+  .goal-filters button {font-size:.76rem;padding-inline:.4rem}
+}
