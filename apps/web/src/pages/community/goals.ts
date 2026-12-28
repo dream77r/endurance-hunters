@@ -79,6 +79,14 @@ export function useGoals() {
 }
 
 export const divisors: Record<string, number> = { moving_time: 60, mono_sport_distance: 1000 };
+export function suggestedGoalName(
+  mode: string, sport: string | null | undefined, value: number, lang: string, t: TFunction,
+) {
+  const number = value.toLocaleString(lang);
+  if (mode === "step_days" || mode === "sleep") return t("goals.name." + mode, { value: number });
+  const label = sport ? t("sport." + sport) : t("mode." + mode);
+  return label + " · " + number + " " + unit(mode, t);
+}
 export function amount(value: number, mode: string, lang: string) {
   return (value / (divisors[mode] ?? 1)).toLocaleString(lang, { maximumFractionDigits: 3 });
 }
@@ -98,20 +106,34 @@ export function percent(item: Summary) {
   return Math.min(100, Math.floor(100 * value / item.target_value));
 }
 
-export function usePins() {
+function pinKey() {
   const user = readSessionUserId();
-  const key = "eh.challengePins." + user;
-  const [pins, setPins] = useState<string[]>(() => {
-    try {
-      const saved = user && JSON.parse(localStorage.getItem(key) ?? "[]");
-      return Array.isArray(saved) ? saved.filter(p => typeof p === "string").slice(0, 3) : [];
-    } catch { return []; }
-  });
+  return user && "eh.challengePins." + user;
+}
+
+function readPins(key: string | null) {
+  try {
+    const saved = key && JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((p): p is string => typeof p === "string").slice(0, 3) : [];
+  } catch { return []; }
+}
+
+export function removeGoalPin(path: string) {
+  const key = pinKey();
+  const saved = readPins(key);
+  if (!key || !saved.includes(path)) return;
+  try { localStorage.setItem(key, JSON.stringify(saved.filter(pin => pin !== path))); }
+  catch { /* Storage can be disabled even after the server has deleted the goal. */ }
+}
+
+export function usePins() {
+  const key = pinKey();
+  const [pins, setPins] = useState(() => readPins(key));
   const [error, setError] = useState(false);
   function toggle(path: string) {
     const next = pins.includes(path) ? pins.filter(p => p !== path) : [path, ...pins].slice(0, 3);
     try {
-      if (!user) throw new Error();
+      if (!key) throw new Error();
       localStorage.setItem(key, JSON.stringify(next));
       setPins(next);
       setError(false);

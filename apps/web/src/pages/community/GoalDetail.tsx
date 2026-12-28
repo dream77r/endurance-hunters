@@ -4,12 +4,14 @@ import { apiRequest, type ChallengeDetail } from "../../api";
 import { journalDate } from "../../format";
 import { Link } from "../../router";
 import { BODY, CARD, INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../styles";
+import { GoalManagement, type EditableGoal } from "./GoalManagement";
+import { GoalContributions } from "./GoalContributions";
 import { Scoring } from "./CreateGoal";
 import { Pin, Progress } from "./TodayChallenges";
 import { amount, goalPath, overview, percent, phase, unit, type Goal, type Score } from "./goals";
 import { caption, row } from "./shared";
 
-type Detail = Omit<ChallengeDetail, "challenge"> & { challenge: Goal };
+type Detail = Omit<ChallengeDetail, "challenge"> & { challenge: EditableGoal };
 type Update = (action: string, body: object) => Promise<void>;
 
 function Invite({ item, update }: { item: Goal; update: Update }) {
@@ -61,6 +63,7 @@ function DailyMark({ item, update }: { item: Goal; update: Update }) {
       {today_value >= daily_target ? t("social.challengesCompleted") :
         sleep ? t("goals.below") : t("goals.remaining", { value: format(daily_target - today_value) })}
     </p>}
+    {marked_today && <p className={caption}>{t("goals.enteredManually")}</p>}
     <details className="journal-fold mt-2" key={String(today_value) + marked_today}>
       <summary>{t("goals.manual")}</summary>
       <form className="mt-2 grid gap-2" onSubmit={e => {
@@ -115,7 +118,8 @@ export function GoalDetail({ id }: { id: string }) {
     <p>{t("community.unavailableInvite")}</p>
     <button className={SECONDARY_BUTTON} onClick={() => setRevision(n => n + 1)}>{t("common.retry")}</button>
   </div> : <p role="status">{t("common.loading")}</p>;
-  const { challenge: item, entry, leaderboard } = detail;
+  const { challenge: item, entry } = detail;
+  const reload = () => setRevision(n => n + 1);
   const lang = i18n.language;
   const format = (value: number) => amount(value, item.mode, lang) + " " + unit(item.mode, t);
   const state = phase(item);
@@ -126,9 +130,12 @@ export function GoalDetail({ id }: { id: string }) {
   });
   const dailySteps = item.joined && item.mode === "step_days" && state === "active";
   return <fieldset disabled={busy} aria-busy={busy} className={CARD + " grid min-w-0 gap-5"}>
-    <header>
-      <p className={caption}>{t(personal ? "goals.personal" : team ? "goals.team" : "goals.individual")}
-        {!personal && " · " + t("social.challengesParticipants", { count: item.participant_count })}</p>
+    <header className="min-w-0">
+      <div className={row}>
+        <p className={caption}>{t(personal ? "goals.personal" : team ? "goals.team" : "goals.individual")}
+          {!personal && " · " + t("social.challengesParticipants", { count: item.participant_count })}</p>
+        {item.owner && <GoalManagement item={item} reload={reload} />}
+      </div>
       <h3 className="my-1 break-words">{item.name}</h3>
       <p className={BODY}>{journalDate(item.starts_on, lang)} – {journalDate(item.ends_on, lang)} · {item.timezone}</p>
       <p className={BODY}>{[item.sport_filter && t("sport." + item.sport_filter), t("mode." + item.mode),
@@ -144,6 +151,7 @@ export function GoalDetail({ id }: { id: string }) {
       {team && item.my_value != null && <p className={BODY}>{t("goals.contribution", { value: format(item.my_value) })}</p>}
       {percent(item) === 100 && <p className={BODY}>{t("social.challengesCompleted")}</p>}
     </div>
+    {item.joined && !personal && state !== "future" && <GoalContributions item={item} path={path} refresh={reload} />}
     {item.joined && state === "active" && !dailySteps && <DailyMark item={item} update={update} />}
     {!item.joined && state !== "past" && <>
       <p className={BODY}>{t(item.scope === "club" ? "goals.publicHint" : "goals.groupHint")}</p>
@@ -157,12 +165,6 @@ export function GoalDetail({ id }: { id: string }) {
       {item.joined && consent && !entry?.unlocked_promo_code && !entry?.unlocked_certificate_id &&
         <button className={SECONDARY_BUTTON} onClick={() => update("join", { sponsor_consent: true })}>{t("publicChallenge.claim")}</button>}
     </div>}
-    {item.joined && !personal && !team && <details className="journal-fold">
-      <summary>{t("social.challengesLeaderboard")}{item.rank ? " · " + t("goals.rank", { rank: item.rank, total: item.participant_count }) : ""}</summary>
-      <ol>{leaderboard.map((result, index) => <li className={row + " mt-2 text-sm"} key={index}>
-        <span>{result.athlete}</span><strong>{format(result.progress_value)}</strong>
-      </li>)}</ol>
-    </details>}
     {item.joined && state !== "past" && <Invite item={item} update={update} />}
     {item.scope === "club" && <Link className="journal-link text-sm" to={"/c/" + item.slug}>{t("social.challengesPublicLink")}</Link>}
     <Pin item={item} />

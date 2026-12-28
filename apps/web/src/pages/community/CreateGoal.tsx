@@ -4,7 +4,7 @@ import { apiRequest, type Club } from "../../api";
 import { isoDayOffset, journalDate } from "../../format";
 import { navigate } from "../../router";
 import { BODY, INPUT, PRIMARY_BUTTON } from "../../styles";
-import { dayIn, divisors, goalPath, unit, type Score, type Goal } from "./goals";
+import { dayIn, divisors, goalPath, suggestedGoalName, unit, type Score, type Goal } from "./goals";
 
 const sports = ["workouts", "moving_time", "mono_sport_distance", "mono_sport_elevation", "normalized_load", "plan_adherence"];
 const types = ["step_days", "sleep", "workouts", "habit"];
@@ -92,8 +92,7 @@ function GoalForm({ scope, type, score, changeScore, club, back }: {
   const withRewards = !!club && !team;
   const goal = Number(target || defaults[mode] || days);
   const language = i18n.language;
-  const suggested = dailyMode ? t("goals.name." + mode, { value: Number(daily).toLocaleString(language) })
-    : [sportFilter ? t("sport." + sportFilter) : t("mode." + mode), goal.toLocaleString(language) + " " + unit(mode, t)].join(" · ");
+  const suggested = suggestedGoalName(mode, sportFilter, dailyMode ? Number(daily) : goal, language, t);
   function switchMode(value: string) {
     setMode(value);
     setTarget(undefined);

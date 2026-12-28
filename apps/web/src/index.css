@@ -2275,6 +2275,11 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
 }
 
 /* Personal and shared challenges use the same reading order on narrow screens. */
+.goal-members {border-block:1px solid var(--eh-border);padding-block:.5rem}
+.goal-members :is(th,td) {padding:.55rem .3rem;overflow-wrap:anywhere;border-bottom:1px solid var(--eh-border)}
+.goal-members thead th,.goal-members small {font-weight:400;font-size:.75rem;color:var(--eh-ink-2)}
+.goal-members tbody th {font-weight:500}
+.goal-members small {display:block}
 .goal-tabs,.goal-filters {display:flex;align-items:center;flex-wrap:wrap;gap:.9rem}
 .goal-tabs {border-bottom:1px solid var(--eh-border)}
 .goal-tabs button,.goal-filters button {min-height:42px;color:var(--eh-ink-2);font-size:.875rem}
