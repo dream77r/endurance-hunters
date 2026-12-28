@@ -7,6 +7,7 @@
  */
 
 import { patchUrl, type Scene } from "./awardArt";
+import { drawBrandMark } from "./BrandMark";
 import type {
   MetricToggles,
   PeriodRecapData,
@@ -77,7 +78,8 @@ export type RenderFrameOptions = {
   lang: string;
 };
 
-const SANS = 'system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
+// Avoid `system-ui` / `-apple-system` on Canvas2D because iOS Safari collapses spaces in fillText().
+const SANS = '"Helvetica Neue", Arial, sans-serif';
 const MONO = '"JetBrains Mono", ui-monospace, monospace';
 const BIDI_CONTROL_RE = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g;
 
@@ -195,26 +197,16 @@ function drawFittedText(
   ctx.fillText(text, x, y);
 }
 
-function drawBrandMarkPath(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, stroke: string): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.translate(-16, -12);
-  ctx.lineWidth = 2.6;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = stroke;
-  ctx.beginPath();
-  ctx.moveTo(2, 21);
-  ctx.lineTo(13, 4);
-  ctx.lineTo(18, 12);
-  ctx.moveTo(10, 21);
-  ctx.lineTo(21, 4);
-  ctx.lineTo(30, 21);
-  ctx.lineTo(17, 21);
-  ctx.lineTo(21, 15);
-  ctx.stroke();
-  ctx.restore();
+function drawCenteredBrandMark(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  centerY: number,
+  size: number,
+  barColor: string,
+  dotColor: string,
+): void {
+  const width = (size * 48) / 52;
+  drawBrandMark(ctx, centerX - width / 2, centerY - size / 2, size, barColor, dotColor);
 }
 
 type ThemePalette = {
@@ -492,7 +484,7 @@ function drawIntro(ctx: CanvasRenderingContext2D, p: number, C: ThemePalette, st
   ctx.restore();
 
   const logoS = easeOutBack(segProgress(p, 0.0, 0.28));
-  drawBrandMarkPath(ctx, 540, 325, (0.75 + 0.25 * logoS) * 3.1, C.accent);
+  drawCenteredBrandMark(ctx, 540, 325, (0.75 + 0.25 * logoS) * 116, C.white, "#f06e50");
 
   const bP = easeOutCubic(segProgress(p, 0.04, 0.30));
   ctx.save();
@@ -1131,7 +1123,7 @@ function drawOutro(
   lang: string,
 ): void {
   const pop = easeOutBack(segProgress(p, 0.05, 0.42));
-  drawBrandMarkPath(ctx, 540, 430, pop * 3.4, C.accent);
+  drawCenteredBrandMark(ctx, 540, 420, Math.max(12, pop * 132), C.white, "#f06e50");
 
   drawFittedText(ctx, "ENDURANCE HUNTERS", 540, 565, 920, 900, 68, SANS, C.white);
   drawFittedText(ctx, strings.outroSubtitle, 540, 635, 920, 600, 34, SANS, C.sub);
@@ -1151,13 +1143,13 @@ function drawOutro(
   const cols: [string, string][] = [[String(data.count), strings.sessionsLabel]];
   if (data.meters != null && data.meters > 0) {
     cols.push([
-      (data.meters / 1000).toLocaleString(lang, { maximumFractionDigits: data.meters >= 100_000 ? 0 : 1 }),
+      `${(data.meters / 1000).toLocaleString(lang, { maximumFractionDigits: data.meters >= 100_000 ? 0 : 1 })} ${strings.unitKm}`,
       strings.distanceLabel,
     ]);
   }
   if (data.seconds != null && data.seconds > 0) {
     cols.push([
-      (data.seconds / 3600).toLocaleString(lang, { maximumFractionDigits: data.seconds >= 180_000 ? 0 : 1 }),
+      `${(data.seconds / 3600).toLocaleString(lang, { maximumFractionDigits: data.seconds >= 180_000 ? 0 : 1 })} ${strings.unitHours}`,
       strings.hoursLabel,
     ]);
   }
