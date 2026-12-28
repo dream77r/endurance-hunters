@@ -214,16 +214,22 @@ describe("videoRecapModel", () => {
     expect(ids).not.toContain("metrics");
   });
 
-  it("scales scene duration with selected medals, comparisons, and pace", () => {
+  it("scales scene duration with selected medals, comparisons, and pace including slow 1.7x", () => {
     const medalsScene = DEFAULT_SCENES.find(s => s.id === "medals")!;
     const d1 = computeSceneDuration(medalsScene, 1, 2, 2);
     const d2 = computeSceneDuration(medalsScene, 1, 5, 2);
     const dFast = computeSceneDuration(medalsScene, 0.75, 5, 2);
+    const dSlow = computeSceneDuration(medalsScene, 1.7, 5, 2);
     expect(d2).toBeGreaterThan(d1);
     expect(dFast).toBeLessThan(d2);
+    expect(dSlow).toBeGreaterThan(d2);
 
     const balanced = buildVideoTimeline(DEFAULT_SCENES, 1, 4, 2);
     expect(balanced.status).toBe("ideal");
+
+    const slowTimeline = buildVideoTimeline(DEFAULT_SCENES, 1.7, 4, 2);
+    expect(slowTimeline.total).toBeGreaterThan(balanced.total);
+    expect(slowTimeline.status).toBe("long");
 
     const fastPreset = applyVideoPreset(DEFAULT_SCENES, "fast");
     expect(fastPreset.pace).toBe(0.75);

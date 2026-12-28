@@ -55,11 +55,17 @@ describe("VideoRecapModal integration", () => {
     const dialog = await screen.findByRole("dialog", { name: "Конструктор видеоитогов" }, { timeout: 5000 });
     const studio = within(dialog);
 
-    // Duration summary is visible and changes when switching to Fast Reels preset
+    // Duration summary is visible and changes when switching to Fast Reels preset or Slow 1.7x pace
     const initialDur = studio.getByText(/сцен · ~/).textContent;
-    fireEvent.click(studio.getByRole("button", { name: "Reels (~12 с)" }));
+    fireEvent.click(studio.getByRole("button", { name: /Reels/ }));
     const fastDur = studio.getByText(/сцен · ~/).textContent;
     expect(fastDur).not.toBe(initialDur);
+
+    const slowBtn = studio.getByRole("button", { name: "Медленный 1.7×" });
+    fireEvent.click(slowBtn);
+    expect(slowBtn.getAttribute("aria-pressed")).toBe("true");
+    const slowDur = studio.getByText(/сцен · ~/).textContent;
+    expect(slowDur).not.toBe(fastDur);
 
     // Selecting an audio track starts audio ONCE (no double-start) and pausing stops it
     const sprintBtn = studio.getByRole("button", { name: "Спринт · 136 BPM" });
