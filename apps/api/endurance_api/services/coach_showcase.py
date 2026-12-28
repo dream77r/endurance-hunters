@@ -20,8 +20,9 @@ from sqlalchemy.orm import Session
 
 from endurance_api.models.activity import Activity
 from endurance_api.models.coaching import CoachAthleteLink
-from endurance_api.models.social import ChallengeEntry, CoachShowcaseEntry
+from endurance_api.models.social import CoachShowcaseEntry
 from endurance_api.models.user import User
+from endurance_api.services.challenges import public_finishes
 from endurance_api.services.workout_matching import (
     activity_query,
     completed_ids,
@@ -74,15 +75,7 @@ def _metric(db: Session, athlete_id: UUID, label: str, today: date) -> tuple[flo
         done = len(completed_ids(planned, activities, zone, choices))
         return round(done / len(planned) * 100, 1), "percent"
     if label == "challenge_completions":
-        completed = db.scalar(
-            select(func.count())
-            .select_from(ChallengeEntry)
-            .where(
-                ChallengeEntry.athlete_id == athlete_id,
-                ChallengeEntry.completed.is_(True),
-            )
-        ) or 0
-        return float(completed), "count"
+        return float(sum(1 for _ in public_finishes(db, athlete_id))), "count"
     since = datetime.now(UTC) - timedelta(days=WINDOW_DAYS)
     seconds = db.scalar(
         select(func.coalesce(func.sum(Activity.duration_sec), 0.0)).where(

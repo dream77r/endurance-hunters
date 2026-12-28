@@ -18,6 +18,7 @@ import {
 } from "../api";
 import { formatDistance, formatDuration, journalDate } from "../format";
 import { CardDiscussion } from "../components/CardDiscussion";
+import { amount, unit } from "./community/goals";
 import { TrainingPodsPanel } from "../components/TrainingPodsPanel";
 import { Link, navigate } from "../router";
 import { CommunityLayout, localPath, localViews, useCommunitySearch } from "./community/CommunityLayout";
@@ -27,14 +28,10 @@ import {
   INPUT,
   LABEL,
   MUTED,
-  PRIMARY_BUTTON,
   SECONDARY_BUTTON,
   SECTION_TITLE,
   SUBTLE_CARD,
 } from "../styles";
-
-const MODES = ["moving_time", "normalized_load", "plan_adherence", "mono_sport_distance", "mono_sport_elevation"] as const;
-const CHALLENGE_SPORTS = ["running", "cycling", "swimming"] as const;
 
 export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
   const { t, i18n } = useTranslation();
@@ -64,25 +61,9 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
   const [joining, setJoining] = useState(false);
   const [joinClubId, setJoinClubId] = useState("");
 
-  const [challengeForm, setChallengeForm] = useState({
-    club_id: "",
-    name: "",
-    mode: "moving_time",
-    sport_filter: "",
-    target_value: "60",
-    starts_on: new Date().toISOString().slice(0, 10),
-    ends_on: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10),
-    reward_type: "",
-    reward_code_template: "",
-    draw_date: "",
-    indoor_allowed: true,
-    require_device_file: false,
-  });
   const [currentEvents, setCurrentEvents] = useState<Challenge[]>([]);
-  const [manualId, setManualId] = useState("");
   const [challengeId, setChallengeId] = useState("");
   const [challengeDetail, setChallengeDetail] = useState<ChallengeDetail | null>(null);
-  const [consent, setConsent] = useState(false);
 
   const [surveyActivity, setSurveyActivity] = useState("");
   const [surveyForm, setSurveyForm] = useState({ rpe: 5, feel: 3, pain_flag: false, note: "" });
@@ -223,7 +204,7 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
           description: clubForm.description || null,
         },
       });
-      setClubs((current) => [...current, club]);
+      setClubs((current) => [...current, { ...club, owner: true }]);
       setNotice(t("social.createdClub", { name: club.name }));
       setClubForm({ name: "", timezone: clubForm.timezone, description: "" });
     } catch (caught) {
@@ -247,66 +228,6 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
       fail(caught);
     } finally {
       setJoining(false);
-    }
-  }
-
-  async function createChallenge(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!challengeForm.club_id) return;
-    try {
-      const challenge = await apiRequest<Challenge>(
-        `/clubs/${challengeForm.club_id}/challenges`,
-        {
-          body: {
-            name: challengeForm.name,
-            mode: challengeForm.mode,
-            sport_filter: challengeForm.sport_filter || null,
-            target_value: Number(challengeForm.target_value),
-            starts_on: challengeForm.starts_on,
-            ends_on: challengeForm.ends_on,
-            reward_type: challengeForm.reward_type || null,
-            reward_code_template: challengeForm.reward_code_template || null,
-            draw_date: challengeForm.draw_date
-              ? new Date(challengeForm.draw_date).toISOString()
-              : null,
-            indoor_allowed: challengeForm.indoor_allowed,
-            require_device_file: challengeForm.require_device_file,
-          },
-        },
-      );
-      setChallengeId(challenge.id);
-      setTab("feed");
-      await reload();
-    } catch (caught) {
-      fail(caught);
-    }
-  }
-
-  async function joinChallenge() {
-    if (!challengeId) return;
-    try {
-      const result = await apiRequest<{ created: boolean; entry: ChallengeDetail["entry"] }>(
-        `/challenges/${challengeId}/join`,
-        { body: { sponsor_consent: consent } },
-      );
-      setChallengeDetail((current) =>
-        current && result.entry ? { ...current, entry: result.entry } : current,
-      );
-    } catch (caught) {
-      fail(caught);
-    }
-  }
-
-  async function recomputeChallenge() {
-    if (!challengeId) return;
-    try {
-      const entry = await apiRequest<ChallengeDetail["entry"]>(
-        `/challenges/${challengeId}/recompute`,
-        { method: "POST" },
-      );
-      setChallengeDetail((current) => (current ? { ...current, entry } : current));
-    } catch (caught) {
-      fail(caught);
     }
   }
 
@@ -404,78 +325,18 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
               {currentEvents.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>}
-          {challengeDetail ? (
-            <div className={`mt-4 ${SUBTLE_CARD}`}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-sm font-medium">{challengeDetail.challenge.name}</p>
-                <Link
-                  to={`/c/${challengeDetail.challenge.slug}`}
-                  className="text-xs underline decoration-[var(--eh-border-strong)] underline-offset-4"
-                >
-                  {t("social.challengesPublicLink")}
-                </Link>
-              </div>
-              <p className="text-xs text-[var(--eh-ink-3)]">
-                {t(`mode.${challengeDetail.challenge.mode}`)} ·{" "}
-                {t("social.challengesParticipants", { count: challengeDetail.participant_count })} ·{" "}
-                {t("social.challengesTarget")}: {challengeDetail.challenge.target_value}
-              </p>
-              {challengeDetail.entry ? (
-                <div className="mt-2 text-xs text-[var(--eh-ink-2)]">
-                  <p>
-                    {t("social.challengesProgress", {
-                      value: challengeDetail.entry.progress_value,
-                      target: challengeDetail.entry.target_value,
-                    })}
-                    {challengeDetail.entry.completed ? ` · ${t("social.challengesCompleted")}` : ""}
-                  </p>
-                  {challengeDetail.entry.unlocked_promo_code ? (
-                    <p>{t("social.challengesPromo", { code: challengeDetail.entry.unlocked_promo_code })}</p>
-                  ) : null}
-                  {challengeDetail.entry.unlocked_certificate_id ? (
-                    <p>
-                      {t("social.challengesCertificate", {
-                        id: challengeDetail.entry.unlocked_certificate_id,
-                      })}
-                    </p>
-                  ) : null}
-                </div>
-              ) : (
-                <div className="mt-2 space-y-2">
-                  <label className="flex items-center gap-2 text-xs text-[var(--eh-ink-2)]">
-                    <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-                    {t("social.challengesConsent")}
-                  </label>
-                  <button type="button" className={PRIMARY_BUTTON} onClick={() => void joinChallenge()}>
-                    {t("social.challengesJoin")}
-                  </button>
-                </div>
-              )}
-              <button type="button" className={`mt-2 ${SECONDARY_BUTTON}`} onClick={() => void recomputeChallenge()}>
-                {t("social.challengesRecompute")}
-              </button>
-              <p className="mt-2 text-[11px] uppercase tracking-[0.12em] text-[var(--eh-ink-3)]">
-                {t("social.challengesLeaderboard")}
-              </p>
-              {challengeDetail.leaderboard.length === 0 ? (
-                <p className={MUTED}>{t("social.challengesEmpty")}</p>
-              ) : (
-                <ol className="mt-1 space-y-1 text-xs">
-                  {challengeDetail.leaderboard.map((row) => (
-                    <li key={row.athlete} className="flex justify-between">
-                      <span>{row.athlete}</span>
-                      <span>
-                        {row.progress_value}
-                        {row.completed ? ` · ${t("social.challengesCompleted")}` : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          ) : (
-            <button className="journal-link" onClick={() => setTab("club")}>{t("social.findClub")}</button>
+          {challengeDetail && challengeDetail.challenge.id === challengeId && challengeDetail.entry && (
+            <p className={BODY + " mt-2"}>{t("social.challengesProgress", {
+              value: amount(challengeDetail.challenge.progress_value ?? challengeDetail.entry.progress_value,
+                challengeDetail.challenge.mode, i18n.language),
+              target: amount(challengeDetail.entry.target_value, challengeDetail.challenge.mode, i18n.language)
+                + " " + unit(challengeDetail.challenge.mode, t),
+            })}</p>
           )}
+          {challengeId && <Link className="journal-link mt-2 block" to={"/community?goal=" + encodeURIComponent(challengeId)}>
+            {t("social.challengesOpen")} →
+          </Link>}
+          <Link className="journal-link mt-2 block" to="/community">{t("goals.back")} →</Link>
         </section>
 
         <section className={`mt-6 ${CARD}`}>
@@ -569,7 +430,12 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
             <ul className="mt-3 space-y-1 text-sm">
               {clubs.map((club) => (
                 <li key={club.id} className="flex justify-between gap-2">
-                  <span>{club.name}</span>
+                  <div className="min-w-0 break-words">{club.name}
+                    {club.owner && <Link className="journal-link mt-2 block text-sm"
+                      to={"/community?create=club&club=" + encodeURIComponent(club.id)}>
+                      {t("social.challengesCreate")}
+                    </Link>}
+                  </div>
                   <span className="text-[var(--eh-ink-3)]">
                     {t("social.clubsMembers", { count: club.members })}
                     <label className="block">{t("social.inviteId")}
@@ -589,7 +455,7 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
               value={joinClubId}
               onChange={(event) => setJoinClubId(event.target.value)}
             />
-            <button type="button" className={SECONDARY_BUTTON} disabled={!hasSession || joining || !joinClubId.trim()} onClick={() => void joinClub()}>
+            <button type="button" className={SECONDARY_BUTTON + " shrink-0"} disabled={!hasSession || joining || !joinClubId.trim()} onClick={() => void joinClub()}>
               {t("social.clubsJoin")}
             </button>
           </div>
@@ -626,162 +492,6 @@ export function SocialClubsPage({ hasSession }: { hasSession: boolean }) {
           </details>
         </section>
 
-        <details className={`mt-6 ${CARD}`}>
-          <summary className={SECTION_TITLE}>{t("social.challengesManage")}</summary>
-          <form className="mt-3 grid gap-2 sm:grid-cols-3" onSubmit={createChallenge}>
-            <select
-              className={INPUT}
-              aria-label={t("social.publishClub")}
-              required
-              value={challengeForm.club_id}
-              onChange={(event) => setChallengeForm({ ...challengeForm, club_id: event.target.value })}
-            >
-              <option value="">{t("common.select")}</option>
-              {clubs.map((club) => (
-                <option key={club.id} value={club.id}>
-                  {club.name}
-                </option>
-              ))}
-            </select>
-            <input
-              className={INPUT}
-              aria-label={t("social.challengesName")}
-              placeholder={t("social.challengesName")}
-              required
-              value={challengeForm.name}
-              onChange={(event) => setChallengeForm({ ...challengeForm, name: event.target.value })}
-            />
-            <select
-              className={INPUT}
-              aria-label={t("social.challengesMode")}
-              value={challengeForm.mode}
-              onChange={(event) => setChallengeForm({ ...challengeForm, mode: event.target.value })}
-            >
-              {MODES.map((mode) => (
-                <option key={mode} value={mode}>
-                  {t(`mode.${mode}`)}
-                </option>
-              ))}
-            </select>
-            <select
-              className={INPUT}
-              aria-label={t("social.challengesSport")}
-              value={challengeForm.sport_filter}
-              onChange={(event) =>
-                setChallengeForm({ ...challengeForm, sport_filter: event.target.value })
-              }
-            >
-              <option value="">{t("common.none")}</option>
-              {CHALLENGE_SPORTS.map((sport) => (
-                <option key={sport} value={sport}>
-                  {t(`sport.${sport}`)}
-                </option>
-              ))}
-            </select>
-            <input
-              className={INPUT}
-              aria-label={t("social.challengesTarget")}
-              type="number"
-              min="1"
-              required
-              value={challengeForm.target_value}
-              onChange={(event) =>
-                setChallengeForm({ ...challengeForm, target_value: event.target.value })
-              }
-            />
-            <select
-              className={INPUT}
-              aria-label={t("social.challengesReward")}
-              value={challengeForm.reward_type}
-              onChange={(event) =>
-                setChallengeForm({ ...challengeForm, reward_type: event.target.value })
-              }
-            >
-              <option value="">{t("social.challengesRewardNone")}</option>
-              <option value="promo_code">{t("social.challengesRewardPromo")}</option>
-              <option value="certificate">{t("social.challengesRewardCertificate")}</option>
-            </select>
-            <input
-              className={INPUT}
-              type="date"
-              aria-label={t("social.challengesStart")}
-              value={challengeForm.starts_on}
-              onChange={(event) =>
-                setChallengeForm({ ...challengeForm, starts_on: event.target.value })
-              }
-            />
-            <input
-              className={INPUT}
-              type="date"
-              aria-label={t("social.challengesEnd")}
-              value={challengeForm.ends_on}
-              onChange={(event) => setChallengeForm({ ...challengeForm, ends_on: event.target.value })}
-            />
-            <input
-              className={INPUT}
-              type="datetime-local"
-              aria-label={t("social.challengesDraw")}
-              value={challengeForm.draw_date}
-              onChange={(event) =>
-                setChallengeForm({ ...challengeForm, draw_date: event.target.value })
-              }
-            />
-            {challengeForm.reward_type === "promo_code" ? (
-              <input
-                className={INPUT}
-                aria-label={t("social.challengesCode")}
-                placeholder={t("social.challengesCode")}
-                value={challengeForm.reward_code_template}
-                onChange={(event) =>
-                  setChallengeForm({ ...challengeForm, reward_code_template: event.target.value })
-                }
-              />
-            ) : null}
-            <label className="flex items-center gap-2 text-xs text-[var(--eh-ink-2)]">
-              <input
-                type="checkbox"
-                checked={challengeForm.indoor_allowed}
-                onChange={(event) =>
-                  setChallengeForm({ ...challengeForm, indoor_allowed: event.target.checked })
-                }
-              />
-              {t("social.challengesIndoor")}
-            </label>
-            <label className="flex items-center gap-2 text-xs text-[var(--eh-ink-2)]">
-              <input
-                type="checkbox"
-                checked={challengeForm.require_device_file}
-                onChange={(event) =>
-                  setChallengeForm({ ...challengeForm, require_device_file: event.target.checked })
-                }
-              />
-              {t("social.challengesDeviceFile")}
-            </label>
-            <button type="submit" className={PRIMARY_BUTTON} disabled={!hasSession}>
-              {t("social.challengesCreate")}
-            </button>
-          </form>
-
-          <div className="mt-4 flex flex-wrap items-end gap-2">
-            <label className="block space-y-1">
-              <span className={LABEL}>{t("social.challengesId")}</span>
-              <input
-                className={`${INPUT} w-full max-w-xs`}
-                value={manualId}
-                onChange={(event) => setManualId(event.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className={SECONDARY_BUTTON}
-              onClick={() => { setChallengeId(manualId.trim()); setTab("feed"); }}
-              disabled={!manualId.trim()}
-            >
-              {t("social.challengesOpen")}
-            </button>
-          </div>
-
-        </details>
       </div>
       <details hidden={tab !== "share"} id="gps-zones" className={`mt-4 ${CARD}`}>
         <summary className={SECTION_TITLE}>{t("social.privacyTitle")}</summary>
