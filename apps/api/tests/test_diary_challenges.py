@@ -262,7 +262,7 @@ def test_public_projections_exclude_private_finishes(client, signup, database):
     assert public["leaderboard"][0]["progress_value"] == 0
 
 
-def test_0050_preserves_existing_club_goal_and_prize(database):
+def test_0050_and_0051_preserve_existing_club_goal_entry_and_prize(database):
     name = "eh_mig50_" + uuid4().hex[:12]
     admin = create_engine(database.url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     engine = create_engine(database.url.set(database=name), hide_parameters=True)
@@ -287,10 +287,23 @@ def test_0050_preserves_existing_club_goal_and_prize(database):
                        '2024-02-01','2024-02-29','certificate' FROM club
             """))
         run_alembic(url, "upgrade", "0050")
-        with engine.connect() as db:
+        with engine.begin() as db:
             assert db.execute(text("""
                 SELECT scope,scoring,timezone,slug,reward_type FROM challenges
             """)).one() == ("club", "individual", "Europe/Amsterdam", "old-goal", "certificate")
+            db.execute(text("""
+                INSERT INTO challenge_entries(owner_id, challenge_id, athlete_id, progress_value)
+                SELECT owner_id, id, owner_id, 300 FROM challenges
+            """))
+        run_alembic(url, "upgrade", "0051")
+        with engine.begin() as db:
+            entry = db.execute(text("SELECT nickname, progress_value FROM challenge_entries")).one()
+            assert entry == (None, 300)
+            db.execute(text("UPDATE challenge_entries SET nickname='Fox'"))
+        run_alembic(url, "downgrade", "0050")
+        with engine.connect() as db:
+            row = db.execute(text("SELECT * FROM challenge_entries")).mappings().one()
+            assert "nickname" not in row and row["progress_value"] == 300
         run_alembic(url, "downgrade", "0049")
         with engine.connect() as db:
             assert db.scalar(text("SELECT slug FROM challenges")) == "old-goal"

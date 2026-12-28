@@ -18,6 +18,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     SmallInteger,
+    String,
     Text,
     UniqueConstraint,
 )
@@ -158,6 +159,7 @@ class ChallengeEntry(Base):
     owner_id: Mapped[UUID] = mapped_column()
     challenge_id: Mapped[UUID] = mapped_column()
     athlete_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    nickname: Mapped[str | None] = mapped_column(String(32))
     sponsor_consent: Mapped[bool] = mapped_column(Boolean, server_default=FetchedValue())
     progress_value: Mapped[float] = mapped_column(Double, server_default=FetchedValue())
     completed: Mapped[bool] = mapped_column(Boolean, server_default=FetchedValue())

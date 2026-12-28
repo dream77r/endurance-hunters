@@ -57,15 +57,18 @@ DAILY_MODES = {"steps", "step_days", "sleep", "habit"}
 @dataclass(frozen=True)
 class Score:
     value: float
-    today_value: float | None = None
-    marked_today: bool = False
+    day_value: float | None = None
+    marked: bool = False
+    has_marks: bool = False
 
 
 def daily_scores(
     db: Session, challenge: Challenge, athletes: list[UUID], today: date,
+    *, day: date | None = None,
 ) -> dict[UUID, Score]:
     """One value per local day. Manual corrections override the selected device."""
     end = min(today, challenge.ends_on)
+    selected = day or today
     days: dict[UUID, dict[date, float]] = {athlete: {} for athlete in athletes}
     if challenge.mode != "habit":
         log, priority = DailyWellnessLog, DeviceSourcePriority
@@ -79,16 +82,18 @@ def daily_scores(
                    log.local_date.between(challenge.starts_on, end))
             .order_by(log.owner_id, log.local_date, priority.position.nulls_last(), log.provider)
         )
-        for owner, day, value in rows:
-            days[owner].setdefault(day, value)
+        for owner, log_day, value in rows:
+            days[owner].setdefault(log_day, value)
     marked: set[UUID] = set()
+    has_marks: set[UUID] = set()
     marks = db.scalars(select(ChallengeMark).where(
         ChallengeMark.challenge_id == challenge.id, ChallengeMark.athlete_id.in_(athletes),
         ChallengeMark.day.between(challenge.starts_on, end),
     ))
     for mark in marks:
         days[mark.athlete_id][mark.day] = mark.value
-        if mark.day == today:
+        has_marks.add(mark.athlete_id)
+        if mark.day == selected:
             marked.add(mark.athlete_id)
     scores: dict[UUID, Score] = {}
     for owner, values in days.items():
@@ -100,7 +105,7 @@ def daily_scores(
             threshold = challenge.daily_target
             assert threshold is not None
             total = sum(value >= threshold for value in values.values())
-        scores[owner] = Score(total, values.get(today), owner in marked)
+        scores[owner] = Score(total, values.get(selected), owner in marked, owner in has_marks)
     return scores
 
 
@@ -129,12 +134,12 @@ def _merged_children(db: Session, canonical_ids: list[UUID]) -> dict[UUID, list[
     return grouped
 
 
-def motion_seconds(activity: Activity, children: Sequence[Activity] = ()) -> float:
+def motion_seconds(activity: Activity, children: Sequence[Activity] = ()) -> float | None:
     """Time the athlete moved; resolves across a dedup group before fallback."""
     for member in (activity, *children):
         if member.moving_time_sec is not None:
             return member.moving_time_sec
-    return activity.duration_sec or 0.0
+    return activity.duration_sec
 
 
 def _file_activity_ids(db: Session, activity_ids: list[UUID]) -> set[UUID]:
@@ -234,11 +239,11 @@ def eligible_activities(
     return eligible
 
 
-def _recorded_ascent(db: Session, canonical_ids: list[UUID], *, personal: bool) -> float:
+def _recorded_ascent(db: Session, canonical_ids: list[UUID], *, personal: bool) -> float | None:
     """Choose the best covered recording per workout and sum adjacent uphill metres."""
     if not canonical_ids:
-        return 0.0
-    return float(db.scalar(text("""
+        return None
+    return db.scalar(text("""
         WITH samples AS (
             SELECT coalesce(a.merged_into_id,a.id) AS group_id, a.id, s.sampled_at, s.altitude_m,
                    lag(s.altitude_m) OVER recording AS previous_altitude,
@@ -258,16 +263,23 @@ def _recorded_ascent(db: Session, canonical_ids: list[UUID], *, personal: bool) 
             SELECT DISTINCT ON (group_id) ascent FROM recordings
             ORDER BY group_id, coverage DESC, id
         )
-        SELECT coalesce(sum(ascent),0) FROM selected
-    """), {"ids": canonical_ids, "personal": personal}) or 0)
+        SELECT sum(ascent) FROM selected
+    """), {"ids": canonical_ids, "personal": personal})
 
 
 def compute_progress(db: Session, challenge: Challenge, athlete_id: UUID) -> float:
     """The athlete's value for this challenge, in its own mode's units."""
-    zone = ZoneInfo(challenge.timezone)
     if challenge.mode in DAILY_MODES:
-        today = datetime.now(zone).date()
+        today = datetime.now(ZoneInfo(challenge.timezone)).date()
         return daily_scores(db, challenge, [athlete_id], today)[athlete_id].value
+    return _sport_score(db, challenge, athlete_id).value
+
+
+def _sport_score(
+    db: Session, challenge: Challenge, athlete_id: UUID, day: date | None = None,
+) -> Score:
+    """Use the same eligible recordings and plan matches for both periods."""
+    zone = ZoneInfo(challenge.timezone)
     activities = eligible_activities(db, challenge, athlete_id, zone=zone)
     children_by_canonical = (
         _merged_children(db, [activity.id for activity in activities])
@@ -277,21 +289,50 @@ def compute_progress(db: Session, challenge: Challenge, athlete_id: UUID) -> flo
     if not challenge.indoor_allowed and challenge.mode != "plan_adherence":
         indoor = _indoor_ids(db, activities, children_by_canonical)
         activities = [activity for activity in activities if activity.id not in indoor]
+    if challenge.mode == "plan_adherence":
+        allowed_planned = {SPORTS[sport] for sport in allowed_sports(challenge)}
+        planned = db.scalars(
+            plan_query(athlete_id, challenge.starts_on, challenge.ends_on)
+            .where(PlannedWorkout.sport.in_(allowed_planned))
+        ).all()
+        if not planned:
+            return Score(0.0)
+        choices = load_choices(db, athlete_id, planned)
+        done = completed_ids(planned, activities, zone, choices, require_activity=True)
+        scheduled = [w for w in planned if w.scheduled_date == day] if day else []
+        return Score(
+            len(done) / len(planned) * 100,
+            sum(w.id in done for w in scheduled) / len(scheduled) * 100 if scheduled else None,
+        )
+    selected = [
+        a for a in activities if a.start_at and a.start_at.astimezone(zone).date() == day
+    ] if day else []
+    total = _sport_total(db, challenge, activities, children_by_canonical)
+    return Score(
+        total if total is not None else 0.0,
+        _sport_total(db, challenge, selected, children_by_canonical) if selected else None,
+    )
+
+
+def _sport_total(
+    db: Session, challenge: Challenge, activities: list[Activity],
+    children_by_canonical: dict[UUID, list[Activity]],
+) -> float | None:
+    """Preserve missing measurements for the day, including unrecorded ascent."""
     if challenge.mode == "workouts":
         return len(activities)
-    if challenge.mode == "moving_time":
-        return sum(
-            motion_seconds(activity, children_by_canonical.get(activity.id, ()))
-            for activity in activities
-        )
-    if challenge.mode == "normalized_load":
-        return sum(
-            motion_seconds(activity, children_by_canonical.get(activity.id, ()))
-            / 3600
-            * LOAD_FACTOR.get(activity.sport, DEFAULT_LOAD_FACTOR)
-            * 60
-            for activity in activities
-        )
+    if challenge.mode in ("moving_time", "normalized_load"):
+        values: list[float] = []
+        for activity in activities:
+            seconds = motion_seconds(activity, children_by_canonical.get(activity.id, ()))
+            if seconds is None:
+                continue
+            if challenge.mode == "normalized_load":
+                factor = LOAD_FACTOR.get(activity.sport, DEFAULT_LOAD_FACTOR)
+                values.append(seconds / 3600 * factor * 60)
+            else:
+                values.append(seconds)
+        return sum(values) if values else None
     if challenge.mode in ("mono_sport_distance", "mono_sport_elevation"):
         sport = CHALLENGE_SPORTS[challenge.sport_filter or ""]
         selected = [activity for activity in activities if activity.sport == sport]
@@ -299,18 +340,9 @@ def compute_progress(db: Session, challenge: Challenge, athlete_id: UUID) -> flo
             return _recorded_ascent(
                 db, [a.id for a in selected], personal=challenge.scope == "personal"
             )
-        return sum(activity.distance_m or 0.0 for activity in selected)
-    # plan_adherence uses only the activities admitted by this challenge.
-    allowed_planned = {SPORTS[sport] for sport in allowed_sports(challenge)}
-    planned = db.scalars(
-        plan_query(athlete_id, challenge.starts_on, challenge.ends_on)
-        .where(PlannedWorkout.sport.in_(allowed_planned))
-    ).all()
-    if not planned:
-        return 0.0
-    choices = load_choices(db, athlete_id, planned)
-    done = completed_ids(planned, activities, zone, choices, require_activity=True)
-    return len(done) / len(planned) * 100
+        distances = [a.distance_m for a in selected if a.distance_m is not None]
+        return sum(distances) if distances else None
+    raise ValueError("Unknown sport mode")
 
 
 def recompute(db: Session, challenge: Challenge, entry: ChallengeEntry) -> ChallengeEntry:
@@ -352,7 +384,7 @@ def join(
     *,
     sponsor_consent: bool,
 ) -> tuple[ChallengeEntry, bool]:
-    lock(db, f"challenge:{challenge.id}")
+    """The caller owns the newly created challenge or locked it before loading."""
     entry = db.scalar(
         select(ChallengeEntry)
         .where(
@@ -380,12 +412,43 @@ def join(
 
 
 def current_scores(
-    db: Session, challenge: Challenge, athletes: list[UUID],
+    db: Session, challenge: Challenge, athletes: list[UUID], *, day: date | None = None,
 ) -> dict[UUID, Score]:
     if challenge.mode in DAILY_MODES:
         today = datetime.now(ZoneInfo(challenge.timezone)).date()
-        return daily_scores(db, challenge, athletes, today)
-    return {uid: Score(compute_progress(db, challenge, uid)) for uid in athletes}
+        return daily_scores(db, challenge, athletes, today, day=day)
+    return {uid: _sport_score(db, challenge, uid, day) for uid in athletes}
+
+
+def contributions(
+    db: Session, challenge: Challenge, actor: UUID, day: date,
+) -> list[dict[str, object]]:
+    """Participant-only projection. Never publish profile or raw threshold metrics."""
+    entries = db.execute(
+        select(ChallengeEntry.athlete_id, ChallengeEntry.nickname)
+        .where(ChallengeEntry.challenge_id == challenge.id)
+        .order_by(ChallengeEntry.joined_at, ChallengeEntry.id)
+    ).all()
+    scores = current_scores(db, challenge, [uid for uid, _ in entries], day=day)
+    rows: list[dict[str, object]] = []
+    for number, (uid, nickname) in enumerate(entries, 1):
+        score = scores[uid]
+        value = score.day_value
+        if value is not None:
+            if challenge.mode in ("sleep", "step_days"):
+                assert challenge.daily_target is not None
+                value = int(value >= challenge.daily_target)
+            elif challenge.mode == "habit":
+                value = 1
+            else:
+                value = round(value, 2)
+        rows.append({
+            "number": number, "nickname": nickname, "me": uid == actor,
+            "day_value": value, "total_value": round(score.value, 2),
+            "manual": score.marked and challenge.mode != "habit",
+            "has_manual": score.has_marks and challenge.mode != "habit",
+        })
+    return rows
 
 
 def _participant_alias(challenge: Challenge, athlete_id: UUID) -> str:
