@@ -332,9 +332,10 @@ export function renderRecapFrame(opts: RenderFrameOptions): { segIdx: number } {
   }
 
   const p = clamp01((tLoop - activeSeg.start) / Math.max(0.01, activeSeg.dur));
-  // Keep frame 0 visible so video thumbnails in Telegram/Instagram/Gallery look crisp immediately.
-  const enter = segIdx === 0 ? 0.45 + 0.55 * easeOutCubic(segProgress(p, 0, 0.14)) : easeOutCubic(segProgress(p, 0, 0.12));
-  const exit = segIdx === segments.length - 1 ? 1 : 1 - easeInOut(segProgress(p, 0.90, 1.0));
+  // Keep frame 0 visible so video thumbnails in Telegram/Instagram/Gallery look crisp immediately,
+  // and hold each scene steady longer before transitioning out so every element is easy to read.
+  const enter = segIdx === 0 ? 0.45 + 0.55 * easeOutCubic(segProgress(p, 0, 0.10)) : easeOutCubic(segProgress(p, 0, 0.09));
+  const exit = segIdx === segments.length - 1 ? 1 : 1 - easeInOut(segProgress(p, 0.93, 1.0));
   const alpha = Math.min(enter, exit);
 
   // Optional local cover photo on intro & outro
@@ -557,8 +558,8 @@ function drawMetrics(
   const gap = 22;
 
   cards.forEach((item, idx) => {
-    const sp = easeOutCubic(segProgress(p, 0.06 + idx * 0.12, 0.45 + idx * 0.12));
-    const numP = easeOutCubic(segProgress(p, 0.08 + idx * 0.12, 0.68 + idx * 0.08));
+    const sp = easeOutCubic(segProgress(p, 0.04 + idx * 0.09, 0.30 + idx * 0.09));
+    const numP = easeOutCubic(segProgress(p, 0.06 + idx * 0.09, 0.50 + idx * 0.06));
     const y = startY + idx * (cardH + gap) + (1 - sp) * 44;
 
     ctx.save();
@@ -585,7 +586,7 @@ function drawMetrics(
 
   if (toggles.sports && data.sports.length > 0) {
     const bY = cards.length > 0 ? startY + cards.length * (cardH + gap) + 34 : 520;
-    const bp = easeOutCubic(segProgress(p, 0.35, 0.85));
+    const bp = easeOutCubic(segProgress(p, 0.28, 0.62));
     ctx.save();
     ctx.globalAlpha *= clamp01(bp * 1.4);
     drawFittedText(ctx, strings.sportsTitle, 540, bY, 900, 700, 24, MONO, C.sub);
@@ -1001,9 +1002,9 @@ function drawMedals(
     const medal = selected[idx];
     const img = getCachedPatch(medal.scene, medal.level);
 
-    const pop = easeOutBack(segProgress(lp, 0.0, 0.34));
-    const fadeOut = 1 - easeInOut(segProgress(lp, 0.84, 1.0));
-    const mAlpha = clamp01(Math.min(segProgress(lp, 0, 0.16), fadeOut));
+    const pop = easeOutBack(segProgress(lp, 0.0, 0.24));
+    const fadeOut = 1 - easeInOut(segProgress(lp, 0.88, 1.0));
+    const mAlpha = clamp01(Math.min(segProgress(lp, 0, 0.11), fadeOut));
 
     ctx.save();
     ctx.globalAlpha *= mAlpha;
@@ -1031,7 +1032,7 @@ function drawMedals(
     }
     ctx.restore();
 
-    const rp = easeOutCubic(segProgress(lp, 0.16, 0.44));
+    const rp = easeOutCubic(segProgress(lp, 0.10, 0.30));
     drawFittedText(ctx, strings.medalTitleOf(medal), 540, 960 + (1 - rp) * 28, 920, 900, 66, SANS, C.white);
     drawFittedText(ctx, strings.medalSubOf(medal), 540, 1030 + (1 - rp) * 28, 900, 600, 34, SANS, C.accent);
 
@@ -1093,7 +1094,7 @@ function drawCompare(
   const startY = 740 - totalH / 2;
 
   selected.forEach((item, idx) => {
-    const sp = easeOutBack(segProgress(p, 0.06 + idx * 0.16, 0.44 + idx * 0.16));
+    const sp = easeOutBack(segProgress(p, 0.04 + idx * 0.11, 0.32 + idx * 0.11));
     const y = startY + idx * (cardH + gap);
     const card = strings.compareCardOf(item);
 

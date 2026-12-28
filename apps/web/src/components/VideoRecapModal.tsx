@@ -45,7 +45,7 @@ type ExportedBundle = {
 };
 
 const AUDIO_TRACKS: readonly VideoAudioTrack[] = ["pulse", "sprint", "horizon", "silent"];
-const PACES: readonly VideoPace[] = [0.75, 1, 1.3];
+const PACES: readonly VideoPace[] = [0.75, 1, 1.3, 1.7];
 const PRESETS: readonly VideoPreset[] = ["balanced", "fast", "medals"];
 const FOCUS_RING = "focus-within:ring-2 focus-within:ring-[var(--eh-salmon)] focus-within:ring-offset-1";
 

@@ -11,7 +11,7 @@ import type { Scene } from "./components/awardArt";
 
 export type VideoFormat = "9x16" | "4x5";
 export type VideoTheme = "sun" | "night";
-export type VideoPace = 0.75 | 1 | 1.3;
+export type VideoPace = 0.75 | 1 | 1.3 | 1.7;
 export type VideoAudioTrack = "silent" | "pulse" | "sprint" | "horizon";
 export type VideoPreset = "balanced" | "fast" | "medals";
 
@@ -141,14 +141,14 @@ const SPORT_COLORS: Record<string, string> = {
 };
 
 export const DEFAULT_SCENES: readonly SceneConfig[] = [
-  { id: "intro", enabled: true, baseDur: 2.2 },
-  { id: "metrics", enabled: true, baseDur: 3.2 },
-  { id: "ring", enabled: true, baseDur: 3.4 },
-  { id: "peaks", enabled: false, baseDur: 3.2 },
-  { id: "streak", enabled: true, baseDur: 2.8 },
-  { id: "medals", enabled: true, baseDur: 4.0 },
-  { id: "compare", enabled: false, baseDur: 3.0 },
-  { id: "outro", enabled: true, baseDur: 2.0 },
+  { id: "intro", enabled: true, baseDur: 2.5 },
+  { id: "metrics", enabled: true, baseDur: 3.8 },
+  { id: "ring", enabled: true, baseDur: 3.8 },
+  { id: "peaks", enabled: false, baseDur: 3.6 },
+  { id: "streak", enabled: true, baseDur: 3.2 },
+  { id: "medals", enabled: true, baseDur: 5.0 },
+  { id: "compare", enabled: false, baseDur: 3.6 },
+  { id: "outro", enabled: true, baseDur: 2.5 },
 ];
 
 export const DEFAULT_METRIC_TOGGLES: MetricToggles = {
@@ -565,10 +565,10 @@ export function computeSceneDuration(
   let base = scene.baseDur;
   if (scene.id === "medals") {
     const count = Math.max(1, selectedMedalCount);
-    base = 1.4 + count * 0.72;
+    base = 1.6 + count * 1.15;
   } else if (scene.id === "compare") {
     const count = Math.max(1, selectedCompareCount);
-    base = 1.2 + count * 0.75;
+    base = 1.5 + count * 0.95;
   }
   return Math.round(base * pace * 10) / 10;
 }
@@ -595,7 +595,7 @@ export function buildVideoTimeline(
     return seg;
   });
   const total = cursor;
-  const status: VideoTimeline["status"] = total < 10 ? "short" : total <= 22 ? "ideal" : "long";
+  const status: VideoTimeline["status"] = total < 10 ? "short" : total <= 30 ? "ideal" : "long";
   return { segments, total, status };
 }
 
