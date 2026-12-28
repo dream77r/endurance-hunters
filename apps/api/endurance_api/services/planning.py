@@ -784,14 +784,31 @@ def create_threshold(
     db.flush()
     recalculated = 0
     if recalculate_future:
-        workouts = db.scalars(
-            select(PlannedWorkout).where(
-                PlannedWorkout.owner_id == owner_id,
-                PlannedWorkout.scheduled_date >= effective_from,
-                PlannedWorkout.status == "planned",
+        query = select(PlannedWorkout).where(
+            PlannedWorkout.owner_id == owner_id,
+            PlannedWorkout.scheduled_date >= effective_from,
+            PlannedWorkout.status == "planned",
+        )
+        # Recalculation advances updated_at, which triggers a new Garmin delivery.
+        if metric in ("threshold_pace_sec_km", "css_mps"):
+            next_date = db.scalar(
+                select(func.min(ThresholdVersion.effective_from)).where(
+                    ThresholdVersion.owner_id == owner_id,
+                    ThresholdVersion.metric == metric,
+                    ThresholdVersion.effective_from > effective_from,
+                )
             )
-        ).all()
-        for workout in workouts:
+            if next_date is not None:
+                query = query.where(PlannedWorkout.scheduled_date < next_date)
+            if metric == "threshold_pace_sec_km":
+                query = query.where(PlannedWorkout.sport == "running")
+            else:
+                # An explicit CSS target is also valid outside swim workouts.
+                query = query.where(
+                    (PlannedWorkout.sport == "swimming")
+                    | PlannedWorkout.workout_dsl.ilike("%css%")
+                )
+        for workout in db.scalars(query).all():
             if _recalculate_workout(db, owner_id, workout):
                 recalculated += 1
     return row, recalculated

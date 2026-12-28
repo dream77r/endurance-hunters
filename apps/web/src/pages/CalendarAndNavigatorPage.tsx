@@ -214,6 +214,11 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
     value: "",
     effective_from: todayIso(),
   });
+  const [savingThreshold, setSavingThreshold] = useState(false);
+  const [thresholdResult, setThresholdResult] = useState<{
+    role: "status" | "alert";
+    message: string;
+  } | null>(null);
   const swimPace = thresholdForm.metric === "swim_pace";
   const paceInput = swimPace || thresholdForm.metric === "threshold_pace_sec_km";
   type PlanTool = "all" | "workout" | "thresholds" | "shift" | "proposals";
@@ -621,6 +626,9 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
 
   async function addThreshold(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (savingThreshold) return;
+    setSavingThreshold(true);
+    setThresholdResult(null);
     setError(null);
     try {
       let value = Number(thresholdForm.value);
@@ -638,9 +646,21 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
         },
       });
       setThresholds((current) => [row, ...current]);
-      setNotice(t("thresholds.recalculated", { count: row.recalculated_workouts ?? 0 }));
+      setThresholdResult({
+        role: "status",
+        message: t("thresholds.recalculated", { count: row.recalculated_workouts ?? 0 }),
+      });
     } catch (caught) {
-      fail(caught);
+      setThresholdResult({
+        role: "alert",
+        message: caught instanceof ApiError && caught.status === 409
+          ? t("thresholds.duplicate")
+          : caught instanceof ApiError && caught.status < 500
+            ? t(`errors.${caught.status}`, { defaultValue: t("errors.default") })
+            : t("thresholds.unconfirmed"),
+      });
+    } finally {
+      setSavingThreshold(false);
     }
   }
 
@@ -1148,11 +1168,13 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
               ))}
             </ul>
           )}
-          <form className="mt-4 grid gap-2" onSubmit={addThreshold}>
+          <form className="mt-4 grid gap-2" onSubmit={addThreshold}
+            onChange={() => setThresholdResult(null)}>
             <label>{t("thresholds.metric")}
             <select
               className={INPUT}
               aria-label={t("thresholds.metric")}
+              disabled={savingThreshold}
               value={thresholdForm.metric}
               onChange={(event) =>
                 setThresholdForm({ ...thresholdForm, metric: event.target.value, value: "" })
@@ -1181,6 +1203,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
                   }
                 : { type: "number", step: "0.01", min: "0" })}
               required
+              disabled={savingThreshold}
               value={thresholdForm.value}
               onChange={(event) => setThresholdForm({ ...thresholdForm, value: event.target.value })}
             /></label>
@@ -1189,14 +1212,18 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
               className={INPUT}
               type="date"
               aria-label={t("thresholds.effective")}
+              disabled={savingThreshold}
               value={thresholdForm.effective_from}
               onChange={(event) =>
                 setThresholdForm({ ...thresholdForm, effective_from: event.target.value })
               }
             /></label>
-            <button type="submit" className={PRIMARY_BUTTON} disabled={!hasSession}>
-              {t("thresholds.add")}
+            <button type="submit" className={PRIMARY_BUTTON} disabled={!hasSession || savingThreshold} aria-busy={savingThreshold}>
+              {savingThreshold ? t("thresholds.saving") : t("thresholds.add")}
             </button>
+            {thresholdResult && (
+              <p role={thresholdResult.role} className="text-sm">{thresholdResult.message}</p>
+            )}
           </form>
           {hasSession && !isDemoSession() ? (
             <div className="mt-4 border-t border-[var(--eh-border)] pt-3">
