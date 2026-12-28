@@ -86,6 +86,7 @@ const METRIC_GROUPS = [
   {
     groupKey: "sport.swimming",
     items: [
+      "swim_pace",
       "css_mps",
       "swimming_threshold_hr_bpm",
       "swimming_max_hr_bpm",
@@ -213,6 +214,8 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
     value: "",
     effective_from: todayIso(),
   });
+  const swimPace = thresholdForm.metric === "swim_pace";
+  const paceInput = swimPace || thresholdForm.metric === "threshold_pace_sec_km";
   type PlanTool = "all" | "workout" | "thresholds" | "shift" | "proposals";
   const [activeTool, setActiveTool] = useState<PlanTool>(() =>
     new URLSearchParams(location.search).get("tool") === "thresholds" ? "thresholds" : "all",
@@ -620,10 +623,16 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
     event.preventDefault();
     setError(null);
     try {
+      let value = Number(thresholdForm.value);
+      if (paceInput) {
+        const [minutes, seconds] = thresholdForm.value.split(":").map(Number);
+        const total = minutes * 60 + seconds;
+        value = swimPace ? 100 / total : total;
+      }
       const row = await apiRequest<ThresholdVersion>("/thresholds", {
         body: {
-          metric: thresholdForm.metric,
-          value: Number(thresholdForm.value),
+          metric: swimPace ? "css_mps" : thresholdForm.metric,
+          value,
           effective_from: thresholdForm.effective_from,
           recalculate_future: true,
         },
@@ -1127,9 +1136,13 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
             <ul className="mt-3 space-y-1 text-sm">
               {thresholds.map((row) => (
                 <li key={row.id} className="flex justify-between gap-2">
-                  <span>{t(`metric.${row.metric}`)}</span>
+                  <span>{t(`metric.${row.metric === "css_mps" ? "swim_pace" : row.metric}`)}</span>
                   <span className="text-[var(--eh-ink-3)]">
-                    {row.value} · {row.effective_from}
+                    {row.metric === "css_mps"
+                      ? formatPace(100 / row.value, t("common.noData"), t("thresholds.cssSpeed", { speed: Number(row.value.toFixed(3)) }))
+                      : row.metric === "threshold_pace_sec_km"
+                        ? formatPace(row.value, t("common.noData"), "").trim()
+                        : row.value} · {row.effective_from}
                   </span>
                 </li>
               ))}
@@ -1142,7 +1155,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
               aria-label={t("thresholds.metric")}
               value={thresholdForm.metric}
               onChange={(event) =>
-                setThresholdForm({ ...thresholdForm, metric: event.target.value })
+                setThresholdForm({ ...thresholdForm, metric: event.target.value, value: "" })
               }
             >
               {METRIC_GROUPS.map((group) => (
@@ -1159,9 +1172,14 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
             <input
               className={INPUT}
               aria-label={t("thresholds.value")}
-              type="number"
-              step="0.01"
-              min="0"
+              {...(paceInput
+                ? {
+                    type: "text",
+                    pattern: "(?!0+:00)[0-9]+:[0-5][0-9]",
+                    placeholder: swimPace ? "1:45" : "4:30",
+                    title: t("thresholds.paceFormat"),
+                  }
+                : { type: "number", step: "0.01", min: "0" })}
               required
               value={thresholdForm.value}
               onChange={(event) => setThresholdForm({ ...thresholdForm, value: event.target.value })}
