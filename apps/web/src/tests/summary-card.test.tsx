@@ -37,8 +37,10 @@ it("renders all six card modes in both locales without a browser", async () => {
 
 it("only exports on request and clears the preview when input becomes invalid", async () => {
   const context = {
+    save: vi.fn(), restore: vi.fn(), translate: vi.fn(), scale: vi.fn(),
     fillRect: vi.fn(), fillText: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(),
-    lineTo: vi.fn(), stroke: vi.fn(), measureText: () => ({ width: 100 }),
+    lineTo: vi.fn(), bezierCurveTo: vi.fn(), closePath: vi.fn(), arc: vi.fn(),
+    fill: vi.fn(), stroke: vi.fn(), measureText: () => ({ width: 100 }),
   };
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const png = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AA");

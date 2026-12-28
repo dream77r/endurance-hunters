@@ -1,3 +1,4 @@
+import { drawBrandMark } from "../../components/BrandMark";
 import type { Summary } from "./model";
 
 function elapsed(time: number) {
@@ -51,9 +52,8 @@ export function drawCard(canvas: HTMLCanvasElement, card: Card) {
   };
   ctx.fillStyle = ink;
   ctx.fillRect(0, 0, 1080, 1080);
-  ctx.fillStyle = salmon;
-  ctx.fillRect(64, 62, 12, 36);
-  text("Endurance Hunters", 96, 92, 35, 600);
+  drawBrandMark(ctx, 64, 58, 46, paper, salmon);
+  text("Endurance Hunters", 124, 92, 35, 572);
   text(card.date, 1016, 92, 30, 300, paper, true);
   text(card.title, 64, 224, 58, 952, salmon);
   text(card.hero, 56, 398, 160, 950);
