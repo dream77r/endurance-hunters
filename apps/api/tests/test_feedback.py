@@ -158,12 +158,12 @@ def test_feedback_validation_rejects_short_message_and_bad_image(client: TestCli
 
 
 def test_feedback_notify_handles_transport_errors_gracefully(
-    test_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+    test_app: FastAPI, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     def boom(*args: Any, **kwargs: Any) -> Any:
-        raise RuntimeError("network down")
+        raise RuntimeError("network down at https://api.telegram.org/bot123:test/sendPhoto")
 
-    monkeypatch.setattr("endurance_api.services.feedback_notify.httpx.post", boom)
+    monkeypatch.setattr("endurance_api.services.feedback_notify.HTTPSConnection", boom)
     settings = replace(
         test_app.state.settings,
         feedback_telegram_bot_token="123:test",
@@ -186,3 +186,52 @@ def test_feedback_notify_handles_transport_errors_gracefully(
         screenshot_bytes=TINY_PNG,
         screenshot_mime="image/png",
     )
+    assert "Failed to deliver Telegram notification" in caplog.text
+    assert "123:test" not in caplog.text
+    assert "api.telegram.org/bot" not in caplog.text
+
+
+@pytest.mark.parametrize("photo", [False, True])
+def test_telegram_transport_keeps_urls_out_of_logs(
+    test_app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    photo: bool,
+) -> None:
+    calls: list[tuple[str, bytes, str]] = []
+
+    class Connection:
+        status = 200
+
+        def __init__(self, host: str, timeout: int):
+            assert host == "api.telegram.org"
+            assert timeout == 10
+
+        def request(self, method: str, path: str, body: bytes, headers: dict[str, str]) -> None:
+            assert method == "POST"
+            calls.append((path, body, headers["Content-Type"]))
+
+        def getresponse(self) -> Connection:
+            return self
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr("endurance_api.services.feedback_notify.HTTPSConnection", Connection)
+    settings = replace(
+        test_app.state.settings,
+        feedback_telegram_bot_token="123:test",
+        feedback_telegram_chat_id="999",
+    )
+    notice = FeedbackNotice(UUID(int=1), "bug", "x" * 1500, "/", "", "ru", "", photo)
+    caplog.set_level("INFO")
+    notify_feedback(
+        settings, notice, screenshot_bytes=TINY_PNG if photo else None, screenshot_mime="image/png"
+    )
+    assert len(calls) == (2 if photo else 1)
+    if photo:
+        assert calls[0][0].endswith("/sendPhoto")
+        assert TINY_PNG in calls[0][1] and calls[0][2].startswith("multipart/form-data")
+    assert calls[-1][0].endswith("/sendMessage")
+    assert b"999" in calls[-1][1] and calls[-1][2] == "application/json"
+    assert "123:test" not in caplog.text

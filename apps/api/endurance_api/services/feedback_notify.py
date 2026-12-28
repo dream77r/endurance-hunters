@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from http.client import HTTPSConnection
 from uuid import UUID
 
 import httpx
@@ -54,6 +55,23 @@ def _ext_for_mime(mime: str | None) -> str:
     return "png"
 
 
+def _post_telegram(request: httpx.Request) -> None:
+    # Telegram authenticates in the URL. Use the request encoder only, as
+    # HTTPX's client logs the full target at INFO, even on success.
+    connection = HTTPSConnection("api.telegram.org", timeout=10)
+    try:
+        connection.request(
+            "POST",
+            request.url.raw_path.decode("ascii"),
+            request.read(),
+            {"Content-Type": request.headers["content-type"]},
+        )
+        if connection.getresponse().status != 200:
+            raise RuntimeError("Telegram delivery failed")
+    finally:
+        connection.close()
+
+
 def _send_telegram(
     settings: Settings,
     notice: FeedbackNotice,
@@ -70,32 +88,27 @@ def _send_telegram(
         if screenshot_bytes and screenshot_mime:
             caption = text[:TELEGRAM_CAPTION_MAX]
             ext = _ext_for_mime(screenshot_mime)
-            resp = httpx.post(
-                f"{base}/sendPhoto",
-                data={"chat_id": chat_id, "caption": caption},
-                files={"photo": (f"feedback.{ext}", screenshot_bytes, screenshot_mime)},
-                timeout=10.0,
+            _post_telegram(
+                httpx.Request(
+                    "POST",
+                    f"{base}/sendPhoto",
+                    data={"chat_id": chat_id, "caption": caption},
+                    files={"photo": (f"feedback.{ext}", screenshot_bytes, screenshot_mime)},
+                )
             )
-            resp.raise_for_status()
-            if len(text) > TELEGRAM_CAPTION_MAX:
-                tail = text[TELEGRAM_CAPTION_MAX : TELEGRAM_CAPTION_MAX + TELEGRAM_TEXT_MAX]
-                httpx.post(
+            text = text[TELEGRAM_CAPTION_MAX:]
+        if text:
+            _post_telegram(
+                httpx.Request(
+                    "POST",
                     f"{base}/sendMessage",
-                    json={"chat_id": chat_id, "text": tail},
-                    timeout=10.0,
-                ).raise_for_status()
-        else:
-            resp = httpx.post(
-                f"{base}/sendMessage",
-                json={"chat_id": chat_id, "text": text[:TELEGRAM_TEXT_MAX]},
-                timeout=10.0,
+                    json={"chat_id": chat_id, "text": text[:TELEGRAM_TEXT_MAX]},
+                )
             )
-            resp.raise_for_status()
     except Exception:
         logger.warning(
             "Failed to deliver Telegram notification for feedback %s",
             notice.feedback_id,
-            exc_info=True,
         )
 
 
