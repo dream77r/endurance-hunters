@@ -95,8 +95,12 @@ class Challenge(Base):
         ),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
-    owner_id: Mapped[UUID] = mapped_column()
-    club_id: Mapped[UUID] = mapped_column()
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    club_id: Mapped[UUID | None] = mapped_column()
+    scope: Mapped[str] = mapped_column(Text)
+    scoring: Mapped[str] = mapped_column(Text)
+    timezone: Mapped[str] = mapped_column(Text)
+    daily_target: Mapped[float | None] = mapped_column(Double)
     slug: Mapped[str] = mapped_column(Text, unique=True)
     name: Mapped[str] = mapped_column(Text)
     description: Mapped[str | None] = mapped_column(Text)
@@ -161,6 +165,21 @@ class ChallengeEntry(Base):
     unlocked_certificate_id: Mapped[UUID | None] = mapped_column()
     joined_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
     updated_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+
+
+class ChallengeMark(Base):
+    __tablename__ = "challenge_marks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["challenge_id", "athlete_id"],
+            ["challenge_entries.challenge_id", "challenge_entries.athlete_id"],
+            ondelete="CASCADE",
+        ),
+    )
+    challenge_id: Mapped[UUID] = mapped_column(primary_key=True)
+    athlete_id: Mapped[UUID] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    value: Mapped[float] = mapped_column(Double)
 
 
 class UserAchievement(Base):

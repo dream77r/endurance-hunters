@@ -1,3 +1,5 @@
+import { Pin } from "./TodayChallenges";
+import { networkSummary } from "./goals";
 import { AwardShare } from "../../components/AwardShare";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -144,6 +146,7 @@ function ChallengeCard({ item, run, status, fail }: BoardControls & { item: Chal
               </ol>
             </section>
           </div>
+          <Pin item={networkSummary(item)} />
           {item.accepting === false && <p className={BODY}>{t("community.closed")}</p>}
           <button className={SECONDARY_BUTTON} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
             {t("community.activities")}

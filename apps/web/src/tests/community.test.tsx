@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../App";
 import { clearSessionToken, saveSessionToken } from "../authSession";
 import { extensions } from "../extensions";
@@ -25,7 +25,9 @@ function api(respond: (url: string, body: unknown, method?: string) => Response)
   return fetch;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+// Connection, consent and withdrawal controls live in the network view.
+beforeEach(() => history.replaceState(null, "", "/community?network=1"));
+afterEach(() => { vi.unstubAllGlobals(); history.replaceState(null, "", "/"); });
 
 it("keeps community private, and never contacts a remote service from the browser", async () => {
   expect(parseRoute("/community")).toEqual({ name: "community" });
@@ -202,12 +204,14 @@ it("opens Community from More independently of optional session extensions", asy
   saveSessionToken("test-session", "athlete");
   api(path => {
     if (path === "profile") return answer({ id: "athlete", auth_method: "email" });
+    if (path === "challenges") return answer([]);
     if (path === "community/status") return answer({ ...status, connected: true, profile });
     if (path === "community/dashboard") return answer(board);
     return answer({});
   });
   try {
     render(<App />);
+    fireEvent.click(await screen.findByText("Найти"));
     await screen.findByText(event.name);
     fireEvent.click(screen.getByText("Ещё"));
     expect(screen.getByRole("link", { name: "Сообщество" })).toHaveAttribute("href", "/community");
