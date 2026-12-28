@@ -174,3 +174,33 @@ it("saves running and swimming pace in API units and shows minutes and seconds",
   fireEvent.change(metric, { target: { value: "css_mps" } });
   expect(input).toHaveAttribute("type", "number");
 });
+
+it("shows threshold progress, prevents double submits and reports results inside the form", async () => {
+  const fallback = globalThis.fetch;
+  const pending = Promise.withResolvers<Response>();
+  const post = vi.fn().mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(Response.json({}, { status: 409 }));
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) =>
+    path.endsWith("/thresholds") && init?.body ? post() : fallback(path, init));
+  history.replaceState(null, "", "/calendar?tool=thresholds");
+  render(<App />);
+  const input = await screen.findByLabelText(i18n.t("thresholds.value"), {}, { timeout: 4000 });
+  const button = screen.getByText(i18n.t("thresholds.add"));
+  const form = button.closest("form")!;
+  fireEvent.change(input, { target: { value: "5:45" } });
+  fireEvent.click(button);
+  expect(button).toBeDisabled();
+  expect(button).toHaveTextContent(/Сохраняем/);
+  fireEvent.submit(form);
+  expect(post).toHaveBeenCalledTimes(1);
+  pending.resolve(Response.json({ id: "1", metric: "threshold_pace_sec_km", value: 345,
+    effective_from: "2026-12-28", recalculated_workouts: 3 }));
+  expect(await within(form).findByText(/Порог сохранён.*3/)).toBeVisible();
+  expect(button).toBeEnabled();
+  fireEvent.change(input, { target: { value: "5:40" } });
+  expect(within(form).queryByText(/Порог сохранён/)).toBeNull();
+  fireEvent.click(button);
+  expect(await within(form).findByRole("alert")).toHaveTextContent(/уже/);
+  expect(input).toHaveValue("5:40");
+  expect(button).toBeEnabled();
+});
