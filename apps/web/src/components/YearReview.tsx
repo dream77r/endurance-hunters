@@ -1,17 +1,19 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest } from "../api";
 import { Link } from "../router";
-import { CARD, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../styles";
-import { milestones, recap, records, type Fact } from "../year";
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "../styles";
+import { milestones, recap, publicMedals, type Fact } from "../year";
 import { AwardShare } from "./AwardShare";
-import { patchUrl, type Scene } from "./awardArt";
 import { DeviceConnectGuide } from "./DeviceConnectGuide";
+import { MedalCollection, medalLabels, sceneOf } from "./MedalCollection";
 import { drawYear, type YearPoster } from "./yearArt";
 
 const LazyVideoRecapModal = lazy(() => import("./VideoRecapModal"));
 
-export function YearReview() {
+type Comparison = { rarity?: Record<string, number> };
+
+export function YearReview({ rarity }: Comparison) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return <section className="my-3 overflow-hidden rounded-2xl border border-[var(--eh-border)]">
@@ -21,11 +23,11 @@ export function YearReview() {
         <span className="block text-xs text-orange-100">{t("year.sub")}</span></span>
       <span aria-hidden="true" className="text-2xl">{open ? "−" : "↗"}</span>
     </button>
-    {open && <History />}
+    {open && <History rarity={rarity} />}
   </section>;
 }
 
-function History() {
+function History({ rarity }: Comparison) {
   const { t } = useTranslation();
   const [rows, setRows] = useState<Fact[]>();
   const [failed, setFailed] = useState(false);
@@ -41,7 +43,7 @@ function History() {
   if (failed) return <p className="p-4" role="alert">{t("common.error")}</p>;
   if (!rows) return <p className="p-4" role="status">{t("common.loading")}</p>;
   return <div className="grid gap-4 p-3">
-    {rows.length ? <Review rows={rows} /> : <>
+    {rows.length ? <Review rows={rows} rarity={rarity} /> : <>
       <p>{t("year.empty")}</p>
       <DeviceConnectGuide />
     </>}
@@ -57,34 +59,47 @@ function Art({ poster }: { poster: YearPoster }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!;
-    drawYear(canvas, poster, "4x5");
-    void document.fonts?.ready.then(() => { if (canvas === ref.current) drawYear(canvas, poster, "4x5"); });
+    let live = true;
+    async function paint() {
+      await document.fonts?.ready;
+      if (live) await drawYear(canvas, poster, "4x5");
+    }
+    void paint();
+    return () => { live = false; };
   }, [poster]);
-  return <canvas ref={ref} role="img" aria-label={poster.legend + " · " +
+  return <canvas key={JSON.stringify(poster)} ref={ref} role="img" aria-label={poster.medals ? poster.medals.map(m => m.name).join(", ") : poster.legend + " · " +
     poster.months.map((n, i) => poster.labels[i] + " " + n).join(", ")}
     className="mx-auto w-full max-w-[390px] rounded-xl"/>;
 }
 
-function Review({ rows }: { rows: Fact[] }) {
+function Review({ rows, rarity }: { rows: Fact[] } & Comparison) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [year, setYear] = useState(Number(rows.at(-1)!.day.slice(0, 4)));
-  const [ring, setRing] = useState(false);
+  const [style, setStyle] = useState("mountains");
   const [night, setNight] = useState(false);
   const [safe, setSafe] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
-  const allowed = rows.filter(r => r.share);
+  const allowed = useMemo(() => rows.filter(r => r.share), [rows]);
+  const list = useMemo(() => milestones(rows), [rows]);
+  const permitted = useMemo(() => publicMedals(list, milestones(allowed)), [list, allowed]);
+  const awards = (safe ? permitted : list).filter(a => a.hits[0]?.row.day.startsWith(year + "-"));
+  const album = style === "album" && awards.length > 0;
+  const labels = medalLabels(t, lang);
   const report = recap(safe ? allowed : rows, year);
   const visible = recap(allowed, year).count;
-  const canShare = visible === report.count;
+  // A cumulative goal can depend on private workouts from a previous year.
+  const canShare = visible === report.count && (!album || awards.every(a => permitted.includes(a)));
   const number = (n: number, digits = 1) => n.toLocaleString(lang, { maximumFractionDigits: digits });
-  const km = (m: number) => number(m / 1000, 4) + " " + t("unit.km");
   const months = Array.from({ length: 12 }, (_, i) =>
     new Date(year, i, 1).toLocaleString(lang, { month: "short" }).replace(".", "").slice(0, 3));
   const { count, days, meters, seconds } = report;
   const poster: YearPoster = {
-    rays: ring ? report.daily : undefined,
-    year, night, title: t("year.title"), legend: t(ring ? "year.rays" : "year.legend"), labels: months, months: report.months,
+    medals: album ? awards.map(a => ({ scene: sceneOf(a), level: a.level, name: labels.name(a), cumulative: a.kind.startsWith("total") })) : undefined,
+    rays: style === "ring" ? report.daily : undefined,
+    year, night, title: t(album ? "medal.albumTitle" : "year.title"),
+    legend: album ? t("medal.new", { count: awards.length }) : t(style === "ring" ? "year.rays" : "year.legend"),
+    labels: months, months: report.months,
     note: report.partial ? t("year.partial") : "",
     metrics: [
       [String(count), t("year.sessions")],
@@ -93,16 +108,8 @@ function Review({ rows }: { rows: Fact[] }) {
         meters ? [String(days), t("year.days")] : [String(report.months.filter(Boolean).length), t("year.months")],
     ],
   };
-  const list = milestones(rows);
-  const permitted = new Set(milestones(allowed).filter(a => a.value != null && a.value >= a.target).map(a => a.id));
-  const earned = list.filter(a => a.value != null && a.value >= a.target).length;
   const peak = Math.max(...report.months);
   const peakMonth = new Date(year, report.months.indexOf(peak), 1).toLocaleString(lang, { month: "long" });
-  const bests = records(rows).filter(item => item.best);
-  const scenes: Record<string, Scene> = {
-    run: "run", bike: "ride", swim: "swim", weeks: "week", sessions: "finish",
-    days: "week", special: "finish", totalRun: "run", totalBike: "ride", totalSwim: "swim",
-  };
   return <>
     <div className="grid items-center gap-5 md:grid-cols-2">
       <Art poster={poster} />
@@ -119,9 +126,12 @@ function Review({ rows }: { rows: Fact[] }) {
           </div>)}
         </dl>
         <div className="flex flex-wrap gap-2">
-          {[false, true].map(mode => <button key={String(mode)} aria-pressed={ring === mode}
-            className={mode === ring ? PRIMARY_BUTTON : SECONDARY_BUTTON} onClick={() => setRing(mode)}>
-            {t(mode ? "year.ring" : "year.mountains")}</button>)}
+          {["mountains", "ring", "album"].map(mode => <button key={mode}
+            disabled={mode === "album" && !awards.length}
+            aria-pressed={mode === (style === "album" && !album ? "mountains" : style)}
+            className={mode === (style === "album" && !album ? "mountains" : style) ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+            onClick={() => setStyle(mode)}>{t("year." + mode)}</button>)}
+          {!awards.length && <span className="text-xs">{t("medal.empty")}</span>}
         </div>
         <div className="flex flex-wrap gap-2">
           {[false, true].map(mode => <button key={String(mode)} aria-pressed={night === mode}
@@ -131,7 +141,7 @@ function Review({ rows }: { rows: Fact[] }) {
         {(!canShare || safe) && <p className="text-sm">{t("year.private")} {visible > 0 &&
           <button className="journal-link" onClick={() => setSafe(!safe)}>{t(safe ? "year.all" : "year.safe")}</button>}</p>}
         <div className="flex flex-wrap items-center gap-3">
-          <AwardShare localOnly={!canShare} key={year + String(canShare)} year={poster} scene="finish" title={t("year.title") + " " + year}
+          <AwardShare localOnly={!canShare} key={year + String(canShare)} year={poster} scene="finish" title={poster.title + " " + year}
             headline={String(year)} caption={poster.title} />
           <button type="button" className={PRIMARY_BUTTON} onClick={() => setVideoOpen(true)}>
             {t("videoRecap.openButton")}
@@ -150,48 +160,6 @@ function Review({ rows }: { rows: Fact[] }) {
         )}
       </div>
     </div>
-    <section className={CARD}>
-      {bests.length > 0 && <h3>{t("year.best")}</h3>}
-      {bests.map(({ sport, best, previous }) => best?.meters ?
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 text-sm" key={sport}>
-          <div>{t("year." + sport)} · <strong>{km(best.meters)}</strong>
-            {previous && <span> (+{km(best.meters - previous)})</span>}
-            <time className="block text-xs text-[var(--eh-ink-2)]" dateTime={best.day}>
-              {new Date(best.day).toLocaleDateString(lang, { timeZone: "UTC", dateStyle: "long" })}
-            </time>
-          </div>
-          {best.share && <AwardShare title={t("year." + sport)} scene={scenes[sport]}
-            headline={km(best.meters)} caption={t("year.record", { sport: t("year." + sport) })}/>}</div> : null)}
-      <h3 className="mt-4">{t("year.collection")} · {earned} / {list.length}</h3>
-      {Object.keys(scenes).map(kind => {
-        const items = list.filter(a => a.kind === kind);
-        const unlocked = items.filter(a => a.value != null && a.value >= a.target).length;
-        const total = kind.startsWith("total");
-        const distance = total || ["run","bike","swim"].includes(kind);
-        const special = kind === "special";
-        const format = (v: number) => distance ? km(v) : String(v);
-        return <details className="mt-3 border-t border-[var(--eh-border)] pt-3" key={kind}>
-          <summary className="cursor-pointer">{t("year." + kind)} · {unlocked} / {items.length}</summary>
-          <p className="my-2 text-xs">{t(total ? "year.sum" : distance ? "year.single" : "year." + kind + "Hint")}</p>
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
-            {items.map((a, index) => {
-              const won = a.value != null && a.value >= a.target;
-              const headline = special ? t("year." + a.id) : format(a.target);
-              const title = t("year." + kind) + " · " + headline;
-              return <li key={a.id} className="flex flex-col items-center gap-2 rounded-xl bg-[var(--eh-subtle)] p-2 text-center text-sm">
-                <img width="96" height="96" alt="" src={patchUrl(scenes[kind], index + 1)} className={won ? "" : "opacity-40 grayscale"} />
-                <strong>{headline}</strong>
-                {special && <span className="text-xs">{t("year." + a.id + "Hint")}</span>}
-                {won ? <span>{t("groupStats.earned")}</span> : a.value == null ? <span>{t("year.unknown")}</span> : !special && <>
-                  <progress aria-label={title} className="w-full" max={a.target} value={a.value} />
-                  <span>{format(a.value)} / {format(a.target)}</span></>}
-                {won && permitted.has(a.id) &&
-                  <AwardShare level={index + 1} title={title} scene={scenes[kind]} headline={headline} caption={t("year." + (special ? a.id + "Hint" : kind))} />}
-              </li>;
-            })}
-          </ul>
-        </details>;
-      })}
-    </section>
+    <MedalCollection rows={rows} list={list} allowed={permitted} initialRarity={rarity}/>
   </>;
 }

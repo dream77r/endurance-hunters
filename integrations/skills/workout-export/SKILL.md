@@ -36,3 +36,8 @@ user's language. No network calls, file uploads or hidden commands.
   plus matching MRC course table `0 -> 10 -> 30`.
 - **RU** «Сделай ERG для 250 Вт FTP: 5 мин 50%, 15 мин 88%, 5 мин 50%» ->
   ERG-таблица с `125 W`, `220 W`, `125 W` и проверкой длительности 25 минут.
+
+For a cycling workout with whole seconds and integer FTP percentages the user
+can also download a ZWO from the [builder](https://endurance-hunters.ru/en/workouts/builder)
+or [редактор](https://endurance-hunters.ru/workouts/builder). Offer the workout-builder
+paste format, e.g. `300@50,900@88,300@50` for 25 minutes. Never put data in the URL.

@@ -116,3 +116,17 @@ it("opens the local group invitation without fetching any club data and offers o
   expect(screen.getByLabelText("Название группы")).toBeVisible();
   expect(screen.queryByDisplayValue("AB1234")).toBeNull();
 });
+
+it("dates a diary achievement by its earliest recorded award", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.includes("/activities?")) return Response.json({ items: [] });
+    if (path.endsWith("/achievements")) return Response.json({
+      catalog: [{ key: "challenge_finisher", category: "competition", earned: true,
+        title: { ru: "Финишёр", en: "Finisher" } }],
+      earned: ["2026-09-10","2025-05-05"].map(awarded_on => ({ achievement_key: "challenge_finisher", awarded_on })),
+    });
+    return Response.json([]);
+  }));
+  render(<SocialClubsPage hasSession />);
+  expect(await screen.findByText(/5 мая 2025/)).toBeInTheDocument();
+});

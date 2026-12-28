@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from build import ALL_SKILLS, ROOT, build
+from build import ALL_SKILLS, ROOT, SCRIPTS, build
 
 
 def export(out: Path) -> None:
@@ -18,13 +18,17 @@ def export(out: Path) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(source.read_bytes())
 
-    for name in ("package.json", "package-lock.json", "tsconfig.json", "server.ts", "server.test.ts", ".gitignore"):
+    for name in ("package.json", "package-lock.json", "tsconfig.json", "server.ts", "server.test.ts",
+                 "cases.ts", "mcp.ts", "local.test.ts", ".gitignore"):
         copy(ROOT / "bb" / name, name)
     copy(ROOT.parent / "LICENSE", "LICENSE")
     copy(ROOT / "TOOLS.md", "README.md")
     if (ROOT / "PLUGIN_OVERVIEW.md").exists():
         copy(ROOT / "PLUGIN_OVERVIEW.md", "PLUGIN_OVERVIEW.md")
-    for skill in ALL_SKILLS:
+    for name, source in SCRIPTS.items():
+        copy(source, name)
+        copy(source, "skills/sports-tools/scripts/" + name)
+    for skill in (*ALL_SKILLS, "sports-tools"):
         name = f"skills/{skill}/SKILL.md"
         copy(ROOT / name, name)
     catalog = []

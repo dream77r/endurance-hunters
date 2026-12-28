@@ -84,7 +84,7 @@ function Power() {
   const { t, i18n } = useTranslation();
   const [power, setPower] = useState("240");
   const [weight, setWeight] = useState("75");
-  const watts = positive(power);
+  const watts = /^0+(?:[.,]0+)?$/.test(power.trim()) ? 0 : positive(power);
   const kg = positive(weight);
   return (
     <Panel id="power">
@@ -92,7 +92,7 @@ function Power() {
         <Field name="watts" value={power} set={setPower} />
         <Field name="weight" value={weight} set={setWeight} />
       </div>
-      {watts && kg ? <div role="status" className={answer}>
+      {watts !== null && kg ? <div role="status" className={answer}>
         {(watts / kg).toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {t("tools.ratio")}
       </div> : <p role="status" className={warning}>{t("tools.powerError")}</p>}
     </Panel>

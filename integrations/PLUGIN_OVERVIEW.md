@@ -1,11 +1,11 @@
-## Three calculations in chat
+## Plan a race or a workout
 
-Ask for the pace of a 50-minute 10 km run, the watts per kilogram for a 75 kg rider producing 240 W, or a triathlon finish time including both transitions. The tools calculate from the numbers you provide. A triathlon result includes the elapsed time after each stage.
+Ask for even splits for a 3:30 marathon, the swimming pace from 400 m and 200 m tests, or the remaining transition time in a triathlon. Each of the 23 local calculators uses only the numbers you supply. Results include a link to the matching browser calculator.
 
-## Five skills
+## Take intervals to your trainer
 
-Use English or Russian prompts to calculate pace, power and race splits, compare a plan with completed sessions, or summarize a week. Use anonymous examples in chat. Reading a diary is optional and requires a separate [Endurance Hunters MCP connection](https://endurance-hunters.ru/en/ai), an account and explicit permission.
+Ask for an hour on the bike at a specific FTP. Copy the interval list into the [workout builder](https://endurance-hunters.ru/en/workouts/builder), check the chart and download a ZWO file for Zwift. You decide when to open the site and export the file.
 
 ## Requirements
 
-The calculators run locally in BB without an Endurance Hunters account or API key. Your usual AI provider charges may apply to chat. The plugin does not connect your diary automatically.
+The plugin provides eleven skills in English and Russian. The BB calculators need no account or API key. Your usual AI provider charges may apply to chat. Use anonymous examples. Diary access requires a separate [MCP connection](https://endurance-hunters.ru/en/ai), a diary account and explicit permission. Zwift is optional and may require a paid subscription.
