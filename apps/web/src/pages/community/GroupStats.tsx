@@ -1,3 +1,4 @@
+import { YearReview } from "../../components/YearReview";
 import { AwardTile } from "../../components/AwardShare";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +19,7 @@ export function GroupStats({ data, clubs, run, withdrawals }: {
   const [selection, setSelection] = useState(new URLSearchParams(location.search).get("group"));
   const club = clubs.find(c => c.id === selection);
   const stats = club?.stats ?? data.global_stats;
+  const visits = clubs.flatMap(c => c.events).filter(e => e.attended).length;
   const enabled = club?.stats_enabled ?? data.global_enabled;
   const withdrawing = withdrawals?.includes(club?.id ?? null);
   const path = club ? "/community/groups/" + encodeURIComponent(club.id) + "/stats" : "/community/groups/global";
@@ -33,6 +35,7 @@ export function GroupStats({ data, clubs, run, withdrawals }: {
     await apiRequest(path, { body: { enabled: !(enabled || unknown) } });
   }, "common.saved");
   return <>
+    <YearReview />
     <section className={CARD}>
       <div className={row}>
         <h3>{t("groupStats.awards")}</h3>
@@ -43,6 +46,13 @@ export function GroupStats({ data, clubs, run, withdrawals }: {
           const earned = data.awards.includes(code);
           return <AwardTile key={code} code={code} title={t("groupStats." + code)} earned={earned}
             status={t(earned ? "groupStats.earned" : "groupStats.goal")} detail={t("groupStats." + code + "Hint")} />;
+        })}
+        {[5, 10, 25, 50].map(target => {
+          const code = "visits" + target;
+          const earned = visits >= target;
+          return <AwardTile key={code} code={code} title={t("groupStats." + code)} earned={earned}
+            status={earned ? t("groupStats.earned") : visits + " / " + target}
+            detail={t("groupStats.visitsHint", { target })} />;
         })}
       </ul>
     </section>
