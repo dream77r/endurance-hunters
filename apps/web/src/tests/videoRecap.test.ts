@@ -313,5 +313,8 @@ describe("videoRecapModel", () => {
     });
     const activeDayLabels = drawnTexts.filter(c => c.text === "ACTIVE DAYS");
     expect(activeDayLabels).toHaveLength(1);
+    // Uses official BrandMark fill calls (3 bars + 1 salmon dot) and avoids system-ui font on iOS Safari.
+    expect(ctx.font).not.toContain("system-ui");
+    expect(ctx.font).not.toContain("-apple-system");
   });
 });
