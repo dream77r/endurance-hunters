@@ -53,6 +53,13 @@ it("renders examples without JS and recalculates locally in both languages", asy
       const view = render(<ToolsPage />);
       fireEvent.change(screen.getByLabelText(i18n.t("tools.weight")), { target: { value: "60,0" } });
       expect(screen.getByText(language === "ru" ? /4,00 Вт\/кг/ : /4.00 W\/kg/)).toBeVisible();
+      const watts = screen.getByLabelText(i18n.t("tools.watts"));
+      fireEvent.change(watts, { target: { value: "0" } });
+      expect(screen.getByText(language === "ru" ? /0,00 Вт\/кг/ : /0.00 W\/kg/)).toBeVisible();
+      for (const value of ["", "-1"]) {
+        fireEvent.change(watts, { target: { value } });
+        expect(screen.getByText(i18n.t("tools.powerError"))).toBeVisible();
+      }
       fireEvent.change(screen.getByLabelText(i18n.t("tools.distance")), { target: { value: "10000000" } });
       expect(screen.getByText(i18n.t("tools.runError"))).toBeVisible();
       view.unmount();

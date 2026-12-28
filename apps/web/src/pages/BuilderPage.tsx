@@ -25,6 +25,22 @@ function validInterval(item: ReturnType<typeof row>) {
   }) && (+item.minutes > 0 || +item.seconds > 0);
 }
 
+function parseIntervals(text: string) {
+  if (!text || text.length > 1200) return null;
+  const blocks = text.split(",");
+  if (blocks.length > limit) return null;
+  const items: ReturnType<typeof row>[] = [];
+  for (const block of blocks) {
+    const match = /^(\d{1,5})@(\d{1,3})$/.exec(block.trim());
+    if (!match) return null;
+    const seconds = +match[1];
+    const item = { ...row(items.length, Math.floor(seconds / 60), +match[2]), seconds: String(seconds % 60) };
+    if (!validInterval(item)) return null;
+    items.push(item);
+  }
+  return items;
+}
+
 // Reject clock times skipped during a local daylight-saving transition.
 function parseStart(value: string) {
   const date = new Date(value);
@@ -41,6 +57,8 @@ export function BuilderPage() {
   const [ftp, setFtp] = useState("");
   const [start, setStart] = useState("");
   const [uid, setUid] = useState("");
+  const [pasted, setPasted] = useState("");
+  const imported = parseIntervals(pasted);
 
   useEffect(() => {
     const ride = rides.find(ride => ride.id === window.location.hash.slice(1));
@@ -88,6 +106,21 @@ export function BuilderPage() {
         </section>
         <section className={CARD + " min-w-0 space-y-3 max-sm:px-2 lg:col-start-1 lg:row-span-2 lg:row-start-1"}>
           <h3 className={SECTION_TITLE}>{t("builder.intervals")} · {rows.length}</h3>
+          <details className={BODY + " space-y-2"}>
+            <summary className="cursor-pointer font-semibold underline underline-offset-4">{t("builder.fromChat")}</summary>
+            <p>{t("builder.pasteHint")}</p>
+            <label className={LABEL}>{t("builder.paste")}
+              <textarea className={INPUT + " mt-1"} value={pasted} spellCheck={false}
+                placeholder="600@50,2400@80,600@50" onChange={e => setPasted(e.target.value)} />
+            </label>
+            {pasted && !imported && <p role="alert">{t("builder.pasteError")}</p>}
+            <button type="button" className={SECONDARY_BUTTON} disabled={!imported} onClick={() => {
+              if (!imported) return;
+              setRows(imported);
+              setTemplate("");
+              setPasted("");
+            }}>{t("builder.apply")}</button>
+          </details>
           <ol className="divide-y divide-[var(--eh-border)]">
             {rows.map((item, index) => {
               const number = index + 1;

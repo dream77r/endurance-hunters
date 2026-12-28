@@ -48,6 +48,23 @@ Self-hosted builds default to `noindex` with no sitemap. Set the build argument 
 
 For the official service origins only, the Docker build defaults to the public .ru domain independently of the OAuth issuer.
 
+### Local sports calculations
+
+The public web lab owns the pure twenty-calculator engine in
+`apps/web/src/tools/lab/engine.ts`. The distribution builder copies that file,
+its type catalog and the shared numeric adapter into the BB distribution and
+both Codex skills packages. The adapter keeps the three original BB tools and
+maps web units and bounds to the other twenty. Run plugin checks **in the
+exported directory** as described in `integrations/README.md`. The source
+directory `integrations/bb` is a template and receives the engine at export.
+
+BB registers typed tools. The standalone CLI reads one JSON object from stdin.
+The optional local stdio MCP server only exposes calculator tools. None of these
+paths contacts the hosted MCP service or reads credentials. Links contain only
+a fixed locale and public route. Users can paste numeric intervals into the
+browser editor and explicitly export a file. The hosted diary keeps its
+separate OAuth scope and authorization flow.
+
 ## 3. Open-Core boundary (`ExtensionRegistry`)
 
 | Port (`core/extensions.py`) | Purpose | Self-host default |

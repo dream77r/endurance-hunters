@@ -4,14 +4,14 @@ import { BODY, CARD, MUTED, PAGE } from "../styles";
 
 const repo = "https://github.com/dream77r/endurance-hunters";
 const toolsRepo = repo + "-tools";
-const toolsVersion = "v0.2.0";
+const toolsVersion = "v0.3.0";
 const installers = [
   {
     name: "Skills",
     key: "skills",
     commands: [
-      "npx skills@1.12.2 add dream77r/endurance-hunters --list",
-      "npx skills@1.12.2 add dream77r/endurance-hunters -a opencode --skill running-pace watts-per-kg triathlon-splits",
+      "npx skills@1.12.2 add dream77r/endurance-hunters-tools --list",
+      "npx skills@1.12.2 add dream77r/endurance-hunters-tools -a opencode --skill sports-tools workout-builder workout-export",
     ],
   },
   {
@@ -36,7 +36,7 @@ export function connectionExamples(origin: string) {
     hosted, url,
     claudeCode: `claude mcp add --transport http endurance ${url}`,
     codex: `codex mcp add endurance --url ${url}\ncodex mcp login endurance`,
-    opencode: JSON.stringify({ mcp: { endurance: { type: "remote", url } } }, null, 2),
+    opencode: JSON.stringify({ mcp: { servers: { endurance: { type: "remote", url } } } }, null, 2),
     cursor: JSON.stringify({ mcpServers: { endurance: { url } } }, null, 2),
     bb: `bb mcp-gateway add ${url} --name "Endurance Hunters" --slug endurance --home project`,
   };
@@ -65,6 +65,8 @@ export function AgentsPage({ origin }: { origin: string }) {
         <section id="install" className="space-y-3">
           <h3>{t("install.heading")}</h3>
           <p className={BODY}>{t("install.intro")}</p>
+          <p className={BODY}>{t("install.workout")}</p>
+          <Link className={link + " block"} to="/workouts/builder">{t("install.openBuilder")}</Link>
           <a className={link + " block"} href={toolsRepo}>{t("install.repo")}</a>
           <a className={link + " block"} href={`${toolsRepo}/tree/${toolsVersion}/skills`}>{t("agents.skills")}</a>
           {installers.map(({ name, key, commands }) => (
