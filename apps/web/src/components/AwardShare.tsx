@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BODY, INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../styles";
 import { paintPoster, patchUrl, type Format, type Scene } from "./awardArt";
+import { drawYear, type YearPoster } from "./yearArt";
 
 const artwork: Record<string, Scene> = {
+  visits5: "crew", visits10: "crew", visits25: "crew", visits50: "crew",
   first_5k: "run", century_ride: "ride", swim_1k: "swim", group_training: "crew",
   marathon_finisher: "run", first_century_ride: "ride", green_week_90pct: "week", challenge_finisher: "finish",
 };
 
-type Award = { title: string; scene: Scene; headline: string; caption: string };
+type Award = { level?: number; localOnly?: boolean; year?: YearPoster; title: string; scene: Scene; headline: string; caption: string };
 
 export function AwardTile({ code, earned, title, detail, status, shareable = true }: {
   code: string; earned: boolean; title: string; detail: string; status: string; shareable?: boolean;
@@ -31,14 +33,15 @@ export function AwardTile({ code, earned, title, detail, status, shareable = tru
 export function AwardShare(award: Award) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation();
+  const action = t(award.localOnly ? "year.save" : "shareCard.share");
   return <>
-    <button type="button" aria-label={t("shareCard.share") + " · " + award.title}
+    <button type="button" aria-label={action + " · " + award.title}
       className="journal-link inline-flex min-h-10 max-w-full items-center justify-center gap-1 text-xs"
       onClick={() => setOpen(true)}>
-      <svg viewBox="0 0 24 24" className="w-4 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+      {!award.localOnly && <svg viewBox="0 0 24 24" className="w-4 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
         <circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/>
         <path d="m8.5 10.5 7-4m-7 7 7 4"/>
-      </svg>{t("shareCard.share")}
+      </svg>}{action}
     </button>
     {open && <Preview {...award} close={() => setOpen(false)} />}
   </>;
@@ -52,7 +55,15 @@ function canSend(file: File) {
   }
 }
 
-function Preview({ title, scene, headline, caption, close }: Award & { close: () => void }) {
+async function renderYear(data: YearPoster, format: Format, signature: string) {
+  await document.fonts?.ready;
+  const canvas = document.createElement("canvas");
+  drawYear(canvas, data, format, signature);
+  return new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(), "image/png"));
+}
+
+function Preview({ title, level, localOnly, year, scene, headline, caption, close }: Award & { close: () => void }) {
   const { t } = useTranslation();
   const modal = useRef<HTMLDialogElement>(null);
   const [format, setFormat] = useState<Format>("4x5");
@@ -60,7 +71,7 @@ function Preview({ title, scene, headline, caption, close }: Award & { close: ()
   const [output, setOutput] = useState<{ key: string; url: string; file: File }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const key = JSON.stringify([format, scene, headline, caption, signature]);
+  const key = JSON.stringify([format, scene, headline, caption, signature, year, level]);
   const png = output?.key === key ? output : undefined;
   useEffect(() => {
     const dialog = modal.current!;
@@ -76,7 +87,9 @@ function Preview({ title, scene, headline, caption, close }: Award & { close: ()
     setError("");
     const timer = window.setTimeout(async () => {
       try {
-        const blob = await paintPoster({ scene, headline, caption, signature: signature.trim() }, format);
+        const blob = year
+          ? await renderYear(year, format, signature.trim())
+          : await paintPoster({ level, scene, headline, caption, signature: signature.trim() }, format);
         if (cancelled) return;
         const file = new File([blob], "endurance-hunters-" + format + ".png", { type: "image/png" });
         url = URL.createObjectURL(file);
@@ -90,7 +103,7 @@ function Preview({ title, scene, headline, caption, close }: Award & { close: ()
       clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [format, scene, headline, caption, signature, key]);
+  }, [format, scene, headline, caption, signature, key, year, level]);
 
   async function send(file: File) {
     setBusy(true);
@@ -122,12 +135,12 @@ function Preview({ title, scene, headline, caption, close }: Award & { close: ()
     <label className="mt-3 block text-xs">{t("award.signature")}
       <input className={INPUT + " mt-1"} maxLength={32} value={signature} onChange={e => setSignature(e.target.value)} />
     </label>
-    <p className={BODY + " my-3"}>{t("award.privacy")}</p>
+    <p className={BODY + " my-3"}>{t(localOnly ? "year.local" : "award.privacy")}</p>
     {error && <p role="alert" className="mb-2 text-sm text-[var(--eh-error)]">{t(error)}</p>}
     {png && <div className="flex flex-wrap justify-center gap-2">
-      {canSend(png.file) && <button type="button" disabled={busy} className={PRIMARY_BUTTON}
+      {!localOnly && canSend(png.file) && <button type="button" disabled={busy} className={PRIMARY_BUTTON}
         onClick={() => void send(png.file)}>{t("shareCard.share")}</button>}
-      <a href={png.url} download={png.file.name} className={canSend(png.file) ? SECONDARY_BUTTON : PRIMARY_BUTTON}>
+      <a href={png.url} download={png.file.name} className={!localOnly && canSend(png.file) ? SECONDARY_BUTTON : PRIMARY_BUTTON}>
         {t("shareCard.download")}
       </a>
     </div>}

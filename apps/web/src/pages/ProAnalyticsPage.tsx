@@ -1,3 +1,4 @@
+import { YearReview } from "../components/YearReview";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -345,6 +346,7 @@ export function ProAnalyticsPage({
       {hasSession && !loaded && <p role="status">{t("common.loading")}</p>}
       {(failed || resultFailed) && <p className={MUTED} role="alert">{t("common.error")}</p>}
 
+      {hasSession && tab === "summary" && <YearReview />}
       {hasSession && tab === "summary" && (
         <PeriodStatsView
           activities={activities}

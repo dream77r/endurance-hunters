@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import endurance_core
 from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from endurance_api.core.db import DB
@@ -389,6 +389,44 @@ def weekly_volume(
             for week in weeks
         ],
     )
+
+
+class HistoryFact(BaseModel):
+    day: date
+    sport: str
+    meters: float | None
+    seconds: float | None
+    share: bool
+
+
+@router.get("/summary/history")
+def read_history(actor: Actor, db: DB, timezone: str = "UTC") -> list[HistoryFact]:
+    """Compact private diary for annual reviews and lifetime milestones."""
+    try:
+        zone = ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise HTTPException(422, "Invalid time zone") from None
+    rows = db.execute(
+        select(
+            Activity.start_at, Activity.sport, Activity.distance_m, Activity.duration_sec,
+            ingestion.eligible_for_groups(actor),
+        )
+        .where(
+            Activity.owner_id == actor,
+            Activity.merged_into_id.is_(None),
+            Activity.exclude_from_analytics.is_(False),
+            Activity.start_at <= func.now(),
+        )
+        .order_by(Activity.start_at, Activity.id)
+    )
+    return [
+        HistoryFact(
+            day=start.astimezone(zone).date(), sport=sport, meters=meters,
+            seconds=seconds, share=share,
+        )
+        for start, sport, meters, seconds, share in rows
+        if start is not None
+    ]
 
 
 @router.get("/summary/recorded-volume")

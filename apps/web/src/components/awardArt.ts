@@ -8,7 +8,7 @@ const palettes = {
   finish: ["#fe557d", "#ffcb74", "#af3360", "#62234d", "#260f30"],
 };
 export type Scene = keyof typeof palettes;
-export type Poster = { scene: Scene; headline: string; caption: string; signature: string };
+export type Poster = { level?: number; scene: Scene; headline: string; caption: string; signature: string };
 export type Format = "4x5" | "9x16";
 const ivory = "#fff3cf";
 
@@ -67,8 +67,14 @@ function landscape(scene: Scene) {
       <path fill="${bright}" d="M77 357l224 -5 -48 18 162 -9 -167 23 -43 -1 36 -18Z"/>`}`;
 }
 
-export function patchUrl(scene: Scene) {
+export function patchUrl(scene: Scene, level?: number) {
+  const rank = level && Number.isInteger(level) && level >= 1 && level <= 8 ? level : 0;
+  const stars = Array.from({ length: rank }, (_, i) => {
+    const angle = (i - (rank - 1) / 2) * 13;
+    return `<use href="#star" transform="rotate(${angle} 256 256) translate(256 427)"/>`;
+  }).join("");
   const [bright, light, , deep, ink] = palettes[scene];
+  const rim = rank ? ["#f19663", "#c6e4ff", "#ffce53", "#7affc3"][(rank - 1) % 4] : bright;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 512 512">
     <defs>
       <linearGradient id="sky" x2="0" y2="1"><stop stop-color="${deep}"/><stop offset=".4" stop-color="${bright}"/><stop offset=".83" stop-color="${light}"/></linearGradient>
@@ -76,7 +82,7 @@ export function patchUrl(scene: Scene) {
       <path id="star" d="M0 -15L4 -4 15 0 4 4 0 15 -4 4 -15 0 -4 -4Z"/>
     </defs>
     <circle cx="256" cy="256" r="251" fill="${ink}" stroke="${light}" stroke-width="5"/>
-    <circle cx="256" cy="256" r="238" fill="none" stroke="${bright}" stroke-width="6" stroke-dasharray="2 6"/>
+    <circle cx="256" cy="256" r="238" fill="none" stroke="${rim}" stroke-width="${rank ? 12 : 6}" stroke-dasharray="${rank ? "24 5" : "2 6"}"/>
     <g clip-path="url(#cut)">
       <rect width="512" height="512" fill="url(#sky)"/>
       <circle cx="256" cy="233" r="146" fill="none" stroke="${light}" stroke-width="2"/>
@@ -86,8 +92,8 @@ export function patchUrl(scene: Scene) {
     </g>
     <circle cx="256" cy="256" r="222" fill="none" stroke="${light}" stroke-width="5"/>
     <g fill="${ivory}"><use href="#star" x="174" y="100"/><use href="#star" x="330" y="88"/>
-      <use href="#star" x="208" y="423"/><use href="#star" x="304" y="423"/>
-      <use href="#star" transform="translate(256 426) scale(1.55)"/></g>
+      ${stars || `<use href="#star" x="208" y="423"/><use href="#star" x="304" y="423"/>
+      <use href="#star" transform="translate(256 426) scale(1.55)"/>`}</g>
   </svg>`;
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
@@ -99,7 +105,7 @@ export async function paintPoster(award: Poster, format: Format): Promise<Blob> 
   const ctx = canvas.getContext("2d");
   if (!ctx) throw Error("Canvas unavailable");
   const image = new Image();
-  image.src = patchUrl(award.scene);
+  image.src = patchUrl(award.scene, award.level);
   await Promise.all([image.decode(), document.fonts?.load('800 52px "JetBrains Mono"', award.caption + award.headline)]);
   const [bright, light, , deep, ink] = palettes[award.scene];
   const height = canvas.height;
