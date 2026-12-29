@@ -43,7 +43,7 @@ from endurance_api.models.ai_coach import (
 from endurance_api.models.api_tokens import PlanProposal
 from endurance_api.models.user import User
 from endurance_api.services import ai_coach_llm as llm
-from endurance_api.services import weight_preview
+from endurance_api.services import voice_polish, weight_preview
 from endurance_api.services.methodology_catalog import Locale
 
 logger = logging.getLogger(__name__)
@@ -632,11 +632,67 @@ async def transcribe_voice_stream(websocket: WebSocket):
                         await upstream.send(text)
 
             async def upstream_to_client() -> None:
+                committed_parts: list[str] = []
+                polish_enabled = settings.voice_polish_enabled
                 async for reply in upstream:
-                    if isinstance(reply, str):
-                        await websocket.send_text(reply)
-                    else:
+                    if not isinstance(reply, str):
                         await websocket.send_bytes(reply)
+                        continue
+                    try:
+                        payload = json.loads(reply)
+                    except json.JSONDecodeError:
+                        await websocket.send_text(reply)
+                        continue
+                    if not isinstance(payload, dict):
+                        await websocket.send_text(reply)
+                        continue
+                    msg_type = payload.get("type")
+                    if msg_type == "partial" and polish_enabled:
+                        open_txt = str(payload.get("open") or "")
+                        tail_txt = str(payload.get("tail") or "")
+                        combined = voice_polish.join_transcript_parts([open_txt, tail_txt])
+                        if combined and voice_polish.is_silence_hallucination(
+                            combined, locale=locale
+                        ):
+                            continue
+                        payload["open"] = voice_polish.strip_dashes(open_txt)
+                        payload["tail"] = voice_polish.strip_dashes(tail_txt)
+                        await websocket.send_text(json.dumps(payload, ensure_ascii=False))
+                        continue
+                    if msg_type == "commit":
+                        raw_txt = str(payload.get("text") or "")
+                        cleaned = voice_polish.clean_utterance(
+                            raw_txt, locale=locale, enabled=polish_enabled
+                        )
+                        if not cleaned:
+                            continue
+                        committed_parts.append(cleaned)
+                        payload["text"] = cleaned
+                        await websocket.send_text(json.dumps(payload, ensure_ascii=False))
+                        continue
+                    if msg_type == "replace":
+                        raw_txt = str(payload.get("text") or "")
+                        cleaned = voice_polish.clean_utterance(
+                            raw_txt, locale=locale, enabled=polish_enabled
+                        )
+                        committed_parts = [cleaned] if cleaned else []
+                        payload["text"] = cleaned
+                        await websocket.send_text(json.dumps(payload, ensure_ascii=False))
+                        continue
+                    if msg_type == "done":
+                        raw_full = voice_polish.join_transcript_parts(committed_parts)
+                        if raw_full and polish_enabled and settings.voice_polish_url:
+                            polished = await voice_polish.polish_transcript_async(
+                                raw_full, locale=locale, settings=settings
+                            )
+                            if polished and polished != raw_full:
+                                replace_msg = json.dumps(
+                                    {"type": "replace", "text": polished}, ensure_ascii=False
+                                )
+                                await websocket.send_text(replace_msg)
+                        await websocket.send_text(reply)
+                        continue
+                    await websocket.send_text(reply)
 
             tasks = [
                 asyncio.create_task(client_to_upstream()),
@@ -692,7 +748,11 @@ def transcribe_voice(
     if resp.status_code >= 400:
         raise HTTPException(502, f"Voice transcription failed ({resp.status_code})")
     payload = resp.json() if resp.content else {}
-    text = str(payload.get("text") or "").strip()
+    text = voice_polish.polish_transcript(
+        str(payload.get("text") or ""),
+        locale=locale,
+        settings=request.app.state.settings,
+    )
     return {"text": text}
 
 

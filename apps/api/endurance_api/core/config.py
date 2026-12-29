@@ -106,6 +106,11 @@ class Settings:
     session_ttl_days: int = 30
     voice_transcribe_url: str = ""
     voice_transcribe_stream_url: str = ""
+    voice_polish_enabled: bool = True
+    voice_polish_url: str = ""
+    voice_polish_model: str = "fast-7b"
+    voice_polish_api_key: str = field(default="", repr=False)
+    voice_polish_timeout_sec: float = 4.5
     feedback_telegram_bot_token: str = field(default="", repr=False)
     feedback_telegram_chat_id: str = ""
     feedback_notify_email: str = ""
@@ -180,6 +185,16 @@ class Settings:
             session_ttl_days=min(365, max(1, int(os.getenv("SESSION_TTL_DAYS", "30")))),
             voice_transcribe_url=os.getenv("VOICE_TRANSCRIBE_URL", "").strip(),
             voice_transcribe_stream_url=os.getenv("VOICE_TRANSCRIBE_STREAM_URL", "").strip(),
+            voice_polish_enabled=(
+                os.getenv("VOICE_POLISH_ENABLED", "true").strip().lower()
+                not in ("0", "false", "no", "off")
+            ),
+            voice_polish_url=os.getenv("VOICE_POLISH_URL", "").strip(),
+            voice_polish_model=os.getenv("VOICE_POLISH_MODEL", "fast-7b").strip() or "fast-7b",
+            voice_polish_api_key=os.getenv("VOICE_POLISH_API_KEY", "").strip(),
+            voice_polish_timeout_sec=max(
+                0.5, float(os.getenv("VOICE_POLISH_TIMEOUT_SEC", "4.5") or "4.5")
+            ),
             feedback_telegram_bot_token=os.getenv("FEEDBACK_TELEGRAM_BOT_TOKEN", "").strip(),
             feedback_telegram_chat_id=os.getenv("FEEDBACK_TELEGRAM_CHAT_ID", "").strip(),
             feedback_notify_email=os.getenv("FEEDBACK_NOTIFY_EMAIL", "").strip(),
