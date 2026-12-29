@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from typing import Any
 from unittest.mock import patch
 
@@ -147,10 +148,15 @@ def test_transcribe_endpoint_applies_voice_polish(
     _, auth_headers = signup("voice-polish-http")
     app: Any = client.app
     monkeypatch.setattr(
-        app.state.settings, "voice_transcribe_url", "http://gigaam:8090/transcribe"
+        app.state,
+        "settings",
+        replace(
+            app.state.settings,
+            voice_transcribe_url="http://gigaam:8090/transcribe",
+            voice_polish_enabled=True,
+            voice_polish_url="",
+        ),
     )
-    monkeypatch.setattr(app.state.settings, "voice_polish_enabled", True)
-    monkeypatch.setattr(app.state.settings, "voice_polish_url", "")
 
     real_client = httpx.Client(
         transport=httpx.MockTransport(
@@ -176,11 +182,14 @@ def test_transcribe_stream_emits_replace_before_done(
     _, auth_headers = signup("voice-polish-ws")
     app: Any = client.app
     monkeypatch.setattr(
-        app.state.settings, "voice_transcribe_stream_url", "ws://gigaam:8091/stream"
-    )
-    monkeypatch.setattr(app.state.settings, "voice_polish_enabled", True)
-    monkeypatch.setattr(
-        app.state.settings, "voice_polish_url", "http://127.0.0.1:11437/v1/chat/completions"
+        app.state,
+        "settings",
+        replace(
+            app.state.settings,
+            voice_transcribe_stream_url="ws://gigaam:8091/stream",
+            voice_polish_enabled=True,
+            voice_polish_url="http://127.0.0.1:11437/v1/chat/completions",
+        ),
     )
 
     class FakeUpstream:
