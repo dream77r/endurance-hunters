@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import httpx
@@ -159,46 +160,173 @@ def join_transcript_parts(parts: list[str]) -> str:
     return acc
 
 
+_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
+_CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
+_LATIN_RE = re.compile(r"[A-Za-z]")
+_NUM_RE = re.compile(r"\d+")
+
+
 def _build_system_prompt(locale: str) -> str:
     terms = ", ".join(SPORTS_TERMS)
     if locale.lower().startswith("en"):
         return (
-            "You are a voice dictation editor for an endurance sports training log.\n"
-            "Fix only punctuation, capitalization, and sports/technical terms.\n"
+            "You are a speech-to-text corrector for an endurance sports training log.\n"
+            "Allowed actions ONLY:\n"
+            "1) fix punctuation and capitalization;\n"
+            "2) fix obvious speech-recognition typos or split words;\n"
+            "3) fix spelling of sports/technical terms;\n"
+            "4) remove em-dashes and en-dashes.\n"
             f"Preferred spelling of terms: {terms}.\n"
-            "Strict rules: keep every word of the speaker in the same order, do not rephrase, "
-            "do not add or remove meaning, do not use em-dashes or en-dashes. "
-            "Return ONLY the corrected text without quotes or commentary."
+            "STRICTLY FORBIDDEN:\n"
+            "- paraphrasing, restructuring sentences, or changing word order;\n"
+            "- replacing words with synonyms or polishing style;\n"
+            "- adding or dropping words, numbers, or parentheses;\n"
+            "- replying to the text or adding quotes or commentary.\n"
+            "Return ONLY the corrected text with the exact same word order."
         )
     return (
-        "Ты корректор голосовой диктовки для спортивного дневника и ИИ-тренера.\n"
-        "Твоя единственная задача:\n"
+        "Ты корректор распознавания речи для спортивного дневника и ИИ-тренера.\n"
+        "Разрешены ТОЛЬКО 4 действия:\n"
         "1) расставить знаки препинания и заглавные буквы;\n"
-        "2) перевести английские, спортивные и технические термины "
-        "из кириллицы в правильную латиницу.\n"
+        "2) исправить явные опечатки и склейки распознавания речи;\n"
+        "3) перевести английские, спортивные и технические термины "
+        "из кириллицы в правильную латиницу;\n"
+        "4) убрать длинные и короткие тире (— и –).\n"
         f"Предпочитаемое написание терминов: {terms}.\n"
-        "Жёсткие правила:\n"
-        "- Сохраняй ВСЕ русские слова автора в точном порядке (включая разговорные).\n"
-        "- НЕ перефразируй и НЕ заменяй синонимами.\n"
-        "- НЕ ставь длинные и короткие тире (— и –).\n"
-        "- Верни ТОЛЬКО исправленный текст без кавычек и пояснений.\n"
+        "СТРОГО ЗАПРЕЩЕНО:\n"
+        "- перефразировать, перестраивать фразы или менять порядок слов;\n"
+        "- заменять слова синонимами или «улучшать стиль» "
+        "(«не нужно, чтобы она это делала» остаётся «не нужно, чтобы она это делала»);\n"
+        "- выбрасывать или добавлять слова, числа, вводные или скобки "
+        "(сохраняй разговорные слова автора и все цифры тренировок);\n"
+        "- отвечать на текст или добавлять кавычки и пояснения.\n"
+        "Верни ТОЛЬКО исправленный текст с тем же порядком слов.\n"
         "Пример:\n"
         "Вход: сегодня катнул в звифте час в зоне зет 2, пульс ровный, в гармине тсс 55\n"
         "Выход: Сегодня катнул в Zwift час в зоне Z2, пульс ровный, в Garmin TSS 55."
     )
 
 
+def _tokenize_for_guardrail(text: str) -> list[tuple[str, str, bool, bool]]:
+    tokens: list[tuple[str, str, bool, bool]] = []
+    for raw in _TOKEN_RE.findall(text):
+        lower = raw.lower().replace("ё", "е")
+        is_cyr = bool(_CYRILLIC_RE.search(lower))
+        is_lat = bool(_LATIN_RE.search(lower))
+        stem = lower[:4] if (is_cyr or is_lat) and len(lower) >= 5 else lower
+        tokens.append((lower, stem, is_cyr, is_lat))
+    return tokens
+
+
+def _is_near_match(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    if len(a) < 4 or len(b) < 4 or abs(len(a) - len(b)) > 1:
+        return False
+    i = j = edits = 0
+    while i < len(a) and j < len(b):
+        if a[i] == b[j]:
+            i += 1
+            j += 1
+            continue
+        edits += 1
+        if edits > 1:
+            return False
+        if len(a) > len(b):
+            i += 1
+        elif len(b) > len(a):
+            j += 1
+        else:
+            i += 1
+            j += 1
+    edits += (len(a) - i) + (len(b) - j)
+    return edits <= 1
+
+
+def _lcs_length[T](a: list[T], b: list[T], eq: Callable[[T, T], bool]) -> int:
+    m, n = len(a), len(b)
+    if m == 0 or n == 0:
+        return 0
+    prev = [0] * (n + 1)
+    curr = [0] * (n + 1)
+    for i in range(1, m + 1):
+        ai = a[i - 1]
+        for j in range(1, n + 1):
+            if eq(ai, b[j - 1]):
+                curr[j] = prev[j - 1] + 1
+            else:
+                curr[j] = prev[j] if prev[j] >= curr[j - 1] else curr[j - 1]
+        prev, curr = curr, [0] * (n + 1)
+    return prev[n]
+
+
 def _is_acceptable_polish(original: str, candidate: str) -> bool:
     if not candidate or _META_PREFIX_RE.match(candidate):
         return False
-    if len(candidate) < len(original) * 0.6 or len(candidate) > len(original) * 1.55:
+
+    # Reject newly invented parentheses when original had none.
+    if "(" not in original and ")" not in original and ("(" in candidate or ")" in candidate):
         return False
-    orig_words = len(original.split())
-    cand_words = len(candidate.split())
-    return not (
-        orig_words >= 4
-        and (cand_words < orig_words * 0.65 or cand_words > orig_words * 1.45)
-    )
+
+    if len(original) >= 20 and (
+        len(candidate) < len(original) * 0.75 or len(candidate) > len(original) * 1.35
+    ):
+        return False
+
+    # Preserve every numeric sequence from the original in order (workout intervals/HR/watts).
+    orig_nums = _NUM_RE.findall(original)
+    if orig_nums:
+        cand_nums = _NUM_RE.findall(candidate)
+        if _lcs_length(orig_nums, cand_nums, lambda x, y: x == y) < len(orig_nums):
+            return False
+
+    orig_tokens = _tokenize_for_guardrail(original)
+    cand_tokens = _tokenize_for_guardrail(candidate)
+    orig_words = len(orig_tokens)
+    cand_words = len(cand_tokens)
+    if orig_words == 0 or cand_words == 0:
+        return False
+
+    if orig_words >= 5:
+        if cand_words < orig_words * 0.82 or cand_words > orig_words * 1.18:
+            return False
+    elif orig_words >= 3 and abs(cand_words - orig_words) > 1:
+        return False
+
+    # 1. Strict word-order preservation for shared words (len >= 3): catches clause reordering.
+    cand_stems = {t[1] for t in cand_tokens if (t[2] or t[3]) and len(t[0]) >= 3}
+    orig_stems = {t[1] for t in orig_tokens if (t[2] or t[3]) and len(t[0]) >= 3}
+    shared_orig = [
+        t[1]
+        for t in orig_tokens
+        if (t[2] or t[3]) and len(t[0]) >= 3 and t[1] in cand_stems
+    ]
+    shared_cand = [
+        t[1]
+        for t in cand_tokens
+        if (t[2] or t[3]) and len(t[0]) >= 3 and t[1] in orig_stems
+    ]
+    if len(shared_orig) >= 3:
+        order_lcs = _lcs_length(shared_orig, shared_cand, lambda x, y: x == y)
+        if order_lcs / len(shared_orig) < 0.92:
+            return False
+
+    # 2. Overall in-order token retention (allows Cyrillic->Latin term conversion & 1-char typos).
+    if orig_words >= 3:
+        token_lcs = _lcs_length(
+            orig_tokens,
+            cand_tokens,
+            lambda o, c: (
+                o[1] == c[1]
+                or _is_near_match(o[0], c[0])
+                or (o[2] and c[3] and not c[2])
+            ),
+        )
+        min_ratio = 0.78 if orig_words >= 5 else 0.70
+        if token_lcs / max(orig_words, cand_words) < min_ratio:
+            return False
+
+    return True
 
 
 def _extract_llm_text(payload: object, base: str) -> str:

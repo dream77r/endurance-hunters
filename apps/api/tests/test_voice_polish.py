@@ -252,3 +252,68 @@ def test_transcribe_stream_emits_replace_before_done(
     assert received[1]["text"] == "в Garmin, FTP 280"
     assert received[2]["text"] == "в Zwift зона Z2"
     assert received[3]["text"] == "В Garmin FTP 280, в Zwift зона Z2."
+
+
+def test_polish_guardrail_rejects_paraphrase_reordering_parens_and_changed_numbers() -> None:
+    cfg = _settings(voice_polish_url="http://127.0.0.1:11437/v1/chat/completions")
+
+    # 1. Paraphrasing / synonym rewrite -> rejected, falls back to deterministic cleanup
+    raw_para = (
+        "Не нужно, чтобы она это делала, нужно, чтобы она только подчищала "
+        "и собирала правильно слова, но не меняла порядок слов."
+    )
+    para_client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _req: httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": (
+                                    "Она не должна этого делать, ей нужно только правильно "
+                                    "собирать и подчищать слова без изменения их порядка."
+                                )
+                            }
+                        }
+                    ]
+                },
+            )
+        )
+    )
+    with patch("endurance_api.services.voice_polish.httpx.Client", return_value=para_client):
+        assert voice_polish.polish_transcript(raw_para, locale="ru", settings=cfg) == raw_para
+
+    # 2. Clause reordering with the exact same words -> rejected
+    assert not voice_polish._is_acceptable_polish(
+        "сделай завтра интервалы 5 по 1000 метров в зоне Z4 с отдыхом 2 минуты",
+        "завтра в зоне Z4 с отдыхом 2 минуты сделай интервалы 5 по 1000 метров",
+    )
+
+    # 3. Altered workout number -> rejected
+    assert not voice_polish._is_acceptable_polish(
+        "сделай завтра интервалы 5 по 1000 метров в зоне Z4 с отдыхом 2 минуты",
+        "Сделай завтра интервалы 6 по 1000 метров в зоне Z4 с отдыхом 2 минуты.",
+    )
+
+    # 4. Newly invented parentheses -> rejected
+    assert not voice_polish._is_acceptable_polish(
+        "сегодня катнул в Zwift час пульс ровный в Garmin TSS 55",
+        "Сегодня катнул в Zwift час (пульс ровный) в Garmin TSS 55.",
+    )
+
+    # 5. Clean punctuation + capitalization + Latin sports terms in same order -> accepted
+    assert voice_polish._is_acceptable_polish(
+        "сделай завтра интервалы 5 по 1000 метров в зоне Z4 с отдыхом 2 минуты",
+        "Сделай завтра интервалы 5 по 1000 метров в зоне Z4 с отдыхом 2 минуты.",
+    )
+
+    # 6. EN locale paraphrasing rejected while punctuation-only edit accepted
+    assert not voice_polish._is_acceptable_polish(
+        "Do not let the model rephrase my workout notes",
+        "My workout notes should not be rephrased by the model",
+    )
+    assert voice_polish._is_acceptable_polish(
+        "do not let the model rephrase my workout notes",
+        "Do not let the model rephrase my workout notes.",
+    )
