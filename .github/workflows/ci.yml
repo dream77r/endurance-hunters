@@ -80,9 +80,34 @@ jobs:
             VITE_PUBLIC_ORIGIN=https://endurance-hunters.ru node scripts/check-public.mjs
           )
 
+  e2e:
+    name: e2e (Playwright smoke)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Install Web dependencies
+        working-directory: apps/web
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        working-directory: apps/web
+        run: corepack pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright E2E
+        working-directory: apps/web
+        run: corepack pnpm test:e2e
+
   wheels:
     name: maturin wheel (${{ matrix.os }})
-    needs: verify
+    needs: [verify, e2e]
     strategy:
       fail-fast: false
       matrix:
