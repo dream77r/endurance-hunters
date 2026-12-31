@@ -1152,7 +1152,19 @@
     "powerEmptyTitle": "No power data recorded yet",
     "powerEmptyHint": "Upload a workout with a power meter or set your FTP to unlock EF, power curve, and profile.",
     "sessionCtaTitle": "Looking to inspect a single workout?",
-    "sessionCtaHint": "Open workout review for session zones, pace curve, cardiac drift, route, and tags."
+    "sessionCtaHint": "Open workout review for session zones, pace curve, cardiac drift, route, and tags.",
+    "racePredTitle": "Running race-time forecast",
+    "racePredEmpty": "Import a running workout of at least 3 km (last 180 days) or set your threshold pace to see an estimated finish-time forecast.",
+    "racePredBasisActivity": "Basis: {{km}} km in {{time}} ({{date}}) · Riegel formula (1.06)",
+    "racePredBasisThreshold": "Basis: threshold pace from {{date}} (60-min effort estimate) · Riegel formula (1.06)",
+    "racePredCalcLink": "Manual calculator →",
+    "racePredCaveat": "Mathematical Riegel estimate assuming comparable terrain, weather, and specific endurance for the target distance. Not a guarantee.",
+    "raceDist": {
+      "5k": "5 km",
+      "10k": "10 km",
+      "hm": "21.1 km",
+      "marathon": "42.2 km"
+    }
   },
   "calendar": {
     "watchFile": "Preview watch compatibility and export",
@@ -1241,7 +1253,11 @@
         "strength_power": "Main task is strength and power: strength work and powerful efforts."
       }
     },
-    "browse": "Browse workouts"
+    "browse": "Browse workouts",
+    "presetsTitle": "Ready-made season plans (1 click)",
+    "presetsHint": "Creates a season and schedules structured sessions from the start date below, including recovery weeks and taper.",
+    "presetApply": "Apply plan",
+    "presetApplied": "Plan “{{title}}” created ({{count}} workouts)."
   },
   "goal": {
     "endurance": "Endurance",
@@ -3473,7 +3489,7 @@
             "Hosted web app or self-host",
             "Co-coach roles & groups of 2–6 with no per-athlete fee",
             "AGPL-3.0 Core; /ee cloud is proprietary",
-            "v0.1: no plan marketplace or native mobile app"
+            "v0.1: includes built-in season presets, but no paid third-party plan store or native mobile app"
           ]
         ]
       },
@@ -3705,8 +3721,8 @@
             "Endurance Hunters",
             "Hosted web app or self-host (AGPL-3.0 Core); /ee cloud is proprietary",
             "FIT, GPX, TCX, Strava ZIP, Intervals.icu bridge; FIT, ZWO, ERG, MRC, ICS export",
-            "Season planner, >12%/wk load jump warning, OAuth 2.1 MCP",
-            "v0.1: web PWA only, no gear-wear tracker or race-time predictor"
+            "Ready-made season plans, race forecast, >12%/wk warning, OAuth 2.1 MCP",
+            "v0.1: web PWA only, no gear-wear tracker"
           ],
           [
             "Intervals.icu",
@@ -3779,7 +3795,7 @@
         },
         {
           "title": "Web app, self-hosting, and v0.1 limitations",
-          "body": "You do not need to manage servers or write code to use the hosted web app. If you want your own PostgreSQL database and the option to modify the code, you can run the AGPL-3.0 Core in Docker; managed hosting and partner OAuth relays (Wahoo, COROS, Oura, WHOOP) belong to a separate proprietary /ee layer and are not part of self-host. Version 0.1 has no native mobile app (web PWA only), no live BLE/ANT+ recording, no gear-wear tracker, and no race-time predictor.",
+          "body": "You do not need to manage servers or write code to use the hosted web app. If you want your own PostgreSQL database and the option to modify the code, you can run the AGPL-3.0 Core in Docker; managed hosting and partner OAuth relays (Wahoo, COROS, Oura, WHOOP) belong to a separate proprietary /ee layer and are not part of self-host. Version 0.1 has no native mobile app (web PWA only), no live BLE/ANT+ recording, and no gear-wear tracker.",
           "link": "Step-by-step Docker Compose setup guide"
         },
         {

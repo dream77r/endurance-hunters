@@ -6,7 +6,7 @@ bearer session, filters by ``owner_id`` and answers ``404`` for a foreign plan.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
 from uuid import UUID
@@ -22,6 +22,7 @@ from endurance_api.services import (
     garmin_delivery,
     guardrails,
     methodology_catalog,
+    season_presets,
     workout_dsl,
 )
 from endurance_api.services import planning as service
@@ -71,6 +72,12 @@ class PlanIn(BaseModel):
 class PlanPatchIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     experience: Experience
+
+
+class PresetPlanIn(BaseModel):
+    preset_slug: str = Field(min_length=1, max_length=64)
+    start_date: date
+    name: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 class WorkoutIn(BaseModel):
@@ -163,6 +170,12 @@ def methodology_templates(
     }
 
 
+@router.get("/methodology/presets")
+def methodology_presets(locale: Locale = "ru") -> dict[str, object]:
+    """Curated bilingual ready-made season plan presets."""
+    return {"locale": locale, "presets": season_presets.preset_catalog(locale)}
+
+
 @router.get("/methodology/navigator")
 def methodology_navigator(
     experience: Experience, goal: Goal, locale: Locale = "ru"
@@ -227,6 +240,52 @@ def create_plan(body: PlanIn, actor: Actor, db: DB, locale: Locale = "ru") -> di
     except ValueError as exc:
         raise HTTPException(422, "Invalid planning input") from exc
     return service.plan_dict(plan)
+
+
+@router.post("/plans/from-preset", status_code=201)
+def create_plan_from_preset(
+    body: PresetPlanIn, request: Request, actor: Actor, db: DB, locale: Locale = "ru"
+) -> dict[str, object]:
+    preset = season_presets.get_preset(body.preset_slug)
+    if preset is None:
+        raise HTTPException(404, "Season preset not found")
+    end_date = body.start_date + timedelta(days=preset.weeks * 7 - 1)
+    plan_name = (body.name or preset.title.for_locale(locale)).strip()
+    try:
+        plan = service.create_plan(
+            db,
+            actor,
+            name=plan_name,
+            goal=preset.goal,
+            experience=preset.experience,
+            season_structure=preset.season_structure,
+            intensity_distribution=preset.intensity_distribution,
+            workout_focus=preset.workout_focus,
+            start_date=body.start_date,
+            end_date=end_date,
+        )
+        specs = season_presets.build_preset_workouts(preset, body.start_date, locale)
+        before = garmin_delivery.capture_plan(request, db, actor, plan.id)
+        for spec in specs:
+            week_idx = (spec.scheduled_date - body.start_date).days // 7
+            after_deload = week_idx > 0 and week_idx % 4 == 0
+            service.add_workout(
+                db,
+                actor,
+                plan.id,
+                scheduled_date=spec.scheduled_date,
+                sport=spec.sport,
+                name=spec.name,
+                workout_dsl_text=spec.workout_dsl,
+                override=after_deload,
+                override_reason="Planned return after recovery week" if after_deload else None,
+            )
+    except service.GuardrailBlocked as exc:
+        raise _blocked(exc.violations, locale) from exc
+    except (workout_dsl.WorkoutDslError, ValueError) as exc:
+        raise HTTPException(422, "Invalid planning input") from exc
+    garmin_delivery.sync_plan_changes(request, db, actor, plan.id, before)
+    return {"plan": service.plan_dict(plan), "workouts_created": len(specs)}
 
 
 @router.get("/plans")
