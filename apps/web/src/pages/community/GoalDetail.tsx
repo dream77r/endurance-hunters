@@ -6,6 +6,8 @@ import { Link } from "../../router";
 import { BODY, CARD, INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../styles";
 import { GoalManagement, type EditableGoal } from "./GoalManagement";
 import { GoalContributions } from "./GoalContributions";
+import { RhythmHero } from "./RhythmChallenge";
+import { isLeveledActiveDays } from "../../rhythm";
 import { Scoring } from "./CreateGoal";
 import { Pin, Progress } from "./TodayChallenges";
 import { amount, goalPath, overview, percent, phase, unit, type Goal, type Score } from "./goals";
@@ -121,6 +123,7 @@ export function GoalDetail({ id }: { id: string }) {
   const { challenge: item, entry } = detail;
   const reload = () => setRevision(n => n + 1);
   const lang = i18n.language;
+  const leveled = isLeveledActiveDays(item);
   const format = (value: number) => amount(value, item.mode, lang) + " " + unit(item.mode, t);
   const state = phase(item);
   const team = item.scoring === "team";
@@ -130,7 +133,8 @@ export function GoalDetail({ id }: { id: string }) {
   });
   const dailySteps = item.joined && item.mode === "step_days" && state === "active";
   return <fieldset disabled={busy} aria-busy={busy} className={CARD + " grid min-w-0 gap-5"}>
-    <header className="min-w-0">
+    {leveled ? <RhythmHero item={item} entry={entry} busy={busy} consent={consent} update={update}
+      management={item.owner ? <GoalManagement item={item} reload={reload} /> : null} /> : <header className="min-w-0">
       <div className={row}>
         <p className={caption}>{t(personal ? "goals.personal" : team ? "goals.team" : "goals.individual")}
           {!personal && " · " + t("social.challengesParticipants", { count: item.participant_count })}</p>
@@ -141,19 +145,19 @@ export function GoalDetail({ id }: { id: string }) {
       <p className={BODY}>{[item.sport_filter && t("sport." + item.sport_filter), t("mode." + item.mode),
         item.require_device_file && t("social.challengesDeviceFile"), item.indoor_allowed === false && t("goals.outdoors")].filter(Boolean).join(" · ")}</p>
       {dailyName && dailyName.replace(/\s/g, "") !== item.name.replace(/\s/g, "") && <p className={BODY}>{dailyName}</p>}
-    </header>
+    </header>}
     {dailySteps && <DailyMark item={item} update={update} />}
-    <div aria-live="polite">
+    {!leveled && <div aria-live="polite">
       <strong>{dailySteps && t("goals.earnedDays") + " · "}{item.joined && item.progress_value != null ? t("goals.progress", {
         value: amount(item.progress_value, item.mode, lang), target: format(item.target_value),
       }) : t("social.challengesTarget") + " · " + format(item.target_value)}</strong>
       {item.joined && (!dailySteps || team) && <Progress item={item} />}
       {team && item.my_value != null && <p className={BODY}>{t("goals.contribution", { value: format(item.my_value) })}</p>}
       {percent(item) === 100 && <p className={BODY}>{t("social.challengesCompleted")}</p>}
-    </div>
-    {item.joined && !personal && state !== "future" && <GoalContributions item={item} path={path} refresh={reload} />}
+    </div>}
+    {item.joined && !personal && (state !== "future" || leveled) && <GoalContributions item={item} path={path} refresh={reload} />}
     {item.joined && state === "active" && !dailySteps && <DailyMark item={item} update={update} />}
-    {!item.joined && state !== "past" && <>
+    {!leveled && !item.joined && state !== "past" && <>
       <p className={BODY}>{t(item.scope === "club" ? "goals.publicHint" : "goals.groupHint")}</p>
       <button className={PRIMARY_BUTTON} onClick={() => update("join", { sponsor_consent: consent })}>{t("social.challengesJoin")}</button>
     </>}

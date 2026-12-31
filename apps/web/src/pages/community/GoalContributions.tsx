@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { apiRequest } from "../../api";
 import { isoDayOffset } from "../../format";
 import { INPUT, MUTED, SECONDARY_BUTTON } from "../../styles";
+import { levelDays, rhythmBadgeUrl } from "../../rhythm";
 import { amount, dayIn, unit, type Goal } from "./goals";
 import { row } from "./shared";
 
@@ -51,14 +52,17 @@ function Nickname({ path, member, refresh }: { path: string; member: Member; ref
 export function GoalContributions({ item, path, refresh }: { item: Goal; path: string; refresh: () => void }) {
   const { t, i18n } = useTranslation();
   const today = dayIn(item.timezone);
-  const last = today < item.ends_on ? today : item.ends_on;
+  const latest = today < item.ends_on ? today : item.ends_on;
+  const maxDay = latest >= item.starts_on ? latest : item.starts_on;
   const [selected, setSelected] = useState("");
-  const day = selected >= item.starts_on && selected <= last ? selected : last;
+  const day = selected >= item.starts_on && selected <= maxDay ? selected : maxDay;
   const [data, setData] = useState<Contributions>();
   const [failed, setFailed] = useState(false);
   const team = item.scoring === "team";
-  const binary = ["sleep", "step_days", "habit"].includes(item.mode);
-  const manualInput = ["steps", "sleep", "step_days"].includes(item.mode);
+  const binary = ["sleep", "step_days", "habit", "active_days"].includes(item.mode);
+  const manualInput = ["steps", "sleep", "step_days", "active_days"].includes(item.mode);
+  const levels = item.mode === "active_days" ? levelDays(item) : [];
+  const leveled = levels.length > 0;
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -74,6 +78,8 @@ export function GoalContributions({ item, path, refresh }: { item: Goal; path: s
   const rows = data?.day === day ? [...data.rows] : undefined;
   if (!team) rows?.sort((a, b) => b.total_value - a.total_value);
   const me = rows?.find(member => member.me);
+  const placeOf = (member: Member) => 1 + (rows ?? []).filter(row => row.total_value > member.total_value).length;
+  const levelOf = (member: Member) => Math.max(0, ...levels.filter(level => level <= member.total_value));
   const format = (value: number) => amount(value, item.mode, i18n.language);
   const title = t(team ? "goals.contributions" : "social.challengesLeaderboard");
   return <section className="goal-members min-w-0" aria-label={title}>
@@ -86,18 +92,21 @@ export function GoalContributions({ item, path, refresh }: { item: Goal; path: s
       <button className={SECONDARY_BUTTON} aria-label={t("goals.prevDay")} disabled={day <= item.starts_on}
         onClick={() => setSelected(isoDayOffset(day, -1))}>‹</button>
       <input type="date" className={INPUT + " min-w-0"} aria-label={t("goals.day")}
-        min={item.starts_on} max={last} value={day} onChange={e => setSelected(e.target.value)} />
-      <button className={SECONDARY_BUTTON} aria-label={t("goals.nextDay")} disabled={day >= last}
+        min={item.starts_on} max={maxDay} value={day} onChange={e => setSelected(e.target.value)} />
+      <button className={SECONDARY_BUTTON} aria-label={t("goals.nextDay")} disabled={day >= maxDay}
         onClick={() => setSelected(isoDayOffset(day, 1))}>›</button>
     </div>
     {failed ? <p role="alert">{t("common.error")}</p> : !rows ? <p role="status">{t("common.loading")}</p> :
-      <div className="max-h-96 overflow-y-auto"><table className="w-full table-fixed text-right text-sm tabular-nums" aria-label={title}>
+      <div className="max-h-96 overflow-auto"><table className={"w-full table-fixed text-right tabular-nums " + (leveled ? "text-xs" : "text-sm")} aria-label={title}>
         <thead className="sticky top-0 bg-[var(--eh-bg)]"><tr>
-          <th scope="col" className="w-[40%] text-left">{t("goals.member")}</th>
-          <th scope="col">{t(day === today ? "goals.today" : "goals.forDay")}{!binary && <><br />{unit(item.mode, t)}</>}</th>
-          <th scope="col">{t("goals.total")}<br />{unit(item.mode, t)}</th>
+          {leveled && <th scope="col" className="w-[15%]">{t("goals.place")}</th>}
+          <th scope="col" className={(leveled ? "w-[25%]" : "w-[40%]") + " text-left"}>{t("goals.member")}</th>
+          <th scope="col" className={leveled ? "w-[18%]" : ""}>{t(day === today ? "goals.today" : "goals.forDay")}{!binary && <><br />{unit(item.mode, t)}</>}</th>
+          <th scope="col" className={leveled ? "w-[18%]" : ""}>{t("goals.total")}<br />{unit(item.mode, t)}</th>
+          {leveled && <th scope="col" className="w-[24%]">{t("goals.level")}</th>}
         </tr></thead>
         <tbody>{rows.map(member => <tr key={member.number} className={member.me ? "bg-[var(--eh-subtle)]" : ""}>
+          {leveled && <td>{placeOf(member)}</td>}
           <th scope="row" className="text-left">
             <span>{member.nickname || t("goals.memberNumber", { number: member.number })}</span>
             {member.me && <span className="ml-1 text-xs text-[var(--eh-salmon-deep)]">{t("goals.you")}</span>}
@@ -109,6 +118,11 @@ export function GoalContributions({ item, path, refresh }: { item: Goal; path: s
           <td>{format(member.total_value)}
             {manualInput && member.has_manual && <small>{t("goals.includesManual")}</small>}
           </td>
+          {leveled && <td>{levelOf(member) ? <span className="inline-flex items-center gap-1"
+            aria-label={t("goals.levelDays", { days: levelOf(member) })}>
+            <img src={rhythmBadgeUrl(levelOf(member), true)} alt="" width={22} height={22} />
+            {levelOf(member)}
+          </span> : <span aria-label={t("common.noData")}>—</span>}</td>}
         </tr>)}</tbody>
       </table></div>}
     {me && <Nickname member={me} path={path} refresh={refresh} />}
