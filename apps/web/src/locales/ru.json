@@ -3699,7 +3699,7 @@
           [
             "Endurance Hunters",
             "Онлайн-сервис или self-host (AGPL-3.0 Core); облачное /ee — проприетарное",
-            "FIT, GPX, TCX, архив Strava, мост Intervals.icu; экспорт FIT/ZWO/ERG/MRC/ICS",
+            "FIT, GPX, TCX, архив Strava, мост Intervals.icu; экспорт FIT, ZWO, ERG, MRC, ICS",
             "План сезона, предупреждение при росте нагрузки >12%/нед, MCP (OAuth 2.1)",
             "v0.1: только веб-версия (PWA), нет учёта износа экипировки и прогноза времени старта"
           ],
@@ -3734,7 +3734,7 @@
           [
             "FitTrackee",
             "AGPL-3.0, self-host (Docker)",
-            "GPX/FIT/TCX, карты OpenStreetMap, FitoTrack/OpenTracks",
+            "GPX/FIT/TCX, карты OpenStreetMap, FitoTrack, OpenTracks",
             "Карты, сплиты, федерация ActivityPub",
             "Нет расчётов мощности/зон и планирования"
           ],

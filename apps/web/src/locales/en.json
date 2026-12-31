@@ -3699,7 +3699,7 @@
           [
             "Endurance Hunters",
             "Hosted web app or self-host (AGPL-3.0 Core); /ee cloud is proprietary",
-            "FIT, GPX, TCX, Strava ZIP, Intervals.icu bridge; FIT/ZWO/ERG/MRC/ICS export",
+            "FIT, GPX, TCX, Strava ZIP, Intervals.icu bridge; FIT, ZWO, ERG, MRC, ICS export",
             "Season planner, >12%/wk load jump warning, OAuth 2.1 MCP",
             "v0.1: web PWA only, no gear-wear tracker or race-time predictor"
           ],
@@ -3734,7 +3734,7 @@
           [
             "FitTrackee",
             "AGPL-3.0, self-host (Docker)",
-            "GPX/FIT/TCX, OpenStreetMap, FitoTrack/OpenTracks",
+            "GPX/FIT/TCX, OpenStreetMap, FitoTrack, OpenTracks",
             "Maps, splits, optional ActivityPub",
             "No power/HR zone modeling or season planning"
           ],
