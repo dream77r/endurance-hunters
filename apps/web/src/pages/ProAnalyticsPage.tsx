@@ -29,7 +29,9 @@ import {
   type PowerUnit,
 } from "../components/ProAnalyticsPanels";
 import { PeriodStatsView } from "../components/PeriodStatsView";
+import { RacePredictionCard } from "../components/RacePredictionCard";
 import { SportIcon } from "../components/StatsIcons";
+import { computeRacePredictions } from "../lib/racePrediction";
 import { ChartFrame, MultiLineChart, RouteMap, ZoneBars } from "../components/charts";
 import { TrainingLoadChart, type DailyLoadPoint } from "../components/TrainingLoadChart";
 import { isDemoSession } from "../authSession";
@@ -419,6 +421,11 @@ export function ProAnalyticsPage({
             locale={locale}
             defaultScope="weeks"
             lockedScope="weeks"
+          />
+
+          <RacePredictionCard
+            prediction={computeRacePredictions(activities, thresholds, today)}
+            locale={locale}
           />
 
           <div className="trends-section-head">
