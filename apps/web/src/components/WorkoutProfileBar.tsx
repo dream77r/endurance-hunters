@@ -1,6 +1,8 @@
+import type { StepCompliance } from "./TrainingWeek";
+
 /**
- * Compact visual intensity-profile bar chart parsed from workout DSL lines.
- * Pure visual helper: renders proportional zone bars (Z1-Z5) without inventing data.
+ * Compact visual intensity-profile bar chart parsed from workout DSL lines,
+ * optionally tinted per step by plan-vs-actual compliance status.
  */
 
 export type ProfileSegment = {
@@ -90,13 +92,61 @@ export function parseWorkoutProfile(dsl: string): ProfileSegment[] {
   return segments;
 }
 
-export function WorkoutProfileBar({ dsl, as = "div" }: { dsl: string; as?: "div" | "span" }) {
+function stepStatusColor(step: StepCompliance): string {
+  const zone = (step.zone && step.zone >= 1 && step.zone <= 5 ? step.zone : 2) as 1 | 2 | 3 | 4 | 5;
+  if (step.status === "hit") {
+    return step.is_work ? "var(--eh-ok)" : "var(--eh-ok-muted)";
+  }
+  if (step.status === "partial") {
+    return "var(--eh-warn)";
+  }
+  if (step.status === "missed") {
+    return "var(--eh-missed-bar)";
+  }
+  return ZONE_COLOR_VAR[zone];
+}
+
+export function WorkoutProfileBar({
+  dsl,
+  as = "div",
+  complianceSteps,
+}: {
+  dsl: string;
+  as?: "div" | "span";
+  complianceSteps?: StepCompliance[] | null;
+}) {
+  const Tag = as;
+  if (complianceSteps && complianceSteps.length > 0 && complianceSteps.some(s => s.status !== "no_data")) {
+    const totalSec = complianceSteps.reduce((sum, step) => sum + step.duration_sec, 0);
+    if (totalSec > 0) {
+      return (
+        <Tag className="lib-profile-bars" aria-hidden="true">
+          {complianceSteps.map(step => {
+            const zone = (step.zone && step.zone >= 1 && step.zone <= 5 ? step.zone : 2) as 1 | 2 | 3 | 4 | 5;
+            return (
+              <span
+                key={step.index}
+                className="lib-profile-seg"
+                data-step-status={step.status}
+                style={{
+                  flexGrow: Math.max(1, Math.round((step.duration_sec / totalSec) * 100)),
+                  height: `${ZONE_HEIGHT_PCT[zone]}%`,
+                  backgroundColor: stepStatusColor(step),
+                }}
+                title={step.step_score_pct != null ? `${Math.round(step.step_score_pct)}%` : undefined}
+              />
+            );
+          })}
+        </Tag>
+      );
+    }
+  }
+
   const segments = parseWorkoutProfile(dsl);
   if (segments.length === 0) return null;
   const total = segments.reduce((sum, seg) => sum + seg.weight, 0);
   if (total <= 0) return null;
 
-  const Tag = as;
   return (
     <Tag className="lib-profile-bars" aria-hidden="true">
       {segments.map((seg, idx) => (

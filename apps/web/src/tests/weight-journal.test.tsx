@@ -81,6 +81,7 @@ it.each([false, true])("refreshes Intervals wellness and the journal with Garmin
   }));
   render(<TodayWindowPage hasSession />);
   await screen.findByText("Дневник веса");
+  fireEvent.click(document.querySelector<HTMLButtonElement>(".today-readiness-toggle")!);
   fireEvent.click(screen.getByRole("button", { name: "Обновить данные" }));
   expect(await screen.findByText("73,4 кг")).toBeVisible();
   expect(imports).toEqual([{oldest:isoDayOffset(todayIso(), -1), newest:todayIso(),
