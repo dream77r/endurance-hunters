@@ -114,6 +114,7 @@ def fetch_workouts(client: httpx.Client, remote: UUID, oldest: str, newest: str)
 
 def ingest_workouts(db: Session, actor: UUID, remote: UUID, rows: list) -> WorkoutReport:
     report = WorkoutReport()
+    activity_ids: list[UUID] = []
     sports = {"cycling": "bike", "running": "run", "swimming": "swim"}
     for row in rows:
         try:
@@ -140,8 +141,12 @@ def ingest_workouts(db: Session, actor: UUID, remote: UUID, rows: list) -> Worko
             attribution=f"Open Wearables · {item.source.provider}",
             private=True,
         )
+        activity_ids.append(activity.id)
         if added and activity.merged_into_id is None:
             report.imported += 1
         else:
             report.existing += 1
+    if activity_ids:
+        from endurance_api.services import achievements_engine
+        achievements_engine.evaluate_ingestion(db, actor, activity_ids=activity_ids)
     return report

@@ -1,4 +1,5 @@
 import { TodayChallenges } from "./community/TodayChallenges";
+import { AchievementSummaryCard } from "../components/AchievementSummaryCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -967,6 +968,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                 </Link>
               </section>
             )}
+            {windowData && !demo && <AchievementSummaryCard />}
             {windowData && !demo && <TodayChallenges key={"goals-" + owner} />}
             {windowData && !demo && <WeightJournal key={owner} revision={weightRevision} />}
           </aside>

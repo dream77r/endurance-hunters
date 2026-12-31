@@ -21,7 +21,13 @@ from sqlalchemy.orm import Session
 from endurance_api.core.db import DB
 from endurance_api.core.security import Actor
 from endurance_api.models.activity import Activity, ActivitySegmentLap, ActivitySourceLink
-from endurance_api.services import ingestion, performance, power_peaks, worker_queue
+from endurance_api.services import (
+    achievements_engine,
+    ingestion,
+    performance,
+    power_peaks,
+    worker_queue,
+)
 from endurance_api.services.context_tags import normalize_tags
 
 router = APIRouter(prefix="/activities")
@@ -229,6 +235,7 @@ def upload_activity(
 
 def _intake(
     request: Request, response: Response, actor: UUID, db: Session, filename: Path, data: bytes,
+    *, defer_achievements: bool = False,
 ) -> ActivityOut:
     store = request.app.state.archive
     media_type = filename.suffix.lower().lstrip(".")
@@ -261,7 +268,9 @@ def _intake(
         response.status_code = 200
         return serialize_activity(db, existing)
     activity_id = worker_queue.run_job(
-        db, store, job, decoded=decoded if media_type == artifact.media_type else None
+        db, store, job,
+        decoded=decoded if media_type == artifact.media_type else None,
+        evaluate_achievements=not defer_achievements,
     )
     if activity_id is None:
         # Keep the archive and a retryable job row: a worker will finish this later.
@@ -295,6 +304,7 @@ def import_archive(
         raise HTTPException(422, "Invalid activity archive") from None
     report = ArchiveReport()
     processed_bytes = 0
+    touched_ids: list[UUID] = []
     with archive:
         entries = archive.infolist()
         if len(entries) > 20000:
@@ -334,7 +344,11 @@ def import_archive(
             try:
                 status = Response(status_code=201)
                 with Session(request.app.state.engine) as db, db.begin():
-                    activity = _intake(request, status, actor, db, Path(original.name), raw)
+                    activity = _intake(
+                        request, status, actor, db, Path(original.name), raw,
+                        defer_achievements=True,
+                    )
+                    touched_ids.append(activity.id)
                     for link in activity.source_links:
                         if link.source == "file" and link.attribution is None:
                             record = db.get(ActivitySourceLink, link.id)
@@ -349,6 +363,9 @@ def import_archive(
                 report.existing += 1
             else:
                 report.imported += 1
+    if touched_ids:
+        with Session(request.app.state.engine) as db, db.begin():
+            achievements_engine.evaluate_ingestion(db, actor, activity_ids=touched_ids)
     return report
 
 

@@ -21,7 +21,7 @@ from sqlalchemy.engine import Engine, RowMapping
 from sqlalchemy.orm import Session
 
 from endurance_api.models.activity import RawArtifact
-from endurance_api.services import ingestion
+from endurance_api.services import achievements_engine, ingestion
 from endurance_api.services.storage import ArchiveStore
 
 POLL_SECONDS = 2.0
@@ -183,6 +183,7 @@ def process_artifact(
 def run_job(
     db: Session, store: ArchiveStore, job: ClaimedJob,
     *, decoded: endurance_core.ParsedActivity | None = None,
+    evaluate_achievements: bool = True,
 ) -> UUID | None:
     """Process one claimed job inside a savepoint; failures stay retryable."""
     if job.kind != "ingest_file":
@@ -197,6 +198,10 @@ def run_job(
                 job.payload.get("name"),
                 decoded=decoded,
             )
+            if evaluate_achievements:
+                achievements_engine.evaluate_ingestion(
+                    db, job.owner_id, activity_ids=[activity_id]
+                )
             complete(db, job, activity_id)
         return activity_id
     except Exception as exc:  # recorded for retry; the caller sees None

@@ -223,9 +223,8 @@ def test_pod_and_green_week_share_calendar_credits(client, signup, database):
         assert row["week_days"][-2]["status"] == "rest_day"
         awarded = client.post(f"{API}/achievements/evaluate", headers=headers,
                               params={"week_start": "2026-11-30", "timezone": zone}).json()
-        assert [a["achievement_key"] for a in awarded["awarded"]] == (
-            ["green_week_90pct"] if count == 2 else []
-        )
+        keys = [a["achievement_key"] for a in awarded["awarded"]]
+        assert ("green_week_90pct" in keys) == (count == 2)
 
     check(1)
     add_activity(database, owner, start="2026-12-01T08:00:00Z")

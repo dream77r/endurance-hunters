@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { apiRequest } from "../api";
@@ -8,6 +8,10 @@ import { CARD, SECONDARY_BUTTON } from "../styles";
 import { nearest, records, streaks, type Fact, type Hit, type Milestone } from "../year";
 import { AwardShare, Rarity } from "./AwardShare";
 import { patchUrl, type Scene } from "./awardArt";
+import { achievementText, type AchievementProgressData } from "../achievements";
+const LazyAchievementProgressPanel = lazy(() =>
+  import("./AchievementProgressPanel").then(module => ({ default: module.AchievementProgressPanel })),
+);
 
 const scenes: Record<string, Scene> = {
   run: "run", bike: "ride", swim: "swim", weeks: "week", sessions: "finish",
@@ -125,8 +129,9 @@ function Progress({ item, value }: { item: Milestone; value: number }) {
   </>;
 }
 
-export function MedalCollection({ rows, list, allowed, initialRarity }: {
+export function MedalCollection({ rows, list, allowed, initialRarity, progress }: {
   rows: Fact[]; list: Milestone[]; allowed: Milestone[]; initialRarity?: Record<string, number>;
+  progress?: AchievementProgressData | null;
 }) {
   const { t, i18n } = useTranslation();
   const { name, title, distance, range, date } = medalLabels(t, i18n.language);
@@ -155,7 +160,12 @@ export function MedalCollection({ rows, list, allowed, initialRarity }: {
   const shown = list.filter(a => !filter || a.hits[0]?.row.day.startsWith(filter + "-"));
   const earned = shown.filter(a => a.hits.length).length;
   const years = [...new Set(rows.map(r => r.day.slice(0,4)))].reverse();
+  const byVisual = new Map((progress?.collection ?? [])
+    .filter(item => item.visual_id)
+    .map(item => [item.visual_id as string, item]));
+  const language = i18n.resolvedLanguage ?? i18n.language ?? "ru";
   return <section className={CARD + " min-w-0 max-sm:px-3"}>
+    {progress && <Suspense fallback={null}><LazyAchievementProgressPanel progress={progress}/></Suspense>}
     {bests.length > 0 && <h3>{t("year.best")}</h3>}
     {bests.map(({ sport, best, previous }) => best?.meters ?
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 text-sm" key={sport}>
@@ -202,12 +212,20 @@ export function MedalCollection({ rows, list, allowed, initialRarity }: {
             const hit = a.hits[0];
             const value = kind === "weeks" ? active : a.value;
             const share = allowed.includes(a);
+            const meta = byVisual.get(a.id);
+            const metaPoints = meta ? (meta.earned ? meta.earned_points : meta.points) : 0;
             return <li key={a.id} className="flex min-w-0 flex-col items-center gap-2 rounded-xl bg-[var(--eh-subtle)] p-2 text-center text-sm">
               <button disabled={!hit} aria-label={title(a)} onClick={() => setDetail(a)}
                 className="grid w-full justify-items-center gap-1 enabled:cursor-pointer">
                 <img width="96" height="96" alt="" src={patchUrl(sceneOf(a), a.level)} className={hit ? "" : "opacity-40 grayscale"}/>
                 <strong>{name(a)}</strong>
               </button>
+              {meta && (meta.points > 0 || meta.kind !== "legacy") && <span className="text-xs text-[var(--eh-ink-2)]">
+                {t("achievements.pointsShort", { points: metaPoints })}
+              </span>}
+              {meta && (meta.points > 0 || meta.kind !== "legacy") && <span className="text-xs text-[var(--eh-ink-2)]">
+                {achievementText(meta.how_to, language)}
+              </span>}
               {special && <span className="text-xs">{t("year." + a.id + "Hint")}</span>}
               {hit ? <>
                 <span className="text-xs">✓ {range(hit)}</span>
