@@ -156,12 +156,19 @@ export function GuidesPage({ slug }: { slug?: string }) {
     | null;
   const table = rawTable && Array.isArray(rawTable.headers) && Array.isArray(rawTable.rows) ? rawTable : null;
   return (
-    <main className="mx-auto max-w-3xl space-y-6 px-5 py-8 [overflow-wrap:anywhere] sm:px-6 sm:py-10">
+    <main
+      className={
+        (table ? "mx-auto max-w-5xl" : "mx-auto max-w-3xl") +
+        " space-y-6 px-5 py-8 sm:px-6 sm:py-10"
+      }
+    >
       <Link className={BODY + " underline underline-offset-4"} to="/guides">{t("guides.heading")}</Link>
       <article className="space-y-6">
-        <header className="space-y-3">
-          <h1>{t(key + ".heading")}</h1>
-          <p className="text-base leading-relaxed">{t(key + ".intro")}</p>
+        <header className="max-w-3xl space-y-3">
+          <h1 className="text-2xl font-bold tracking-[-0.02em] text-[var(--eh-ink)] sm:text-3xl">
+            {t(key + ".heading")}
+          </h1>
+          <p className="text-base leading-relaxed text-[var(--eh-ink-2)]">{t(key + ".intro")}</p>
           {updated && (
             <p className="text-xs text-[var(--eh-ink-3)]">
               {t("guides.updated", { date: updated })}
@@ -169,12 +176,19 @@ export function GuidesPage({ slug }: { slug?: string }) {
           )}
         </header>
         {table && (
-          <div className="overflow-x-auto rounded-[14px] border border-[var(--eh-border)]">
-            <table className="w-full border-collapse text-left text-xs sm:text-sm">
+          <div className="overflow-x-auto rounded-[16px] border border-[var(--eh-border)] bg-[var(--eh-surface)] [overflow-wrap:normal] break-normal">
+            <table className="w-full min-w-[780px] border-collapse text-left text-xs leading-relaxed sm:text-[13px]">
               <thead>
                 <tr className="border-b border-[var(--eh-border)] bg-[var(--eh-subtle)]">
-                  {table.headers.map(head => (
-                    <th key={head} scope="col" className="px-3 py-2 font-semibold text-[var(--eh-ink)]">
+                  {table.headers.map((head, headIndex) => (
+                    <th
+                      key={head}
+                      scope="col"
+                      className={
+                        (headIndex === 0 ? "w-[175px] whitespace-nowrap " : "") +
+                        "px-4 py-3 text-xs font-semibold text-[var(--eh-ink)]"
+                      }
+                    >
                       {head}
                     </th>
                   ))}
@@ -182,11 +196,18 @@ export function GuidesPage({ slug }: { slug?: string }) {
               </thead>
               <tbody>
                 {table.rows.map(row => (
-                  <tr key={row[0]} className="border-b border-[var(--eh-border)] last:border-b-0">
+                  <tr
+                    key={row[0]}
+                    className="border-b border-[var(--eh-border)] last:border-b-0 odd:bg-transparent even:bg-[var(--eh-subtle)]/35"
+                  >
                     {row.map((cell, cellIndex) => (
                       <td
                         key={`${row[0]}-${cellIndex}`}
-                        className={cellIndex === 0 ? "px-3 py-2 font-semibold text-[var(--eh-ink)]" : "px-3 py-2 text-[var(--eh-ink-2)]"}
+                        className={
+                          cellIndex === 0
+                            ? "align-top whitespace-nowrap px-4 py-3 font-semibold text-[var(--eh-ink)]"
+                            : "align-top px-4 py-3 text-[var(--eh-ink-2)]"
+                        }
                       >
                         {cell}
                       </td>
@@ -197,30 +218,32 @@ export function GuidesPage({ slug }: { slug?: string }) {
             </table>
           </div>
         )}
-        {sections.map(({ title, body, link }, index) => (
-          <section key={title} className="space-y-2">
-            <h2 className={SECTION_TITLE}>{title}</h2>
-            <p className="text-sm leading-6">{body}</p>
-            {link && sectionLinks?.[index] && (
-              <Link className="inline-block font-semibold underline underline-offset-4" to={sectionLinks[index]}>
-                {link}
-              </Link>
-            )}
-          </section>
-        ))}
-        <Link to={next} className={SECONDARY_BUTTON}>{t(key + ".action")}</Link>
-        <footer className="space-y-2 border-t border-[var(--eh-border)] pt-4">
-          <h2 className={SECTION_TITLE}>{t("guides.sources")}</h2>
-          <ul className={BODY + " space-y-2"}>
-            {sources.map((href, index) => (
-              <li key={href}>
-                <a className="underline underline-offset-4" href={href}>
-                  {t(`${key}.references.${index}`)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </footer>
+        <div className="max-w-3xl space-y-6 [overflow-wrap:anywhere]">
+          {sections.map(({ title, body, link }, index) => (
+            <section key={title} className="space-y-2">
+              <h2 className={SECTION_TITLE}>{title}</h2>
+              <p className="text-sm leading-6">{body}</p>
+              {link && sectionLinks?.[index] && (
+                <Link className="inline-block font-semibold underline underline-offset-4" to={sectionLinks[index]}>
+                  {link}
+                </Link>
+              )}
+            </section>
+          ))}
+          <Link to={next} className={SECONDARY_BUTTON}>{t(key + ".action")}</Link>
+          <footer className="space-y-2 border-t border-[var(--eh-border)] pt-4">
+            <h2 className={SECTION_TITLE}>{t("guides.sources")}</h2>
+            <ul className={BODY + " space-y-2"}>
+              {sources.map((href, index) => (
+                <li key={href}>
+                  <a className="underline underline-offset-4" href={href}>
+                    {t(`${key}.references.${index}`)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </footer>
+        </div>
       </article>
     </main>
   );
