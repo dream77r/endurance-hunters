@@ -5,10 +5,15 @@ import { AchievementProgressPanel } from "../components/AchievementProgressPanel
 import { YearReview } from "../components/YearReview";
 import { MedalCollection } from "../components/MedalCollection";
 import { milestones } from "../year";
+import { paintPoster } from "../components/awardArt";
 import type { AchievementProgressData } from "../achievements";
 import "../i18n";
 
 vi.mock("../components/yearArt", () => ({ drawYear: vi.fn() }));
+vi.mock("../components/awardArt", () => ({
+  patchUrl: () => "data:image/svg+xml,preview",
+  paintPoster: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
+}));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function sample(): AchievementProgressData {
@@ -250,5 +255,101 @@ describe("achievement progression UI", () => {
     expect(within(getCard() as HTMLElement).getByRole("button", {
       name: /Сохранить для себя · Пройденный челлендж/,
     })).toBeInTheDocument();
+  });
+
+  it("keeps weekly private event dates local-only until exact public evidence and after withdrawal", () => {
+    const row = { id: "a1", sport: "run", day: "2026-10-06", seconds: 1800, meters: 5000, share: true };
+    const list = milestones([row]);
+    const weeklyProgress = sample();
+    weeklyProgress.collection.push({
+      key: "week_active_2_days", visual_id: null, category: "regular",
+      group: "regular", kind: "regular", preserved_legacy: false,
+      title: { ru: "Два дня тренировок", en: "Two training days" },
+      how_to: { ru: "Две разные даты с тренировкой.", en: "Two distinct training dates." },
+      points: 1, earned: true, awarded_on: "2026-10-06", awarded_dates: ["2026-10-06"],
+      occurrences: 1, earned_points: 1, can_share: false, progress: null,
+    });
+    const { rerender } = render(
+      <MedalCollection rows={[row]} list={list} allowed={[]} progress={weeklyProgress}/>,
+    );
+    const getCard = () => document.querySelector(
+      '[data-achievement-key="week_active_2_days"]',
+    ) as HTMLElement;
+    expect(within(getCard()).getByRole("button", {
+      name: /Сохранить для себя · Два дня тренировок/,
+    })).toBeInTheDocument();
+    expect(within(getCard()).queryByRole("button", {
+      name: /Поделиться · Два дня тренировок/,
+    })).toBeNull();
+    expect(getCard().textContent).toContain("2026");
+    const exactPublic = structuredClone(weeklyProgress);
+    exactPublic.collection.find(item => item.key === "week_active_2_days")!.can_share = true;
+    rerender(<MedalCollection rows={[row]} list={list} allowed={[]} progress={exactPublic}/>);
+    expect(within(getCard()).getByRole("button", {
+      name: /Поделиться · Два дня тренировок/,
+    })).toBeInTheDocument();
+    const withdrawn = structuredClone(exactPublic);
+    withdrawn.collection.find(item => item.key === "week_active_2_days")!.can_share = false;
+    rerender(<MedalCollection rows={[row]} list={list} allowed={[]} progress={withdrawn}/>);
+    expect(within(getCard()).queryByRole("button", {
+      name: /Поделиться · Два дня тренировок/,
+    })).toBeNull();
+    expect(within(getCard()).getByRole("button", {
+      name: /Сохранить для себя · Два дня тренировок/,
+    })).toBeInTheDocument();
+  });
+
+  it("uses actual capped points or neutral caption in shared award posters", async () => {
+    const row = { id: "a1", sport: "run", day: "2026-10-11", seconds: 1800, meters: 5000, share: true };
+    const list = milestones([row]);
+    vi.stubGlobal("URL", class extends URL {
+      static createObjectURL = vi.fn(() => "blob:caption");
+      static revokeObjectURL = vi.fn();
+    });
+    const capped = sample();
+    const item = capped.collection.find(entry => entry.key === "week_goal_met")!;
+    item.earned = true;
+    item.earned_points = 1;
+    item.occurrences = 2;
+    item.awarded_on = "2026-10-11";
+    item.awarded_dates = ["2026-10-05", "2026-10-11"];
+    item.can_share = true;
+    const { unmount } = render(
+      <MedalCollection rows={[row]} list={list} allowed={[]} progress={capped}/>,
+    );
+    const card = document.querySelector('[data-achievement-key="week_goal_met"]') as HTMLElement;
+    expect(within(card).getByText(/\+1 баллов/)).toBeInTheDocument();
+    expect(within(card).queryByText(/\+2 баллов/)).toBeNull();
+    vi.mocked(paintPoster).mockClear();
+    fireEvent.click(within(card).getByRole("button", {
+      name: /Поделиться · Цель недели выполнена/,
+    }));
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByRole("dialog"))
+      .getByRole("link", { name: "Скачать PNG" })).toBeInTheDocument());
+    const caption = vi.mocked(paintPoster).mock.calls.at(-1)![0].caption;
+    expect(caption).toContain("1");
+    expect(caption).not.toContain("2");
+    unmount();
+
+    const neutral = sample();
+    const zero = neutral.collection.find(entry => entry.key === "week_goal_met")!;
+    zero.earned = true;
+    zero.earned_points = 0;
+    zero.occurrences = 1;
+    zero.awarded_on = "2026-10-11";
+    zero.awarded_dates = ["2026-10-11"];
+    zero.can_share = true;
+    render(<MedalCollection rows={[row]} list={list} allowed={[]} progress={neutral}/>);
+    const zeroCard = document.querySelector('[data-achievement-key="week_goal_met"]') as HTMLElement;
+    vi.mocked(paintPoster).mockClear();
+    fireEvent.click(within(zeroCard).getByRole("button", {
+      name: /Поделиться · Цель недели выполнена/,
+    }));
+    await waitFor(() => expect(within(screen.getByRole("dialog"))
+      .getByRole("link", { name: "Скачать PNG" })).toBeInTheDocument());
+    const neutralCaption = vi.mocked(paintPoster).mock.calls.at(-1)![0].caption;
+    expect(neutralCaption).toBe("Личная награда");
+    expect(neutralCaption).not.toContain("2");
   });
 });

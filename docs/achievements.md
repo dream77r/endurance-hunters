@@ -139,8 +139,17 @@ now requires the exact original evidence/date to remain currently eligible:
 distance and multisport posters verify the original activity id, day milestones
 verify the exact crossing day and public day count up to it, and seasonal
 posters require every actual challenge entry/date to be public (not merely any
-intersection with public ids). Withdrawal, merge or a later private source
-immediately forbids sharing while keeping the personal date and points;
-check-ins and rest confirmations are never shareable. UI `AwardShare` uses the
-server's exact `can_share` for dated posters and local-only save otherwise.
+intersection with public ids). Weekly awards also verify their exact event day:
+`week_active_2_days` requires two public days up to the awarded date,
+`week_variety_2_sports` requires two public sports on planned days up to the
+awarded date, `week_first_planned_done` and comeback require the exact original
+activity id on that day. Closed-week goals show shareable evidence only without
+plan-derived goals and with no private days in the week; streaks require four
+public non-plan weeks, and green-week never shares private plan/fatigue details.
+Withdrawal, merge or a later private source immediately forbids sharing while
+keeping the personal date and points; check-ins and rest confirmations are
+never shareable. UI `AwardShare` uses the server's exact `can_share` for dated
+posters and local-only save otherwise; shared poster captions use actual
+credited points (including weekly cap 0/1 and accumulated occurrences) or a
+neutral personal-award caption instead of the nominal rule value.
 Progress responses contain counts and catalog metadata, not raw health details.

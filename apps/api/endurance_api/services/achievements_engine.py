@@ -1093,6 +1093,8 @@ class _WeekFacts:
     planned_dates: frozenset[date]
     activity_days: tuple[date, ...]
     planned_completed_days: tuple[date, ...]
+    planned_completed_activity: dict[date, UUID]
+    first_activity_by_day: dict[date, UUID]
     checkin_days: tuple[date, ...]
     rest_days: tuple[date, ...]
     sports_on_planned_days: tuple[tuple[date, str], ...]
@@ -1124,12 +1126,19 @@ def _week_facts(
     choices = load_choices(db, owner_id, planned)
     matched = match_workouts(planned, activities, zone, match_overrides(choices))
     activity_by_id = {a.id: a for a in activities}
-    completed_day_set: set[date] = set()
+    completed_day_activity: dict[date, UUID] = {}
+    first_activity_by_day: dict[date, UUID] = {}
+    for activity in sorted(activities, key=lambda item: (item.start_at, item.id)):
+        if activity.start_at is not None:
+            day = activity.start_at.astimezone(zone).date()
+            first_activity_by_day.setdefault(day, activity.id)
     for activity_id in matched.values():
         matched_activity = activity_by_id.get(activity_id)
         if matched_activity is not None and matched_activity.start_at is not None:
-            completed_day_set.add(matched_activity.start_at.astimezone(zone).date())
-    completed_days = sorted(completed_day_set)
+            day = matched_activity.start_at.astimezone(zone).date()
+            if day not in completed_day_activity or activity_id < completed_day_activity[day]:
+                completed_day_activity[day] = activity_id
+    completed_days = sorted(completed_day_activity)
     checkin_rows = db.scalars(
         select(SubjectiveCheckin.local_date)
         .where(
@@ -1163,7 +1172,10 @@ def _week_facts(
     facts = _WeekFacts(
         monday=monday, end=end, closed=closed, activities=activities, planned=planned,
         planned_dates=planned_dates, activity_days=days,
-        planned_completed_days=tuple(completed_days), checkin_days=tuple(checkin_rows),
+        planned_completed_days=tuple(completed_days),
+        planned_completed_activity=completed_day_activity,
+        first_activity_by_day=first_activity_by_day,
+        checkin_days=tuple(checkin_rows),
         rest_days=valid_rest, sports_on_planned_days=tuple(sport_pairs), green=green,
     )
     cache[monday] = facts
@@ -1218,10 +1230,16 @@ def _evaluate_week(
              "active_days": len(facts.activity_days), "planned_goal": bool(facts.planned_dates)},
         ))
     if facts.planned_completed_days:
+        first_planned_day = facts.planned_completed_days[0]
         candidates.append((
-            RULES_BY_KEY["week_first_planned_done"], facts.planned_completed_days[0],
+            RULES_BY_KEY["week_first_planned_done"], first_planned_day,
             f"week_first_planned_done:week:{monday.isoformat()}",
-            {"week_start": monday.isoformat()},
+            {
+                "week_start": monday.isoformat(),
+                "activity_id": str(
+                    facts.planned_completed_activity[first_planned_day]
+                ),
+            },
         ))
     if facts.closed and len(facts.checkin_days) >= 3:
         candidates.append((
@@ -1307,7 +1325,8 @@ def _evaluate_week(
             candidates.append((
                 RULES_BY_KEY["comeback_14d"], day, occurrence,
                 {"week_start": monday.isoformat(), "gap_days": (day - prev_day).days,
-                 "quarter": quarter},
+                 "quarter": quarter,
+                 "activity_id": str(facts.first_activity_by_day[day])},
             ))
         break
 
@@ -1857,6 +1876,79 @@ def _shareable_day_count_up_to(
     return int(count or 0) if on_day is not None else 0
 
 
+def _activity_shareable_on_day(
+    db: Session, ctx: _ProgressContext, activity_id: UUID, day: date,
+) -> bool:
+    day_expr = cast(func.timezone(ctx.zone_name, Activity.start_at), Date)
+    return db.scalar(
+        select(Activity.id).where(
+            *_shareable_activity_filter(ctx.owner_id, ctx.now),
+            Activity.id == activity_id,
+            day_expr == day,
+        ).limit(1)
+    ) is not None
+
+
+def _activity_days_in_week(
+    db: Session, ctx: _ProgressContext, monday: date,
+) -> int:
+    end = monday + timedelta(days=6)
+    day_expr = cast(func.timezone(ctx.zone_name, Activity.start_at), Date)
+    count = db.scalar(
+        select(func.count(func.distinct(day_expr))).where(
+            Activity.owner_id == ctx.owner_id,
+            Activity.merged_into_id.is_(None),
+            Activity.exclude_from_analytics.is_(False),
+            Activity.start_at.is_not(None),
+            Activity.start_at <= ctx.now,
+            Activity.start_at >= datetime.combine(monday, time.min, ctx.zone),
+            Activity.start_at <= datetime.combine(end, time.max, ctx.zone).replace(fold=1),
+        )
+    )
+    return int(count or 0)
+
+
+def _week_goal_shareable(
+    db: Session, ctx: _ProgressContext, monday: date, target: int,
+) -> bool:
+    if target <= 0:
+        return False
+    total_days = _activity_days_in_week(db, ctx, monday)
+    shareable_days, _sports = _shareable_in_week(db, ctx, monday)
+    return total_days == shareable_days and shareable_days >= target
+
+
+def _shareable_planned_sports_until(
+    db: Session, ctx: _ProgressContext, monday: date, until_day: date,
+) -> bool:
+    end = monday + timedelta(days=6)
+    planned_dates = set(db.scalars(
+        select(PlannedWorkout.scheduled_date).where(
+            PlannedWorkout.owner_id == ctx.owner_id,
+            PlannedWorkout.status != "skipped",
+            PlannedWorkout.scheduled_date.between(monday, end),
+        ).distinct()
+    ).all())
+    if not planned_dates:
+        return False
+    day_expr = cast(func.timezone(ctx.zone_name, Activity.start_at), Date)
+    rows = db.execute(
+        select(day_expr, Activity.sport).where(
+            *_shareable_activity_filter(ctx.owner_id, ctx.now),
+            Activity.start_at >= datetime.combine(monday, time.min, ctx.zone),
+            Activity.start_at <= datetime.combine(end, time.max, ctx.zone).replace(fold=1),
+            day_expr <= until_day,
+            day_expr.in_(planned_dates),
+        )
+    ).all()
+    sports = {
+        sport for _day, sport in rows
+        if sport not in ("unknown", "transition", "t1", "t2")
+    }
+    days = {day for day, _sport in rows if day is not None}
+    return len(sports) >= 2 and until_day in days
+
+
 def _public_challenge_entry(
     db: Session, ctx: _ProgressContext, entry_id: UUID, expected_challenge: str | None,
     expected_day: date,
@@ -1981,39 +2073,52 @@ def _entry_can_share(
     except ValueError:
         week_start = ctx.current_week
     if rule.key == "comeback_14d":
-        next_day = latest.awarded_on + timedelta(days=1)
-        count = db.scalar(
-            select(func.count(Activity.id)).where(
-                *_shareable_activity_filter(ctx.owner_id, ctx.now),
-                Activity.start_at >= datetime.combine(latest.awarded_on, time.min, ctx.zone),
-                Activity.start_at < datetime.combine(next_day, time.min, ctx.zone),
-            )
-        )
-        return bool(count)
-    if rule.key in ("week_active_2_days", "week_variety_2_sports"):
-        days, sports = _shareable_in_week(db, ctx, week_start)
-        return days >= 2 if rule.key == "week_active_2_days" else len(sports) >= 2
+        activity_id = _parse_uuid(details.get("activity_id"))
+        if activity_id is None:
+            return False
+        return _activity_shareable_on_day(db, ctx, activity_id, latest.awarded_on)
+    if rule.key == "week_active_2_days":
+        return _shareable_day_count_up_to(db, ctx, latest.awarded_on) >= 2
+    if rule.key == "week_variety_2_sports":
+        return _shareable_planned_sports_until(db, ctx, week_start, latest.awarded_on)
+    if rule.key == "week_first_planned_done":
+        activity_id = _parse_uuid(details.get("activity_id"))
+        if activity_id is None:
+            return False
+        return _activity_shareable_on_day(db, ctx, activity_id, latest.awarded_on)
     if rule.key == "week_goal_met":
+        if details.get("planned_goal") is True:
+            return False
         try:
             target = int(str(details.get("target_days") or ctx.weekly_target))
         except ValueError:
             target = ctx.weekly_target
-        days, _sports = _shareable_in_week(db, ctx, week_start)
-        return days >= target
-    if rule.key == "week_first_planned_done":
-        days, _sports = _shareable_in_week(db, ctx, week_start)
-        return days >= 1
+        return _week_goal_shareable(db, ctx, week_start, target)
     if rule.key == "four_week_streak":
         for offset in range(4):
-            days, _sports = _shareable_in_week(
-                db, ctx, week_start - timedelta(weeks=offset),
+            week = _monday(week_start - timedelta(weeks=offset))
+            goal_row = db.scalar(
+                select(UserAchievement).where(
+                    UserAchievement.owner_id == ctx.owner_id,
+                    UserAchievement.occurrence_id
+                    == f"week_goal_met:week:{week.isoformat()}",
+                )
             )
-            if days < 1:
+            if goal_row is None:
+                return False
+            goal_details = goal_row.details or {}
+            if goal_details.get("planned_goal") is True:
+                return False
+            try:
+                target = int(str(goal_details.get("target_days") or ctx.weekly_target))
+            except ValueError:
+                target = ctx.weekly_target
+            if not _week_goal_shareable(db, ctx, week, target):
                 return False
         return True
     if rule.key == GREEN_WEEK_KEY:
-        days, _sports = _shareable_in_week(db, ctx, week_start)
-        return days >= 1
+        # Plan adherence and fatigue check-ins are private planning/health details.
+        return False
     return False
 
 def _level(total_points: int) -> dict[str, object]:

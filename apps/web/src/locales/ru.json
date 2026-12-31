@@ -4512,6 +4512,7 @@
     "notificationTitle_few": "Новые награды: {{count}}",
     "notificationTitle_many": "Новые награды: {{count}}",
     "renewal_few": "Ещё раз · {{count}}",
-    "renewal_many": "Ещё раз · {{count}}"
+    "renewal_many": "Ещё раз · {{count}}",
+    "shareCaptionNoPoints": "Личная награда"
   }
 }

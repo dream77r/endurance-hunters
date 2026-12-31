@@ -531,6 +531,155 @@ def test_seasonal_share_requires_every_actual_public_challenge_entry(
     assert entry(data, "challenge_finish")["earned"] is True
 
 
+def test_weekly_share_requires_exact_public_event_dates_and_public_evidence(
+    client, signup, database,
+):
+    # Two-day milestone: private first day + later public day cannot authorise Tuesday's date.
+    owner, headers = signup("weekly-share-active")
+    add_activity(database, owner, sport="run", start="2026-10-05T08:00:00Z",
+                 source="strava_api", private=True)
+    add_activity(database, owner, sport="run", start="2026-10-06T08:00:00Z")
+    evaluate(client, headers, timezone="UTC", week_start="2026-10-05")
+    data = progress(client, headers)
+    assert entry(data, "week_active_2_days")["awarded_on"] == "2026-10-06"
+    assert entry(data, "week_active_2_days")["can_share"] is False
+    add_activity(database, owner, sport="run", start="2026-10-09T08:00:00Z")
+    data = progress(client, headers)
+    assert entry(data, "week_active_2_days")["awarded_on"] == "2026-10-06"
+    assert entry(data, "week_active_2_days")["can_share"] is False
+
+    public_owner, public_headers = signup("weekly-share-active-public")
+    monday_id = add_activity(
+        database, public_owner, sport="run", start="2026-10-05T08:00:00Z",
+    )
+    add_activity(database, public_owner, sport="run", start="2026-10-06T08:00:00Z")
+    evaluate(client, public_headers, timezone="UTC", week_start="2026-10-05")
+    assert entry(progress(client, public_headers), "week_active_2_days")["can_share"] is True
+    with database.begin() as db:
+        db.execute(text("UPDATE activities SET auto_share_blocked=true WHERE id=:id"),
+                   {"id": monday_id})
+    assert entry(progress(client, public_headers), "week_active_2_days")["can_share"] is False
+    with database.begin() as db:
+        db.execute(text("UPDATE activities SET auto_share_blocked=false WHERE id=:id"),
+                   {"id": monday_id})
+    assert entry(progress(client, public_headers), "week_active_2_days")["can_share"] is True
+
+    # Planned-days variety: private second sport on Tuesday; a later public
+    # unplanned Friday must not authorise Tuesday's poster.
+    variety_owner, variety_headers = signup("weekly-share-variety")
+    add_plan(database, variety_owner, [
+        ("2026-10-05", "running", 1800, "planned"),
+        ("2026-10-06", "cycling", 1800, "planned"),
+        ("2026-10-09", "swimming", 1800, "planned"),
+    ])
+    add_activity(database, variety_owner, sport="run", start="2026-10-05T08:00:00Z",
+                 duration=1800)
+    add_activity(database, variety_owner, sport="bike", start="2026-10-06T08:00:00Z",
+                 duration=1800, source="strava_api", private=True)
+    evaluate(client, variety_headers, timezone="UTC", week_start="2026-10-05")
+    data = progress(client, variety_headers)
+    assert entry(data, "week_variety_2_sports")["awarded_on"] == "2026-10-06"
+    assert entry(data, "week_variety_2_sports")["can_share"] is False
+    add_activity(database, variety_owner, sport="swim", start="2026-10-09T08:00:00Z",
+                 duration=1800)
+    data = progress(client, variety_headers)
+    assert entry(data, "week_variety_2_sports")["awarded_on"] == "2026-10-06"
+    assert entry(data, "week_variety_2_sports")["can_share"] is False
+
+    public_variety_owner, public_variety_headers = signup("weekly-share-variety-public")
+    add_plan(database, public_variety_owner, [
+        ("2026-10-05", "running", 1800, "planned"),
+        ("2026-10-06", "cycling", 1800, "planned"),
+    ])
+    public_run_id = add_activity(
+        database, public_variety_owner, sport="run", start="2026-10-05T08:00:00Z",
+        duration=1800,
+    )
+    add_activity(database, public_variety_owner, sport="bike",
+                 start="2026-10-06T08:00:00Z", duration=1800)
+    evaluate(client, public_variety_headers, timezone="UTC", week_start="2026-10-05")
+    data = progress(client, public_variety_headers)
+    assert entry(data, "week_variety_2_sports")["can_share"] is True
+    with database.begin() as db:
+        db.execute(text("UPDATE activities SET auto_share_blocked=true WHERE id=:id"),
+                   {"id": public_run_id})
+    assert entry(progress(client, public_variety_headers),
+                 "week_variety_2_sports")["can_share"] is False
+
+    # First planned: private Tuesday matched event stays local-only after public Friday.
+    planned_owner, planned_headers = signup("weekly-share-planned")
+    add_plan(database, planned_owner, [("2026-10-06", "running", 1800, "planned")])
+    add_activity(database, planned_owner, sport="run", start="2026-10-06T08:00:00Z",
+                 duration=1800, source="strava_api", private=True)
+    evaluate(client, planned_headers, timezone="UTC", week_start="2026-10-05")
+    data = progress(client, planned_headers)
+    assert entry(data, "week_first_planned_done")["awarded_on"] == "2026-10-06"
+    assert entry(data, "week_first_planned_done")["can_share"] is False
+    add_activity(database, planned_owner, sport="run", start="2026-10-09T08:00:00Z",
+                 duration=1800)
+    assert entry(progress(client, planned_headers),
+                 "week_first_planned_done")["can_share"] is False
+
+    public_planned_owner, public_planned_headers = signup("weekly-share-planned-public")
+    add_plan(database, public_planned_owner, [("2026-10-06", "running", 1800, "planned")])
+    planned_id = add_activity(
+        database, public_planned_owner, sport="run", start="2026-10-06T08:00:00Z",
+        duration=1800,
+    )
+    evaluate(client, public_planned_headers, timezone="UTC", week_start="2026-10-05")
+    assert entry(progress(client, public_planned_headers),
+                 "week_first_planned_done")["can_share"] is True
+    with database.begin() as db:
+        db.execute(text("UPDATE activities SET auto_share_blocked=true WHERE id=:id"),
+                   {"id": planned_id})
+    assert entry(progress(client, public_planned_headers),
+                 "week_first_planned_done")["can_share"] is False
+
+    # Closed week and streak never present private plan-derived goals as public evidence.
+    plan_week_owner, plan_week_headers = signup("weekly-share-plan-week")
+    add_plan(database, plan_week_owner, [
+        ("2026-10-05", "running", 1800, "planned"),
+        ("2026-10-06", "cycling", 1800, "planned"),
+    ])
+    add_activity(database, plan_week_owner, sport="run", start="2026-10-05T08:00:00Z",
+                 duration=1800)
+    add_activity(database, plan_week_owner, sport="bike", start="2026-10-06T08:00:00Z",
+                 duration=1800)
+    evaluate(client, plan_week_headers, timezone="UTC", week_start="2026-10-05")
+    data = progress(client, plan_week_headers)
+    assert entry(data, "week_goal_met")["earned"] is True
+    assert entry(data, "week_goal_met")["can_share"] is False
+    assert entry(data, "green_week_90pct")["earned"] is True
+    assert entry(data, "green_week_90pct")["can_share"] is False
+
+    streak_owner, streak_headers = signup("weekly-share-streak")
+    for offset in range(4):
+        monday = date(2026, 9, 7) + timedelta(weeks=offset)
+        tuesday = monday + timedelta(days=1)
+        add_plan(database, streak_owner, [
+            (monday.isoformat(), "running", 1800, "planned"),
+            (tuesday.isoformat(), "cycling", 1800, "planned"),
+        ])
+        add_activity(database, streak_owner, sport="run",
+                     start=f"{monday.isoformat()}T08:00:00Z", duration=1800)
+        add_activity(database, streak_owner, sport="bike",
+                     start=f"{tuesday.isoformat()}T08:00:00Z", duration=1800)
+    evaluate(client, streak_headers, timezone="UTC")
+    data = progress(client, streak_headers)
+    assert entry(data, "four_week_streak")["earned"] is True
+    assert entry(data, "four_week_streak")["can_share"] is False
+
+    selected_owner, selected_headers = signup("weekly-share-selected")
+    client.put(SETTINGS, headers=selected_headers, json={"weekly_target_days": 2})
+    add_activity(database, selected_owner, sport="run", start="2026-10-05T08:00:00Z")
+    add_activity(database, selected_owner, sport="run", start="2026-10-06T08:00:00Z")
+    evaluate(client, selected_headers, timezone="UTC", week_start="2026-10-05")
+    assert entry(progress(client, selected_headers), "week_goal_met")["can_share"] is True
+    add_activity(database, selected_owner, sport="run", start="2026-10-09T08:00:00Z",
+                 source="strava_api", private=True)
+    assert entry(progress(client, selected_headers), "week_goal_met")["can_share"] is False
+
+
 def test_green_week_capped_points_survive_repeated_evaluate_and_backfill(
     client, signup, database,
 ):

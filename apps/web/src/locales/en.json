@@ -4512,6 +4512,7 @@
     "notificationTitle_few": "New awards: {{count}}",
     "notificationTitle_many": "New awards: {{count}}",
     "renewal_few": "Again · {{count}}",
-    "renewal_many": "Again · {{count}}"
+    "renewal_many": "Again · {{count}}",
+    "shareCaptionNoPoints": "Personal award"
   }
 }

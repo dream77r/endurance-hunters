@@ -316,7 +316,9 @@ export function MedalCollection({ rows, list, allowed, initialRarity, progress }
                 level={Math.min(8, item.points)} scene={newSceneFor(item)}
                 title={achievementText(item.title, language)} localOnly={!item.can_share}
                 headline={achievementText(item.title, language)}
-                caption={t("achievements.shareCaption", { points: item.points })}/>}
+                caption={item.earned_points > 0
+                  ? t("achievements.shareCaption", { points: item.earned_points })
+                  : t("achievements.shareCaptionNoPoints")}/>}
             </li>;
           })}
         </ul>
