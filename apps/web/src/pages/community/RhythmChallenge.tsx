@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest, type ChallengeEntry } from "../../api";
 import {
-  challengeInvitePath,
+  challengeInviteUrl,
   daysWord,
   formatChallengeDates,
   isPilotShape,
@@ -36,10 +36,6 @@ type InvitePreview = {
   telegram: { text: string; parse_mode: string; disable_web_page_preview: boolean };
 };
 
-function inviteUrl(item: Goal) {
-  return window.location.origin + challengeInvitePath(item);
-}
-
 function posterData(item: Goal, t: Translate, language: string): RhythmPosterData {
   const dates = formatChallengeDates(item.starts_on, item.ends_on, language);
   const levels = levelDays(item).map(day => ({
@@ -57,7 +53,7 @@ function posterData(item: Goal, t: Translate, language: string): RhythmPosterDat
     rule: t("rhythm.rule"),
     levels,
     cta: t("rhythm.joinCta"),
-    url: inviteUrl(item),
+    url: challengeInviteUrl(item),
     privacy: t("rhythm.privacy"),
     footer: t("rhythm.footer", { dates }),
   };
@@ -165,7 +161,7 @@ function RhythmInvitePreview({ item }: { item: Goal }) {
   function load() {
     setLoading(true);
     setFailed(false);
-    const query = new URLSearchParams({ locale: language, url: inviteUrl(item) });
+    const query = new URLSearchParams({ locale: language, url: challengeInviteUrl(item) });
     apiRequest<InvitePreview>(`/challenges/${encodeURIComponent(item.id)}/invite-preview?` + query)
       .then(result => {
         if (!result?.in_app?.levels?.length || !result.email?.html || !result.telegram?.text) throw new Error();

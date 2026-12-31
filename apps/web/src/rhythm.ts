@@ -4,7 +4,10 @@ export type ChallengeLevel = { days: number; awarded?: boolean; awarded_at?: str
 export type LeveledChallenge = {
   mode?: string;
   levels?: ChallengeLevel[] | number[];
+  pilot_key?: string | null;
 };
+
+export const RHYTHM_PILOT_KEY = "ritm_2027";
 
 export function levelDays(item: LeveledChallenge): number[] {
   const values = (item.levels ?? []).map(level => typeof level === "number" ? level : level.days);
@@ -16,7 +19,9 @@ export function isLeveledActiveDays(item: LeveledChallenge): boolean {
 }
 
 export function isPilotShape(item: LeveledChallenge): boolean {
-  return item.mode === "active_days" && levelDays(item).join(",") === "3,5,7";
+  return item.pilot_key === RHYTHM_PILOT_KEY
+    && item.mode === "active_days"
+    && levelDays(item).join(",") === "3,5,7";
 }
 
 export function daysWord(days: number, language: string): string {
@@ -114,4 +119,40 @@ export function challengeInvitePath(item: { scope?: string; slug?: string; id: s
   return item.scope === "club" && item.slug
     ? "/c/" + encodeURIComponent(item.slug)
     : "/community?goal=" + encodeURIComponent(item.id);
+}
+
+export type LocationLike = { protocol: string; hostname: string; origin: string };
+
+function isLocalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return !host || host === "localhost" || host === "127.0.0.1" || host === "::1"
+    || host.startsWith("127.") || host.endsWith(".localhost");
+}
+
+/** Canonical public origin for posters and invitations; never a local test host. */
+export function canonicalPublicOrigin(
+  location?: LocationLike | null,
+  configured?: string,
+): string {
+  const loc = location === undefined
+    ? (typeof window !== "undefined" ? window.location : null)
+    : location;
+  if (loc && !isLocalHost(loc.hostname) && loc.protocol === "https:" && loc.origin) {
+    return loc.origin.replace(/\/+$/, "");
+  }
+  const explicit = (configured !== undefined ? configured : (import.meta.env.VITE_PUBLIC_ORIGIN ?? ""))
+    .trim().replace(/\/+$/, "");
+  if (/^https:\/\//i.test(explicit)) return explicit;
+  if (loc && !isLocalHost(loc.hostname) && /^https?:\/\//i.test(loc.origin)) {
+    return loc.origin.replace(/\/+$/, "");
+  }
+  return "https://endurance-hunters.org";
+}
+
+export function challengeInviteUrl(
+  item: { scope?: string; slug?: string; id: string },
+  location?: LocationLike | null,
+  configured?: string,
+): string {
+  return canonicalPublicOrigin(location, configured) + challengeInvitePath(item);
 }

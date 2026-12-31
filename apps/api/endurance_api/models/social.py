@@ -99,6 +99,7 @@ class Challenge(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     club_id: Mapped[UUID | None] = mapped_column()
+    pilot_key: Mapped[str | None] = mapped_column(Text)
     scope: Mapped[str] = mapped_column(Text)
     scoring: Mapped[str] = mapped_column(Text)
     timezone: Mapped[str] = mapped_column(Text)

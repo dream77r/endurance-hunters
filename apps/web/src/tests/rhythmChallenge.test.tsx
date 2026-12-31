@@ -4,12 +4,14 @@ import i18n from "../i18n";
 import { clearSessionToken } from "../authSession";
 import { CommunityPage } from "../pages/CommunityPage";
 import { PublicChallengePage } from "../pages/PublicChallengePage";
+import { canonicalPublicOrigin, challengeInviteUrl } from "../rhythm";
 
 const base = {
   id: "ritm", club_id: null, slug: "ritm", name: "Войти в ритм", description: null,
   mode: "active_days", sport_filter: null, indoor_allowed: true, target_value: 7,
   require_device_file: false, reward_type: null, draw_date: null,
   starts_on: "2027-01-01", ends_on: "2027-01-10", timezone: "Europe/Moscow",
+  pilot_key: "ritm_2027",
   scope: "group", scoring: "individual", joined: false, owner: true,
   participant_count: 1, rank: null, progress_value: null, my_value: null,
   today_value: null, marked_today: false, can_edit_rules: true, can_delete: true,
@@ -43,7 +45,7 @@ const preview = {
   telegram: { text: "<b>Войти в ритм</b>", parse_mode: "HTML", disable_web_page_preview: true },
 };
 
-function openGoal() {
+function openGoal(overrides: Record<string, unknown> = {}) {
   let joined = false;
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetcher = vi.fn(async (input: string, init: RequestInit = {}) => {
@@ -66,10 +68,10 @@ function openGoal() {
     if (url.includes("/challenges/ritm/invite-preview")) return Response.json(preview);
     if (url.endsWith("/challenges/ritm")) {
       const challenge = joined ? {
-        ...base, joined: true, progress_value: 3, my_value: 3, today_value: 1,
+        ...base, ...overrides, joined: true, progress_value: 3, my_value: 3, today_value: 1,
         levels: base.levels.map(level => ({ ...level, awarded: level.days === 3 })),
         can_edit_rules: false, can_delete: false,
-      } : base;
+      } : { ...base, ...overrides };
       return Response.json({
         challenge, entry: joined ? entry : null, participant_count: joined ? 3 : 1,
         leaderboard: joined ? [
@@ -103,12 +105,13 @@ it("renders the compact rhythm hero, joins once and shows progress, tiers and ti
   expect(screen.getByText("Первый шаг")).toBeVisible();
   expect(screen.getByText("Ровный ритм")).toBeVisible();
   expect(screen.getByText("Неделя в ритме")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Постер для шаринга" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Поделиться постером" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Войти в ритм" }));
   await waitFor(() => expect(requests.some(request =>
     request.url.endsWith("/challenges/ritm/join") && request.method === "POST"
   )).toBe(true));
   expect(await screen.findByText("3 из 7 дней")).toBeVisible();
+  expect(screen.getByText(/Дни отдыха не мешают прогрессу/)).toBeVisible();
   expect(screen.getByText(/До ступени «Ровный ритм»/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Войти в ритм" })).toBeNull();
   const table = await screen.findByRole("table");
@@ -130,7 +133,7 @@ it("loads the in-app, email and Telegram invitation previews without sending any
   const previewRequest = requests.find(request => request.url.includes("/invite-preview"));
   expect(previewRequest?.method).toBe("GET");
   expect(previewRequest?.url).toContain("locale=ru");
-  expect(previewRequest?.url).toContain("url=");
+  expect(previewRequest?.url).toContain("url=https%3A%2F%2Fendurance-hunters.org");
   expect(screen.getByText(/Предпросмотр\. Письма и сообщения не отправляются/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Письмо" }));
   expect(await screen.findByTitle("Войти в ритм · 1–10 января 2027")).toBeInTheDocument();
@@ -149,6 +152,20 @@ it("speaks English in the hero, levels, dates and CTA", async () => {
   expect(screen.getByText("A week in rhythm")).toBeVisible();
   expect(screen.getByRole("button", { name: "Find your rhythm" })).toBeVisible();
   expect(screen.getByText("One day, one point.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Share poster" })).toBeVisible();
+});
+
+it("keeps a custom active-days challenge title and can use a canonical poster link", async () => {
+  openGoal({ name: "Мой ритм", pilot_key: null, starts_on: "2026-05-01", ends_on: "2026-05-10" });
+  expect(await screen.findByRole("heading", { name: "Мой ритм" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Войти в ритм" })).toBeNull();
+  expect(screen.getByText(/1–10 мая|1 May|May/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Поделиться постером" })).toBeVisible();
+
+  const local = { protocol: "http:", hostname: "127.0.0.1", origin: "http://127.0.0.1:4173" };
+  expect(canonicalPublicOrigin(local, "")).toBe("https://endurance-hunters.org");
+  expect(canonicalPublicOrigin({ protocol: "https:", hostname: "endurance-hunters.ru", origin: "https://endurance-hunters.ru" }, "")).toBe("https://endurance-hunters.ru");
+  expect(challengeInviteUrl({ id: "ritm", scope: "group" }, local, "")).toBe("https://endurance-hunters.org/community?goal=ritm");
 });
 
 it("public club page shows tiers and lets a signed-in athlete join", async () => {
@@ -160,7 +177,7 @@ it("public club page shows tiers and lets a signed-in athlete join", async () =>
       id: "ritm", slug: "ritm", name: "Войти в ритм", description: null,
       mode: "active_days", sport_filter: null, indoor_allowed: true, target_value: 7,
       require_device_file: false, reward_type: null, draw_date: null, draw_in_seconds: null,
-      starts_on: "2027-01-01", ends_on: "2027-01-10",
+      starts_on: "2027-01-01", ends_on: "2027-01-10", pilot_key: "ritm_2027",
       club: { name: "Endurance Hunters", timezone: "Europe/Moscow" },
       participant_count: 2, levels: [{ days: 3 }, { days: 5 }, { days: 7 }],
       leaderboard: [

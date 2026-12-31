@@ -606,6 +606,7 @@ export type Challenge = {
   starts_on: string;
   ends_on: string;
   levels?: ChallengeLevel[];
+  pilot_key?: string | null;
 };
 
 export type ChallengeEntry = {
@@ -655,6 +656,7 @@ export type PublicChallenge = {
   participant_count: number;
   leaderboard: LeaderboardRow[];
   levels?: ChallengeLevel[];
+  pilot_key?: string | null;
 };
 
 export type AchievementCatalogItem = {

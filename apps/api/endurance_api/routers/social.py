@@ -669,6 +669,8 @@ def _challenge_fields(
     }
     if levels:
         fields["levels"] = [{"days": days} for days in levels]
+    if challenge.pilot_key is not None:
+        fields["pilot_key"] = challenge.pilot_key
     return fields
 
 
@@ -1017,7 +1019,7 @@ def challenge_invite_preview(
         else f"/community?goal={challenge.id}"
     )
     link = url or str(request.base_url).rstrip("/") + default_path
-    pilot = rhythm_pilot.is_pilot_shape(challenge.mode, levels)
+    pilot = rhythm_pilot.is_pilot_shape(challenge.mode, levels, challenge.pilot_key)
     data = challenge_invites.build_invite_data(
         locale=locale,
         title=rhythm_pilot.pilot_title(locale) if pilot else challenge.name,
