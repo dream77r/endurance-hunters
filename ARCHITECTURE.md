@@ -204,6 +204,9 @@ Evidence confidence is editorial. An emerging coaching practice cannot be
 classified as a meta-analysis or recommended to beginners.
 
 Run `python3 scripts/fetch_evidence.py --months 3` (or `--months 12` for initial
-backfill) to collect review candidates. [Manual review](knowledge/inbox/README.md)
-separates drafts from runtime data. No scheduled job, runtime research API calls
-or automatic promotion are enabled by default.
+backfill) to collect review candidates with PMID/DOI deduplication across
+`knowledge/cards/` and `knowledge/inbox/state/seen.json`.
+[Manual review](knowledge/inbox/README.md) separates drafts from runtime data.
+A ready monthly read-only GitHub Actions workflow lives in
+`knowledge/inbox/evidence-digest.yml` (1st of each month, 3-month window,
+artifact-only output); the runtime never calls research APIs or auto-publishes cards.

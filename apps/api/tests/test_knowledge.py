@@ -426,11 +426,14 @@ def test_fetch_deduplicates_cards_state_and_prior_digests(tmp_path, monkeypatch)
     assert state_file.read_text() == before_state
 
 
-def test_schedule_template_is_inactive():
-    template = ROOT / "knowledge/inbox/schedule.template.yml"
-    assert template.is_file()
-    text = template.read_text(encoding="utf-8")
-    assert "0 6 1 * *" in text and "0 6 * * 1" in text
-    assert "--months" in text and "scripts/fetch_evidence.py" in text
-    workflows = list((ROOT / ".github/workflows").glob("*.yml"))
-    assert not any("evidence" in wf.name for wf in workflows)
+def test_monthly_evidence_workflow_is_read_only_and_bounded():
+    workflow = ROOT / "knowledge/inbox/evidence-digest.yml"
+    assert workflow.is_file()
+    text = workflow.read_text(encoding="utf-8")
+    assert 'cron: "0 6 1 * *"' in text
+    assert "workflow_dispatch:" in text
+    assert "contents: read" in text
+    assert "scripts/fetch_evidence.py" in text
+    assert "knowledge/inbox/state/seen.json" in text
+    assert "contents: write" not in text
+    assert "git push" not in text
