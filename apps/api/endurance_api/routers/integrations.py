@@ -11,7 +11,7 @@ import ssl
 import threading
 import time
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -299,18 +299,155 @@ def _calendar_owner(request: Request, actor: UUID) -> Settings:
     return config
 
 
+class GarminWeightSyncIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    days: int = Field(default=90, ge=1, le=365)
+    newest: date | None = None
+
+
+class GarminWeightSyncOut(OpenWearablesImportOut):
+    days: int
+    readings: int
+
+
+def _fetch_personal_weights(
+    request: Request,
+    settings: Settings,
+    actor: UUID,
+    db: Session,
+    oldest: date,
+    newest: date,
+) -> list[dict[str, object]]:
+    key = _stored_key(settings, db, actor)
+    remaining = _garmin_pause_remaining(db, actor)
+    if remaining is not None:
+        raise HTTPException(
+            429,
+            "Garmin could not complete the request",
+            headers={"Retry-After": str(remaining)},
+        )
+
+    def pause_guard() -> int | None:
+        return _garmin_pause_remaining(db, actor)
+
+    def on_rate_limit(retry: int | None) -> None:
+        delay = GARMIN_RATE_LIMIT_FALLBACK_SECONDS if retry is None else retry
+        note_garmin_pause(actor, delay)
+
+    try:
+        with httpx.Client(
+            base_url=garmin_personal.ORIGIN,
+            timeout=20,
+            transport=getattr(request.app.state, "garmin_transport", None),
+        ) as client:
+            return garmin_personal.fetch_weights(
+                client,
+                key,
+                oldest,
+                newest,
+                token_cache=getattr(request.app.state, "garmin_tokens", None),
+                pause_check=pause_guard,
+                on_rate_limit=on_rate_limit,
+            )
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if status == 429:
+            retry = retry_after_seconds(exc.response)
+            delay = GARMIN_RATE_LIMIT_FALLBACK_SECONDS if retry is None else retry
+            record_garmin_pause(db, actor, delay)
+            raise HTTPException(
+                429,
+                "Garmin could not complete the request",
+                headers={"Retry-After": str(delay)},
+            ) from None
+        mapped = 403 if status in (401, 403) else 503 if status >= 500 else 502
+        raise HTTPException(mapped, "Garmin could not complete the request") from None
+    except garmin_personal.GarminPaused as exc:
+        raise HTTPException(
+            429,
+            "Garmin could not complete the request",
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from None
+    except (httpx.HTTPError, ValueError) as exc:
+        mapped = 503 if isinstance(exc, httpx.HTTPError) else 502
+        raise HTTPException(mapped, "Could not import Garmin data") from None
+
+
 @router.get("/garmin/weight")
 def garmin_weight(request: Request, actor: Actor, db: DB, day: date) -> dict[str, list[float]]:
     if actor in DEMO_IDS:
         raise HTTPException(403, "Garmin Connect is unavailable in demo")
     settings = request.app.state.settings
-    client = garmin_delivery.load_client(request, db, actor)
+    try:
+        client = garmin_delivery.load_client(request, db, actor)
+    except HTTPException as exc:
+        if exc.status_code != 409 or not settings.garmin_personal_enabled_for(actor):
+            raise
+        rows = _fetch_personal_weights(request, settings, actor, db, day, day)
+        return {
+            "weights": [
+                float(val)
+                for row in rows
+                if isinstance(val := row.get("weight"), int | float)
+                and not isinstance(val, bool)
+            ]
+        }
     try:
         weights = client.daily_weights(day)
     except garmin_connect.GarminConnectError as exc:
         raise garmin_delivery.map_error(exc) from None
     garmin_delivery.save_client_token(db, settings, actor, client)
     return {"weights": weights}
+
+
+@router.post("/garmin/weight/sync", response_model=GarminWeightSyncOut)
+def sync_garmin_weights(
+    request: Request, actor: Actor, db: DB, body: GarminWeightSyncIn
+) -> GarminWeightSyncOut | JSONResponse:
+    if actor in DEMO_IDS:
+        raise HTTPException(403, "Garmin Connect is unavailable in demo")
+    settings = request.app.state.settings
+    newest = body.newest or datetime.now(UTC).date()
+    oldest = newest - timedelta(days=body.days - 1)
+    personal_available = False
+    if settings.garmin_personal_enabled_for(actor):
+        try:
+            _stored_key(settings, db, actor)
+            personal_available = True
+        except HTTPException:
+            personal_available = False
+    direct = garmin_delivery.load_optional_client(request, db, actor)
+    rows: list[dict[str, object]] = []
+    direct_error: HTTPException | None = None
+    if direct is not None:
+        try:
+            rows = direct.weight_range(oldest, newest)
+            garmin_delivery.save_client_token(db, settings, actor, direct)
+        except garmin_connect.GarminConnectError as exc:
+            direct_error = garmin_delivery.map_error(exc)
+            if not personal_available:
+                raise direct_error from None
+    if not rows and personal_available:
+        try:
+            rows = _fetch_personal_weights(request, settings, actor, db, oldest, newest)
+        except HTTPException as exc:
+            if exc.status_code == 429:
+                return JSONResponse(
+                    {"detail": exc.detail}, status_code=429, headers=exc.headers
+                )
+            if direct_error is not None:
+                raise direct_error from None
+            raise
+    elif direct is None and not personal_available:
+        raise HTTPException(409, "Garmin Connect is not connected")
+    payload = garmin_files.wellness_payload(rows, allow_empty=True)
+    result = import_open_wearables(actor, db, payload)
+    return GarminWeightSyncOut(
+        **result.model_dump(),
+        days=body.days,
+        readings=len(payload.daily_values),
+    )
 
 
 @router.get("/garmin/calendar")
@@ -583,6 +720,21 @@ def set_garmin_schedule(request: Request, actor: Actor, db: DB, body: GarminSche
     })
     if saved is None:
         raise HTTPException(409, "Save a personal key first")
+    if body.enabled:
+        db.execute(text("""
+            INSERT INTO garmin_detail_jobs(link_id, owner_id, key_version)
+            SELECT l.id, k.owner_id, k.key_version
+            FROM activity_source_links l
+            JOIN garmin_keys k ON k.owner_id=l.owner_id
+            JOIN activities a ON a.id=l.activity_id AND a.owner_id=l.owner_id
+            WHERE k.owner_id=:owner AND k.auto_sync AND l.source='garmin_personal'
+              AND a.merged_into_id IS NULL
+              AND a.start_at >= now() - interval '90 days'
+              AND NOT EXISTS (SELECT 1 FROM activity_samples WHERE activity_id=l.activity_id)
+            ON CONFLICT (link_id) DO UPDATE
+            SET key_version=excluded.key_version, attempts=0, due_at=now()
+            WHERE garmin_detail_jobs.key_version <> excluded.key_version
+        """), {"owner": actor})
 
 
 @router.get("/garmin/reports")

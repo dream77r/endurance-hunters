@@ -86,3 +86,53 @@ it.each([false, true])("refreshes Intervals wellness and the journal with Garmin
   expect(imports).toEqual([{oldest:isoDayOffset(todayIso(), -1), newest:todayIso(),
     include_wellness:true, include_activities:false}]);
 });
+
+it("shows selected period average for 90 days and syncs history from Garmin", async () => {
+  const syncCalls: unknown[] = [];
+  let synced = false;
+  const today = todayIso();
+  const d4 = isoDayOffset(today, -4);
+  const d40 = isoDayOffset(today, -40);
+  const d70 = isoDayOffset(today, -70);
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/garmin/weight/sync") && init?.method === "POST") {
+      syncCalls.push(JSON.parse(String(init.body)));
+      synced = true;
+      return Response.json({ created: 2, updated: 0, unchanged: 1, skipped: 0, days: 90, readings: 3 });
+    }
+    return Response.json({
+      thresholds: synced
+        ? [
+            { metric: "weight_kg", value: 86.0, effective_from: d70, source: "garmin" },
+            { metric: "weight_kg", value: 85.0, effective_from: d40, source: "garmin" },
+            { metric: "weight_kg", value: 84.6, effective_from: d4, source: "garmin" },
+          ]
+        : [{ metric: "weight_kg", value: 84.6, effective_from: d4, source: "garmin" }],
+    });
+  }));
+  render(<WeightJournal />);
+  fireEvent.click(await screen.findByText("Дневник веса"));
+  const select = await screen.findByLabelText("Период графика");
+  fireEvent.change(select, { target: { value: "90" } });
+  expect(await screen.findByText(/Среднее за 90 дн\./)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Синхронизировать за 90 дн. из Garmin" }));
+  expect(await screen.findByText(/85,2 кг/)).toBeInTheDocument();
+  expect(screen.getByText(/Среднее за 7 дней/)).toBeInTheDocument();
+  expect(syncCalls).toEqual([{ days: 90, newest: today }]);
+});
+
+it("shows 90-day average even when there are no weigh-ins in the last 7 days", async () => {
+  const today = todayIso();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    thresholds: [
+      { metric: "weight_kg", value: 86.0, effective_from: isoDayOffset(today, -60), source: "garmin" },
+      { metric: "weight_kg", value: 84.0, effective_from: isoDayOffset(today, -20), source: "garmin" },
+    ],
+  })));
+  render(<WeightJournal />);
+  fireEvent.click(await screen.findByText("Дневник веса"));
+  fireEvent.change(await screen.findByLabelText("Период графика"), { target: { value: "90" } });
+  expect(await screen.findByText(/Среднее за 90 дн\./)).toBeInTheDocument();
+  expect(screen.getByText(/85 кг/)).toBeInTheDocument();
+  expect(screen.queryByText(/Среднее за 7 дней/)).not.toBeInTheDocument();
+});
