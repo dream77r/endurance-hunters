@@ -3475,7 +3475,7 @@
       "sections": [
         {
           "title": "How you work with a coach",
-          "body": "If your coach already builds your schedule in TrainingPeaks, agree on where plan changes will live before switching — TrainingPeaks is convenient when buying plans from its store. When an athlete works with separate swim and run coaches, or 2–6 training partners track plan adherence together, Endurance Hunters supports co-coach roles with no per-athlete fee, and athletes can turn off access to sleep and wellness notes at any time. You can start on the hosted web app with no server work, or a club can run and adapt the AGPL-3.0 Core itself."
+          "body": "If your coach already builds your schedule in TrainingPeaks, agree on where plan changes will live before switching. TrainingPeaks is also convenient when buying plans from its store. When an athlete works with separate swim and run coaches, or 2–6 training partners track plan adherence together, Endurance Hunters supports co-coach roles with no per-athlete fee, and athletes can turn off access to sleep and wellness notes at any time. You can start on the hosted web app with no server work, or a club can run and adapt the AGPL-3.0 Core itself."
         },
         {
           "title": "Triathlon stages and per-sport thresholds",
@@ -3604,7 +3604,7 @@
       "sections": [
         {
           "title": "Connect read-only first",
-          "body": "In an MCP client supporting Streamable HTTP and OAuth 2.1, add your diary URL ending in /api/mcp (for example https://endurance-hunters.org/api/mcp or your self-hosted domain). Check the domain on the consent screen and grant only read:activities — comparing completed workouts does not need sleep, HRV, or calendar write access."
+          "body": "In an MCP client supporting Streamable HTTP and OAuth 2.1, add your diary URL ending in /api/mcp (for example https://endurance-hunters.org/api/mcp or your self-hosted domain). Check the domain on the consent screen and grant only read:activities, because comparing completed workouts does not need sleep, HRV, or calendar write access."
         },
         {
           "title": "What the model receives",
@@ -3757,16 +3757,16 @@
       "sections": [
         {
           "title": "Working with your own files in Endurance Hunters",
-          "body": "In a personal account you can import a Strava ZIP archive or individual FIT, GPX, and TCX files. Dropped sensor seconds stay null instead of being turned into zeros. Planned workouts are checked against watch limits before exporting to FIT, ZWO, ERG, MRC, or ICS. To explore the interface without signing up, the home page includes a read-only demo.",
+          "body": "In a personal account you can import a Strava ZIP archive or individual FIT, GPX, and TCX files. Dropped sensor seconds stay null so averages are not dragged down. Planned workouts are checked against watch limits before exporting to FIT, ZWO, ERG, MRC, or ICS. To explore the interface without signing up, the home page includes a read-only demo.",
           "link": "Inspect or convert a FIT/GPX/TCX file in your browser"
         },
         {
           "title": "Intervals.icu: cloud analytics and Open API",
-          "body": "The free tier covers the training calendar, workout builder, power curves, and automatic interval detection. Full Strava history import, the Annual Training Plan builder, and the Intervals MCP Connector sit in the Supporter tier. If direct cloud sync with dozens of services and custom JavaScript charts matter most, start by testing Intervals.icu — Endurance Hunters can run alongside it through a built-in bridge."
+          "body": "The free tier covers the training calendar, workout builder, power curves, and automatic interval detection. Full Strava history import, the Annual Training Plan builder, and the Intervals MCP Connector sit in the Supporter tier. If direct cloud sync with dozens of services and custom JavaScript charts matter most, test Intervals.icu first. Endurance Hunters can also run alongside it through a built-in bridge."
         },
         {
           "title": "Runalyze: running shape and finish-time estimates",
-          "body": "Runalyze suits runners who rely on Effective VO2max estimates, race-time projections, and shoe mileage logs. New sessions sync automatically while older FIT, GPX, and TCX files upload manually. Check the Free, Supporter, and Early Premium table before paying — reports like Best segments and MCP access sit on paid tiers."
+          "body": "Runalyze suits runners who rely on Effective VO2max estimates, race-time projections, and shoe mileage logs. New sessions sync automatically while older FIT, GPX, and TCX files upload manually. Check the Free, Supporter, and Early Premium table before paying, since reports like Best segments and MCP access sit on paid tiers."
         },
         {
           "title": "Open-source diaries: GoldenCheetah, Endurain, FitTrackee, OpenAthlete, Workout Tracker",
@@ -3835,7 +3835,7 @@
     "intervals-icu-alternative": {
       "heading": "Open-source self-hosted alternative to Intervals.icu",
       "shortTitle": "Intervals.icu alternative",
-      "intro": "Intervals.icu offers deep cloud analytics and an Open API, while its backend is closed source and its Annual Training Plan and MCP Connector sit in the Supporter tier. Here is how Endurance Hunters differs — and how to use both side by side.",
+      "intro": "Intervals.icu offers deep cloud analytics and an Open API, while its backend is closed source and its Annual Training Plan and MCP Connector sit in the Supporter tier. You can keep both tools running side by side via the built-in bridge or move your archive to a self-hosted database.",
       "sections": [
         {
           "title": "Closed cloud and open Core",
@@ -3880,7 +3880,7 @@
         },
         {
           "title": "Scoped permissions and one-click undo",
-          "body": "You can grant read:activities without exposing sleep, HRV, or private notes. Raw GPS tracks are excluded from MCP responses. Assistants cannot overwrite your calendar silently — they submit plan_week or edit_workout drafts checked for >12%/week load jumps, which you approve or undo in one click.",
+          "body": "You can grant read:activities without exposing sleep, HRV, or private notes. Raw GPS tracks are excluded from MCP responses. Assistants cannot overwrite your calendar silently. They submit plan_week or edit_workout drafts checked for >12%/week load jumps, and you approve or undo each change in one click.",
           "link": "Try a ready-made prompt for comparing two training weeks"
         },
         {
