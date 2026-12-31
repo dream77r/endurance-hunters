@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { guideSlugs } from "../guides/catalog";
+import { guideSlugs, guideUpdated } from "../guides/catalog";
 import { GuidesPage } from "../guides/GuidesPage";
+import { IntegrationsPage } from "../pages/IntegrationsPage";
 import i18n from "../i18n";
 import { buildPlan } from "../tools/plan";
 import { clock, triathlon } from "../tools/race";
@@ -39,4 +40,28 @@ it.each(["en", "ru"])("cites pricing and import documentation for the %s compari
   }
   expect(comparison.textContent).toContain("Supporter");
   expect(comparison.textContent).toContain("FIT");
+  expect(comparison.querySelector("table")).toBeTruthy();
+  expect(comparison.querySelectorAll("h2").length).toBeGreaterThanOrEqual(5);
+  expect(comparison.textContent).toContain("GoldenCheetah");
+  expect(comparison.textContent).toContain("Endurain");
+  expect(comparison.textContent).toContain("OpenAthlete");
+});
+
+it.each(["en", "ru"])("renders H2 structure and update dates for all 6 enhanced %s guides", async lang => {
+  await i18n.changeLanguage(lang);
+  for (const [slug, date] of Object.entries(guideUpdated)) {
+    const doc = article(slug);
+    expect(doc.querySelectorAll("h2").length, slug).toBeGreaterThanOrEqual(4);
+    expect(doc.textContent, slug).toContain(date);
+  }
+  expect(article("trainingpeaks-alternative").querySelector("table")).toBeTruthy();
+});
+
+it.each(["en", "ru"])("links live Raycast Store and keeps Obsidian directory in %s integrations", async lang => {
+  await i18n.changeLanguage(lang);
+  const html = renderToStaticMarkup(<IntegrationsPage />);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  expect(doc.querySelector('a[href="https://www.raycast.com/igor_dream/endurance-hunters"]')).toBeTruthy();
+  expect(doc.querySelector('a[href="https://community.obsidian.md/plugins/endurance-hunters"]')).toBeTruthy();
+  expect(html).not.toContain("dream77r/extensions");
 });

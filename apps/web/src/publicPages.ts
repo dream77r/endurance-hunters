@@ -1,4 +1,5 @@
 import { resourceSections } from "./resources";
+import { guideUpdated, type GuideSlug } from "./guides/catalog";
 import en from "./locales/en.json";
 import ru from "./locales/ru.json";
 
@@ -79,11 +80,13 @@ export function setMetadata(doc: Document, path: string, origin: string) {
   if (resource) {
     const type = path.includes("/guides/") ? "Article" :
       path.includes("/tools/") || path.endsWith("/builder") ? "WebApplication" : "CollectionPage";
+    const guideSlug = type === "Article" ? (path.split("/guides/")[1] as GuideSlug | undefined) : undefined;
+    const dateModified = guideSlug ? guideUpdated[guideSlug] : undefined;
     add("script", { type: "application/ld+json" }).textContent = JSON.stringify({
       "@context": "https://schema.org", "@type": type, name: section?.heading,
       description, url, inLanguage: lang,
       ...(type === "WebApplication" && { applicationCategory: "SportsApplication", operatingSystem: "Web", isAccessibleForFree: true }),
-      ...(type === "Article" && { headline: section?.heading }),
+      ...(type === "Article" && { headline: section?.heading, ...(dateModified && { dateModified }) }),
     }).replaceAll("<", "\\u003c");
   }
   if (home) {
