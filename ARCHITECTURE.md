@@ -78,3 +78,26 @@ uv run maturin develop --manifest-path crates/endurance-core/Cargo.toml
 # Optional realistic demo athlete & Training Pod (DEMO2026):
 docker compose exec api .venv/bin/python -m endurance_api.seed_demo
 ```
+
+## Coach evidence
+
+The API validates and caches versioned bilingual JSON in `knowledge/cards/`.
+The Docker builder includes these files in the maturin wheel. The runtime
+reads installed data when the source directory is absent. Rebuild and restart
+after review. The public methodology catalog keeps URL strings in `sources`
+and adds structured PMID, DOI and publication year in `references`.
+
+The built-in coach and MCP share `search_knowledge`. The existing
+`get_methodology_guide` tool still requires `read:plan` and live coaching ACLs.
+Optional `topic`, `discipline` and `level` filters narrow
+`methodology.science_cards` to at most three matches. A plan caps the level.
+Without a plan or explicit level, retrieval defaults to beginner. An explicit
+discipline takes priority. Otherwise the multisport topic or triathlon keywords
+in the question take precedence over upcoming workouts. The owner prompt can also use recent
+activities and ranks by words in the latest question and plan axes.
+Evidence confidence is editorial. An emerging coaching practice cannot be
+classified as a meta-analysis or recommended to beginners.
+
+Run `python3 scripts/fetch_evidence.py --months 12` to collect review candidates.
+[Manual review](knowledge/inbox/README.md) separates drafts from runtime data.
+No scheduled job, runtime research API calls or automatic promotion are involved.

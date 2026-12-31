@@ -1,0 +1,57 @@
+{
+  "id": "mujika_taper",
+  "topic": "taper",
+  "title": {
+    "ru": "Подводка к старту",
+    "en": "Tapering before a race"
+  },
+  "summary": {
+    "ru": "В исследованиях результаты гонок на время улучшались при снижении объёма с сохранением интенсивности и частоты тренировок.",
+    "en": "Time-trial performance improved with a reduction in volume while maintaining intensity and session frequency."
+  },
+  "apply_when": {
+    "ru": "При планировании последних недель перед целевым стартом после нагрузочного блока.",
+    "en": "When planning the final weeks before a priority race after a training block."
+  },
+  "avoid_when": {
+    "ru": "Не переносить проценты снижения объёма на любого атлета или период болезни.",
+    "en": "Avoid fixed volume cuts for everyone or applying race protocols during illness."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "high",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "37163550",
+      "doi": "10.1371/journal.pone.0282838",
+      "year": 2023
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "pyramid",
+    "linear",
+    "speed"
+  ],
+  "keywords": [
+    "подводк",
+    "перед старт",
+    "перед гонк",
+    "taper",
+    "race week"
+  ]
+}
