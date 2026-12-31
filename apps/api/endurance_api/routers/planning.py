@@ -249,7 +249,8 @@ def create_plan_from_preset(
     preset = season_presets.get_preset(body.preset_slug)
     if preset is None:
         raise HTTPException(404, "Season preset not found")
-    end_date = body.start_date + timedelta(days=preset.weeks * 7 - 1)
+    iso_monday = body.start_date - timedelta(days=body.start_date.weekday())
+    end_date = iso_monday + timedelta(days=preset.weeks * 7 - 1)
     plan_name = (body.name or preset.title.for_locale(locale)).strip()
     try:
         plan = service.create_plan(
@@ -264,11 +265,13 @@ def create_plan_from_preset(
             start_date=body.start_date,
             end_date=end_date,
         )
-        specs = season_presets.build_preset_workouts(preset, body.start_date, locale)
+        specs = [
+            spec
+            for spec in season_presets.build_preset_workouts(preset, iso_monday, locale)
+            if spec.scheduled_date >= body.start_date
+        ]
         before = garmin_delivery.capture_plan(request, db, actor, plan.id)
         for spec in specs:
-            week_idx = (spec.scheduled_date - body.start_date).days // 7
-            after_deload = week_idx > 0 and week_idx % 4 == 0
             service.add_workout(
                 db,
                 actor,
@@ -277,8 +280,8 @@ def create_plan_from_preset(
                 sport=spec.sport,
                 name=spec.name,
                 workout_dsl_text=spec.workout_dsl,
-                override=after_deload,
-                override_reason="Planned return after recovery week" if after_deload else None,
+                override=True,
+                override_reason="Curated season preset progression",
             )
     except service.GuardrailBlocked as exc:
         raise _blocked(exc.violations, locale) from exc

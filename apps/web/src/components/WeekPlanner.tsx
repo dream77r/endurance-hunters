@@ -4,6 +4,7 @@ import {
   API_PREFIX,
   ApiError,
   apiRequest,
+  type BrickLeg,
   type Methodology,
   type Proposal,
   type TargetPreferences,
@@ -37,6 +38,7 @@ type LibraryItem = Template & {
   category?: string;
   durationSec?: number | null;
   distanceM?: number | null;
+  brickSessions?: BrickLeg[];
 };
 const presets = [
   { id: "easyRun", sport: "running", dsl: "30m Z2" },
@@ -93,7 +95,12 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   const showGarmin = week.role === "owner" && !isDemoSession();
   const garminCount = showGarmin ? week.days.reduce((n, day) => n + (day.garmin_events?.length ?? 0), 0) : 0;
   const writable = !isDemoSession() && (week.role === "owner" || week.role === "head" || ["running", "cycling", "swimming", "strength"].includes(week.role));
-  const canUse = (item: Template) => week.role === "owner" || week.role === "head" || week.role === item.sport;
+  const canUse = (item: Template & { brickSessions?: BrickLeg[] }) =>
+    week.role === "owner" ||
+    week.role === "head" ||
+    (item.brickSessions?.length
+      ? item.brickSessions.every(leg => week.role === leg.sport)
+      : week.role === item.sport);
   const fallbackStock: LibraryItem[] = presets.map(p => ({ ...p, name: t("planner." + p.id) })).filter(canUse);
   const stock = (curated.length > 0 ? curated : fallbackStock).filter(canUse);
   const personal = custom.filter(canUse);
@@ -214,6 +221,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
             category: item.category,
             durationSec: item.duration_sec,
             distanceM: item.distance_m,
+            brickSessions: item.brick_sessions,
           })),
         );
       })
@@ -313,16 +321,34 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
         : t("planner.inserted", { count: entries.length }));
     });
   }
+  function entriesForTemplate(item: LibraryItem, date: string, channel: TemplateChannel): Entry[] {
+    if (item.brickSessions && item.brickSessions.length > 0) {
+      return item.brickSessions.map(leg => {
+        const legChannel = targetChannelsForSport(leg.sport).includes(channel) ? channel : "auto";
+        return {
+          name: leg.title,
+          sport: leg.sport,
+          dsl: applyTemplateChannel(leg.dsl, leg.sport, legChannel),
+          date,
+        };
+      });
+    }
+    return [{
+      name: item.name,
+      sport: item.sport,
+      dsl: applyTemplateChannel(item.dsl, item.sport, channel),
+      date,
+    }];
+  }
   function add(item: Template, date: string) {
     insert([{ name: item.name, sport: item.sport, dsl: item.dsl, date }], date);
   }
   function pickTemplate(item: LibraryItem, day: string, channel: TemplateChannel = templateChannel) {
-    const dsl = applyTemplateChannel(item.dsl, item.sport, channel);
     if (item.category && templateLoad(item) !== "base") {
       open({ kind: "confirmTemplate", item, day, channel }, day);
       return;
     }
-    add({ name: item.name, sport: item.sport, dsl }, day);
+    insert(entriesForTemplate(item, day, channel), day);
   }
   function move(session: ScheduledSession, from: string, day: string) {
     if (from === day) return;
@@ -349,15 +375,19 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   const availableSports = [...new Set(items.map(item => item.sport))];
   const activeSport = availableSports.includes(templateSport) ? templateSport : "all";
   const sidebarStock = stock.filter(item => load === "all" || templateLoad(item) === load);
+  const itemMatchesSport = (item: LibraryItem, sportCode: string) =>
+    sportCode === "all" ||
+    item.sport === sportCode ||
+    Boolean(item.brickSessions?.some(leg => leg.sport === sportCode));
   const availableCategories = [...new Set(
     stock
-      .filter(item => activeSport === "all" || item.sport === activeSport)
+      .filter(item => itemMatchesSport(item, activeSport))
       .map(item => item.category)
       .filter((c): c is string => !!c),
   )];
   const activeCategory = availableCategories.includes(templateCategory) ? templateCategory : "all";
   const filteredStock = sidebarStock.filter(item =>
-    (activeSport === "all" || item.sport === activeSport)
+    itemMatchesSport(item, activeSport)
     && (activeCategory === "all" || item.category === activeCategory),
   );
   const filteredPersonal = personal.filter(item =>
@@ -375,12 +405,15 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
         : minutes ? minutes[1] + " " + t("unit.minute") + " · " + minutes[2] :
           item.id === "swim" ? t("planner.swimSet") : item.dsl;
     const effort = item.category && templateLoad(item);
+    const sportLabel = item.brickSessions && item.brickSessions.length > 0
+      ? [...new Set(item.brickSessions.map(leg => leg.sport))].map(s => t("sport." + s)).join(" + ")
+      : t("sport." + item.sport);
     return <button key={item.id} type="button" className="wk-card" data-sport={item.sport}
       disabled={pending} draggable={!day && !!plan} onDragStart={e => dragStart(e, { item })}
       onDragEnd={() => { drag.current = null; setHover(""); }}
       onClick={() => day ? pickTemplate(item, day) : open({ kind: "add", item }, within(monday) ? monday : plan?.start)}>
       <strong>{item.name}</strong>
-      <small>{t("sport." + item.sport)} · {description}</small>
+      <small>{sportLabel} · {description}</small>
       {item.summary && <small className="block line-clamp-2 !text-[var(--eh-ink-2)]">{item.summary}</small>}
       {effort && <small className="block">{t("effort." + effort)}</small>}
     </button>;
@@ -797,18 +830,32 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
           {t("effort." + templateLoad(panel.item) + "Hint")}
         </p>
         {panel.item.summary && <p className="wk-hint">{panel.item.summary}</p>}
-        <p className="wk-dsl">{applyTemplateChannel(panel.item.dsl, panel.item.sport, panel.channel)}</p>
+        {panel.item.brickSessions && panel.item.brickSessions.length > 0 ? (
+          <div className="space-y-2">
+            {panel.item.brickSessions.map((leg, idx) => {
+              const legChannel = targetChannelsForSport(leg.sport).includes(panel.channel)
+                ? panel.channel
+                : "auto";
+              return (
+                <div key={idx} className="space-y-1">
+                  <div className="text-xs font-medium text-[var(--eh-ink)]">
+                    {leg.title} · {t("sport." + leg.sport)}
+                  </div>
+                  <p className="wk-dsl">{applyTemplateChannel(leg.dsl, leg.sport, legChannel)}</p>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="wk-dsl">{applyTemplateChannel(panel.item.dsl, panel.item.sport, panel.channel)}</p>
+        )}
         <div className="wk-actions">
           <button type="button" disabled={pending} className={SECONDARY_BUTTON}
             onClick={() => open({ kind: "library", day: panel.day }, panel.day)}>
             {t("planner.chooseAnother")}
           </button>
           <button type="button" disabled={pending} className="wk-primary"
-            onClick={() => add({
-              name: panel.item.name,
-              sport: panel.item.sport,
-              dsl: applyTemplateChannel(panel.item.dsl, panel.item.sport, panel.channel),
-            }, panel.day)}>
+            onClick={() => insert(entriesForTemplate(panel.item, panel.day, panel.channel), panel.day)}>
             {t("planner.addAnyway")}
           </button>
         </div>
@@ -866,11 +913,27 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
         if (panel.kind === "move") move(panel.session, panel.day, target);
         else if (panel.kind === "copy") insert([{ source: panel.session.id, version: panel.session.version, date: target }], target);
         else if (panel.kind === "add") {
-          const dsl = applyTemplateChannel(panel.item.dsl, panel.item.sport, templateChannel);
-          add({ name: panel.item.name, sport: panel.item.sport, dsl }, target);
+          insert(entriesForTemplate(panel.item, target, templateChannel), target);
         }
       }}>
         {panel.kind === "add" && panel.item.summary && <p className="wk-hint">{panel.item.summary}</p>}
+        {panel.kind === "add" && panel.item.brickSessions && panel.item.brickSessions.length > 0 && (
+          <div className="mb-2 space-y-2">
+            {panel.item.brickSessions.map((leg, idx) => {
+              const legChannel = targetChannelsForSport(leg.sport).includes(templateChannel)
+                ? templateChannel
+                : "auto";
+              return (
+                <div key={idx} className="space-y-1">
+                  <div className="text-xs text-[var(--eh-ink-2)]">
+                    <strong className="text-[var(--eh-ink)]">{leg.title}</strong> · {t("sport." + leg.sport)}
+                  </div>
+                  <p className="wk-dsl">{applyTemplateChannel(leg.dsl, leg.sport, legChannel)}</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {panel.kind === "add" && panel.item.category && templateLoad(panel.item) !== "base" && (
           <p className="mb-2 text-xs text-[var(--eh-warn)]">
             {t("effort." + templateLoad(panel.item) + "Hint")}

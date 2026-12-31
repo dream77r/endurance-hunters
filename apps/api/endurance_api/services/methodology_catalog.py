@@ -229,6 +229,34 @@ COLLECTIONS: tuple[TrainingCollection, ...] = (
         workouts=("low_cadence_5x5", "hill_sprints_8x20"),
         related_axes=("strength_power", "endurance"),
     ),
+    TrainingCollection(
+        slug="advanced_multiblock",
+        title=LocalizedText("Продвинутый объём и блоки", "Advanced volume & blocks"),
+        description=LocalizedText(
+            "Длинные многоблочные сессии для опытных: разминка, серия ускорений и длинные блоки.",
+            "Long multi-block sessions for experienced athletes: warm-up, openers and long blocks.",
+        ),
+        workouts=(
+            "bike_lt1_ons_180",
+            "bike_torque_tempo_150",
+            "bike_durability_210",
+            "bike_long_base_240",
+            "run_long_ons_blocks_120",
+            "run_long_fast_finish_150",
+            "swim_long_lt1_pwr_3000",
+        ),
+        related_axes=("block", "pyramidal", "endurance"),
+    ),
+    TrainingCollection(
+        slug="triathlon_bricks",
+        title=LocalizedText("Брики для триатлона", "Triathlon bricks"),
+        description=LocalizedText(
+            "Парные тренировки велосипед + бег сразу после: добавляются на один день одним кликом.",
+            "Paired bike-to-run sessions scheduled together on the same day in one click.",
+        ),
+        workouts=("brick_703_tempo", "brick_race_sim", "brick_im_long"),
+        related_axes=("endurance", "pyramidal", "block"),
+    ),
 )
 
 NAVIGATOR: dict[tuple[Experience, Goal], NavigatorRecommendation] = {
@@ -357,7 +385,7 @@ NAVIGATOR: dict[tuple[Experience, Goal], NavigatorRecommendation] = {
         ),
         cautions=(),
         science_card_ids=("issurin_block", "seiler_polarized", "mujika_taper"),
-        collection_slugs=("base_builder", "threshold_lab"),
+        collection_slugs=("advanced_multiblock", "triathlon_bricks", "threshold_lab"),
     ),
     ("experienced_5y_plus", "speed"): NavigatorRecommendation(
         experience="experienced_5y_plus",

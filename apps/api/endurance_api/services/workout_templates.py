@@ -15,8 +15,16 @@ from endurance_api.services import workout_dsl
 Locale = Literal["ru", "en"]
 Experience = Literal["beginner_lt_1y", "amateur_1_3y", "experienced_5y_plus"]
 TemplateCategory = Literal[
-    "recovery", "endurance", "tempo", "threshold", "vo2", "sprint", "test"
+    "recovery", "endurance", "tempo", "threshold", "vo2", "sprint", "test", "brick"
 ]
+
+
+class BrickLegPayload(TypedDict):
+    sport: workout_dsl.Sport
+    title: str
+    dsl: str
+    duration_sec: int | None
+    distance_m: float | None
 
 
 class WorkoutTemplatePayload(TypedDict):
@@ -31,6 +39,7 @@ class WorkoutTemplatePayload(TypedDict):
     distance_m: float | None
     science_ids: list[str]
     threshold_hint: list[str]
+    brick_sessions: list[BrickLegPayload]
 
 
 @dataclass(frozen=True)
@@ -40,6 +49,13 @@ class LocalizedText:
 
     def for_locale(self, locale: Locale) -> str:
         return self.ru if locale == "ru" else self.en
+
+
+@dataclass(frozen=True)
+class BrickLeg:
+    sport: workout_dsl.Sport
+    title: LocalizedText
+    dsl: str
 
 
 @dataclass(frozen=True)
@@ -53,10 +69,11 @@ class WorkoutTemplate:
     dsl: str
     science_ids: tuple[str, ...] = ()
     threshold_hint: tuple[str, ...] = ()
+    brick_sessions: tuple[BrickLeg, ...] = ()
 
 
 WORKOUT_TEMPLATES: tuple[WorkoutTemplate, ...] = (
-    # --- Running (18) --------------------------------------------------------
+    # --- Running (21) --------------------------------------------------------
     WorkoutTemplate(
         slug="easy_run",
         sport="running",
@@ -293,7 +310,56 @@ WORKOUT_TEMPLATES: tuple[WorkoutTemplate, ...] = (
         dsl="15m Z1\n5km open\n10m Z1",
         science_ids=("seiler_polarized",),
     ),
-    # --- Cycling (17) --------------------------------------------------------
+    WorkoutTemplate(
+        slug="run_long_120",
+        sport="running",
+        category="endurance",
+        min_level="experienced_5y_plus",
+        title=LocalizedText("Длительный бег 2 ч (LT1)", "Long aerobic run 2h (LT1)"),
+        summary=LocalizedText(
+            "Двухчасовой ровный аэробный бег вокруг LT1 для глубокой выносливости "
+            "и устойчивости к усталости.",
+            "Two-hour steady aerobic run around LT1 to build deep endurance and durability.",
+        ),
+        dsl="10m Z1\n105m Z2\n5m Z1",
+        science_ids=("seiler_polarized",),
+    ),
+    WorkoutTemplate(
+        slug="run_long_ons_blocks_120",
+        sport="running",
+        category="tempo",
+        min_level="experienced_5y_plus",
+        title=LocalizedText(
+            "Длинный бег 2 ч: ускорения + блоки",
+            "Long run 2h: pickups + tempo blocks",
+        ),
+        summary=LocalizedText(
+            "Многоблочная 2-часовая тренировка: разминка, серия коротких ускорений "
+            "и три длинных чередующихся блока Z2/Z3.",
+            "Multi-block 2-hour session: warm-up, short neuromuscular pickups, "
+            "and three long alternating Z2/Z3 blocks.",
+        ),
+        dsl="15m Z2\n8x (20s Z5 / 70s Z1)\n5m Z2\n3x (20m Z2 / 8m Z3)\n4m Z1",
+        science_ids=("seiler_polarized", "issurin_block"),
+    ),
+    WorkoutTemplate(
+        slug="run_long_fast_finish_150",
+        sport="running",
+        category="tempo",
+        min_level="experienced_5y_plus",
+        title=LocalizedText(
+            "Длительный 2,5 ч с прогрессивным финишем",
+            "Long run 2.5h fast finish",
+        ),
+        summary=LocalizedText(
+            "Большой марафонский объём с переходом в темповую и пороговую зоны "
+            "на фоне накопленной усталости.",
+            "High-volume marathon long run finishing through tempo and threshold on tired legs.",
+        ),
+        dsl="10m Z1\n100m Z2\n25m Z3\n10m Z4\n5m Z1",
+        science_ids=("seiler_polarized", "issurin_block"),
+    ),
+    # --- Cycling (21) --------------------------------------------------------
     WorkoutTemplate(
         slug="steady_ride",
         sport="cycling",
@@ -370,7 +436,7 @@ WORKOUT_TEMPLATES: tuple[WorkoutTemplate, ...] = (
             "при умеренной усталости.",
             "Three sustained sub-threshold intervals for time-efficient aerobic power.",
         ),
-        dsl="12m Z1\n3x (15m Z3 / 4m Z1)\n8m Z1",
+        dsl="5m Z1\n7m Z2\n3x (15m Z3 / 4m Z2)\n8m Z1",
         science_ids=("seiler_polarized",),
         threshold_hint=("cycling_cp_watts", "ftp_watts"),
     ),
@@ -384,7 +450,7 @@ WORKOUT_TEMPLATES: tuple[WorkoutTemplate, ...] = (
             "Два 20-минутных отрезка в верхней Z3 для устойчивости мощности на длинной дистанции.",
             "Two 20-minute upper-Z3 efforts for sustained aerobic power.",
         ),
-        dsl="12m Z1\n2x (20m Z3 / 5m Z1)\n8m Z1",
+        dsl="5m Z1\n7m Z2\n2x (20m Z3 / 5m Z2)\n8m Z1",
         science_ids=("seiler_polarized",),
         threshold_hint=("cycling_cp_watts", "ftp_watts"),
     ),
@@ -398,7 +464,7 @@ WORKOUT_TEMPLATES: tuple[WorkoutTemplate, ...] = (
             "Два длинных ровных отрезка в Z3 для мышечной выносливости и ровного педалирования.",
             "Two long Z3 efforts for muscular endurance and steady pacing.",
         ),
-        dsl="10m Z1\n2x (20m Z3 / 5m Z1)\n10m Z1",
+        dsl="5m Z1\n5m Z2\n2x (20m Z3 / 5m Z2)\n10m Z1",
         science_ids=("seiler_polarized",),
         threshold_hint=("cycling_cp_watts", "ftp_watts"),
     ),
@@ -412,7 +478,7 @@ WORKOUT_TEMPLATES: tuple[WorkoutTemplate, ...] = (
             "Три ровных 10-минутных отрезка на пороге — классика для роста FTP и CP.",
             "Three steady 10-minute threshold efforts to build FTP and CP.",
         ),
-        dsl="12m Z1\n3x (10m Z4 / 5m Z1)\n8m Z1",
+        dsl="5m Z1\n7m Z2\n3x (10m Z4 / 5m Z1)\n8m Z1",
         science_ids=("seiler_polarized",),
         threshold_hint=("cycling_cp_watts", "ftp_watts"),
     ),
@@ -426,7 +492,7 @@ WORKOUT_TEMPLATES: tuple[WorkoutTemplate, ...] = (
             "Четыре 8-минутных пороговых отрезка для повышения FTP/CP и устойчивости на подъёмах.",
             "Four 8-minute threshold efforts to build FTP/CP and climbing stamina.",
         ),
-        dsl="12m Z1\n4x (8m Z4 / 4m Z1)\n8m Z1",
+        dsl="5m Z1\n7m Z2\n4x (8m Z4 / 4m Z1)\n8m Z1",
         science_ids=("norwegian_threshold", "seiler_polarized"),
         threshold_hint=("cycling_cp_watts", "ftp_watts"),
     ),
@@ -441,7 +507,7 @@ WORKOUT_TEMPLATES: tuple[WorkoutTemplate, ...] = (
             "для силовой выносливости ног.",
             "Five tempo efforts in a big gear (55–65 rpm) to build cycling-specific torque.",
         ),
-        dsl="12m Z1\n5x (5m Z3 / 3m Z1)\n8m Z1",
+        dsl="5m Z1\n7m Z2\n5x (5m Z3 / 3m Z2)\n8m Z1",
         science_ids=("concurrent_strength",),
         threshold_hint=("cycling_cp_watts", "ftp_watts"),
     ),
@@ -455,7 +521,7 @@ WORKOUT_TEMPLATES: tuple[WorkoutTemplate, ...] = (
             "Чередование работы на пороге и чуть ниже него для быстрой утилизации лактата.",
             "Alternating threshold surges and tempo floats to train lactate clearance.",
         ),
-        dsl="12m Z1\n3x (3m Z4 / 2m Z3 / 3m Z4 / 1m Z3 / 5m Z1)\n8m Z1",
+        dsl="5m Z1\n7m Z2\n3x (3m Z4 / 2m Z3 / 3m Z4 / 1m Z3 / 5m Z1)\n8m Z1",
         science_ids=("issurin_block",),
         threshold_hint=("cycling_cp_watts", "ftp_watts"),
     ),
@@ -528,7 +594,83 @@ WORKOUT_TEMPLATES: tuple[WorkoutTemplate, ...] = (
         dsl="15m Z2\n3m open\n30m Z1\n12m open\n10m Z1",
         science_ids=("issurin_block",),
     ),
-    # --- Swimming (9) --------------------------------------------------------
+    WorkoutTemplate(
+        slug="bike_lt1_ons_180",
+        sport="cycling",
+        category="endurance",
+        min_level="experienced_5y_plus",
+        title=LocalizedText(
+            "Длинный вел 3 ч: ускорения + блоки LT1",
+            "Long ride 3h: on's + LT1 blocks",
+        ),
+        summary=LocalizedText(
+            "Многоблочный 3-часовой заезд: прогрессивная разминка, серия 10 коротких "
+            "ускорений (on's) и три 40-минутных блока вокруг LT1 с короткими паузами.",
+            "Multi-block 3-hour ride: progressive warm-up, 10 short neuromuscular on's, "
+            "and three 40-minute LT1 blocks with short recoveries.",
+        ),
+        dsl=(
+            "5m Z1\n10m Z2\n10x (20s Z5 / 40s Z1)\n5m Z2\n"
+            "3x (40m Z2 / 5m Z1)\n10m Z2\n5m Z1"
+        ),
+        science_ids=("seiler_polarized", "issurin_block"),
+        threshold_hint=("cycling_cp_watts", "ftp_watts"),
+    ),
+    WorkoutTemplate(
+        slug="bike_torque_tempo_150",
+        sport="cycling",
+        category="tempo",
+        min_level="experienced_5y_plus",
+        title=LocalizedText(
+            "Многоблочный: сила + темп 2,5 ч",
+            "Multi-block torque & tempo 2.5h",
+        ),
+        summary=LocalizedText(
+            "Прогрессивная разминка, короткие включения и три комбинированных блока "
+            "силового педалирования и ровного темпа.",
+            "Progressive warm-up, brief openers, and three multi-step torque and tempo blocks.",
+        ),
+        dsl=(
+            "5m Z1\n10m Z2\n6x (15s Z5 / 45s Z1)\n9m Z2\n"
+            "3x (10m Z3 / 5m Z2 / 15m Z3 / 5m Z1)\n10m Z2\n5m Z1"
+        ),
+        science_ids=("concurrent_strength", "issurin_block"),
+        threshold_hint=("cycling_cp_watts", "ftp_watts"),
+    ),
+    WorkoutTemplate(
+        slug="bike_durability_210",
+        sport="cycling",
+        category="tempo",
+        min_level="experienced_5y_plus",
+        title=LocalizedText(
+            "Длинный вел 3,5 ч + финиш на усталости",
+            "Long ride 3.5h durability finish",
+        ),
+        summary=LocalizedText(
+            "Два часа аэробного объёма после разминки с ускорениями и три "
+            "20-минутных темповых блока на фоне накопленной усталости.",
+            "Two hours of aerobic volume after warm-up openers followed by three "
+            "20-minute tempo blocks on tired legs.",
+        ),
+        dsl="10m Z1\n10m Z2\n6x (20s Z5 / 40s Z1)\n104m Z2\n3x (20m Z3 / 5m Z2)\n5m Z1",
+        science_ids=("seiler_polarized", "issurin_block"),
+        threshold_hint=("cycling_cp_watts", "ftp_watts"),
+    ),
+    WorkoutTemplate(
+        slug="bike_long_base_240",
+        sport="cycling",
+        category="endurance",
+        min_level="experienced_5y_plus",
+        title=LocalizedText("Длинная велобаза 4 ч", "Long endurance ride 4h"),
+        summary=LocalizedText(
+            "Четыре часа ровной аэробной работы для Ironman, марафонов и многодневок.",
+            "Four hours of steady aerobic endurance for Ironman and long-distance racing.",
+        ),
+        dsl="5m Z1\n225m Z2\n10m Z1",
+        science_ids=("seiler_polarized",),
+        threshold_hint=("cycling_cp_watts", "ftp_watts"),
+    ),
+    # --- Swimming (11) -------------------------------------------------------
     WorkoutTemplate(
         slug="swim_easy",
         sport="swimming",
@@ -661,6 +803,154 @@ WORKOUT_TEMPLATES: tuple[WorkoutTemplate, ...] = (
         dsl="300meters Z1\n400meters open\n5m rest\n200meters open\n200meters Z1",
         science_ids=("seiler_polarized",),
     ),
+    WorkoutTemplate(
+        slug="swim_endurance_2500",
+        sport="swimming",
+        category="threshold",
+        min_level="experienced_5y_plus",
+        title=LocalizedText(
+            "Объёмное плавание 2 500 м: база + CSS",
+            "Volume swim 2,500 m: base + CSS",
+        ),
+        summary=LocalizedText(
+            "Многоблочная тренировка 2 500 м: разминка, короткие ускорения, "
+            "три длинных отрезка по 400 м и пороговая серия 5×100 м быстрее CSS.",
+            "Multi-block 2,500 m session: warm-up, short speed reps, three 400 m "
+            "aerobic blocks, and 5×100 m faster than CSS.",
+        ),
+        dsl=(
+            "300meters Z1\n"
+            "6x (50meters Z5 / 20s rest)\n"
+            "3x (400meters Z2 / 30s rest)\n"
+            "5x (100m CSS-2s / 20s rest)\n"
+            "200meters Z1"
+        ),
+        science_ids=("seiler_polarized", "issurin_block"),
+        threshold_hint=("css_mps",),
+    ),
+    WorkoutTemplate(
+        slug="swim_long_lt1_pwr_3000",
+        sport="swimming",
+        category="endurance",
+        min_level="experienced_5y_plus",
+        title=LocalizedText(
+            "Длинное плавание 3 000 м: LT1 + скорость",
+            "Long swim 3,000 m: LT1 + speed",
+        ),
+        summary=LocalizedText(
+            "Объёмная сессия 3 000 м для длинного триатлона: разминка, "
+            "8 мощных полтинников, 4×400 м ровно вокруг LT1 и 2×100 м в темпе CSS.",
+            "High-volume 3,000 m triathlon swim: warm-up, 8 fast 50 m power reps, "
+            "4×400 m steady LT1 blocks, and 2×100 m at CSS.",
+        ),
+        dsl=(
+            "400meters Z1\n"
+            "8x (50meters Z5 / 20s rest)\n"
+            "200meters Z1\n"
+            "4x (400meters Z2 / 30s rest)\n"
+            "2x (100m CSS / 20s rest)\n"
+            "200meters Z1"
+        ),
+        science_ids=("seiler_polarized", "issurin_block"),
+        threshold_hint=("css_mps",),
+    ),
+    # --- Triathlon Bricks (3) ------------------------------------------------
+    WorkoutTemplate(
+        slug="brick_703_tempo",
+        sport="cycling",
+        category="brick",
+        min_level="amateur_1_3y",
+        title=LocalizedText(
+            "Брик 70.3: вел 90′ + бег 25′",
+            "70.3 Brick: bike 90′ + run 25′",
+        ),
+        summary=LocalizedText(
+            "Классическая связка для половинки: 90 минут вела с двумя темповыми блоками "
+            "и сразу 25 минут бега с переходом в соревновательный ритм.",
+            "Classic 70.3 brick: 90-minute bike with two tempo blocks followed "
+            "immediately by a 25-minute transition run.",
+        ),
+        dsl="10m Z1\n10m Z2\n2x (25m Z3 / 5m Z2)\n10m Z2",
+        science_ids=("seiler_polarized",),
+        threshold_hint=("cycling_cp_watts", "ftp_watts", "threshold_pace_sec_km"),
+        brick_sessions=(
+            BrickLeg(
+                sport="cycling",
+                title=LocalizedText("Брик 70.3 · вел 90′", "70.3 Brick · bike 90′"),
+                dsl="10m Z1\n10m Z2\n2x (25m Z3 / 5m Z2)\n10m Z2",
+            ),
+            BrickLeg(
+                sport="running",
+                title=LocalizedText("Брик 70.3 · бег 25′", "70.3 Brick · run 25′"),
+                dsl="15m Z2\n10m Z3",
+            ),
+        ),
+    ),
+    WorkoutTemplate(
+        slug="brick_race_sim",
+        sport="cycling",
+        category="brick",
+        min_level="experienced_5y_plus",
+        title=LocalizedText(
+            "Гоночный брик: вел 2 ч (порог) + бег 30′",
+            "Race-pace brick: bike 2h (threshold) + run 30′",
+        ),
+        summary=LocalizedText(
+            "Многоблочный вел 2 ч с ускорениями и переходами темп/порог, "
+            "затем 30 минут бега сразу с велосипеда.",
+            "Multi-block 2-hour bike with openers and tempo-to-threshold sets, "
+            "followed immediately by a 30-minute race-rhythm run.",
+        ),
+        dsl="5m Z1\n10m Z2\n6x (20s Z5 / 40s Z1)\n9m Z2\n3x (15m Z3 / 5m Z4 / 5m Z2)\n15m Z2",
+        science_ids=("seiler_polarized", "issurin_block"),
+        threshold_hint=("cycling_cp_watts", "ftp_watts", "threshold_pace_sec_km"),
+        brick_sessions=(
+            BrickLeg(
+                sport="cycling",
+                title=LocalizedText("Гоночный брик · вел 2 ч", "Race brick · bike 2h"),
+                dsl=(
+                    "5m Z1\n10m Z2\n6x (20s Z5 / 40s Z1)\n9m Z2\n"
+                    "3x (15m Z3 / 5m Z4 / 5m Z2)\n15m Z2"
+                ),
+            ),
+            BrickLeg(
+                sport="running",
+                title=LocalizedText("Гоночный брик · бег 30′", "Race brick · run 30′"),
+                dsl="10m Z2\n15m Z3\n5m Z1",
+            ),
+        ),
+    ),
+    WorkoutTemplate(
+        slug="brick_im_long",
+        sport="cycling",
+        category="brick",
+        min_level="experienced_5y_plus",
+        title=LocalizedText(
+            "Брик Ironman: вел 3 ч + бег 45′",
+            "Ironman Brick: bike 3h + run 45′",
+        ),
+        summary=LocalizedText(
+            "Длинная связка для полного триатлона: 3 ч многоблочного вела вокруг LT1 "
+            "с короткими ускорениями и сразу 45 минут бега на тяжёлых ногах.",
+            "Long-course triathlon brick: 3-hour multi-block LT1 ride with short on's "
+            "followed immediately by 45 minutes of running on tired legs.",
+        ),
+        dsl="10m Z1\n10m Z2\n8x (15s Z5 / 45s Z1)\n12m Z2\n3x (40m Z2 / 5m Z1)\n5m Z2",
+        science_ids=("seiler_polarized", "issurin_block"),
+        threshold_hint=("cycling_cp_watts", "ftp_watts", "threshold_pace_sec_km"),
+        brick_sessions=(
+            BrickLeg(
+                sport="cycling",
+                title=LocalizedText("Брик Ironman · вел 3 ч", "Ironman Brick · bike 3h"),
+                dsl="10m Z1\n10m Z2\n8x (15s Z5 / 45s Z1)\n12m Z2\n3x (40m Z2 / 5m Z1)\n5m Z2",
+            ),
+            BrickLeg(
+                sport="running",
+                title=LocalizedText("Брик Ironman · бег 45′", "Ironman Brick · run 45′"),
+                dsl="15m Z2\n20m Z3\n10m Z2",
+            ),
+        ),
+    ),
 )
 
 _TEMPLATES_BY_SLUG: dict[str, WorkoutTemplate] = {
@@ -680,6 +970,23 @@ def template_catalog(
         if sport is not None and item.sport != sport:
             continue
         parsed = workout_dsl.parse_workout(item.dsl, item.sport)
+        brick_payloads: list[BrickLegPayload] = []
+        for leg in item.brick_sessions:
+            leg_parsed = workout_dsl.parse_workout(leg.dsl, leg.sport)
+            brick_payloads.append(
+                {
+                    "sport": leg.sport,
+                    "title": leg.title.for_locale(locale),
+                    "dsl": leg.dsl,
+                    "duration_sec": leg_parsed.duration_sec,
+                    "distance_m": leg_parsed.distance_m,
+                }
+            )
+        total_duration = (
+            sum(leg["duration_sec"] for leg in brick_payloads if leg["duration_sec"] is not None)
+            if brick_payloads and all(leg["duration_sec"] is not None for leg in brick_payloads)
+            else parsed.duration_sec
+        )
         items.append(
             {
                 "slug": item.slug,
@@ -689,10 +996,11 @@ def template_catalog(
                 "title": item.title.for_locale(locale),
                 "summary": item.summary.for_locale(locale),
                 "dsl": item.dsl,
-                "duration_sec": parsed.duration_sec,
+                "duration_sec": total_duration,
                 "distance_m": parsed.distance_m,
                 "science_ids": list(item.science_ids),
                 "threshold_hint": list(item.threshold_hint),
+                "brick_sessions": brick_payloads,
             }
         )
     return items

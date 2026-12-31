@@ -454,10 +454,18 @@ export type Collection = {
   related_axes: string[];
 };
 
+export type BrickLeg = {
+  sport: "running" | "cycling" | "swimming" | "strength";
+  title: string;
+  dsl: string;
+  duration_sec: number | null;
+  distance_m: number | null;
+};
+
 export type WorkoutTemplateItem = {
   slug: string;
   sport: "running" | "cycling" | "swimming" | "strength";
-  category: "recovery" | "endurance" | "tempo" | "threshold" | "vo2" | "sprint" | "test";
+  category: "recovery" | "endurance" | "tempo" | "threshold" | "vo2" | "sprint" | "test" | "brick";
   min_level: "beginner_lt_1y" | "amateur_1_3y" | "experienced_5y_plus";
   title: string;
   summary: string;
@@ -466,6 +474,7 @@ export type WorkoutTemplateItem = {
   distance_m: number | null;
   science_ids: string[];
   threshold_hint: string[];
+  brick_sessions?: BrickLeg[];
 };
 
 export type Methodology = {
