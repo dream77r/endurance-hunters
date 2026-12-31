@@ -40,6 +40,16 @@ const SPORTS = ["running", "cycling", "swimming", "strength"] as const;
 const DEVICES = ["garmin", "wahoo", "coros", "suunto", "apple_watch"] as const;
 const FORMATS = ["fit", "zwo", "erg", "mrc", "ics"] as const;
 const GOALS = ["endurance", "speed", "strength_power"] as const;
+type SeasonPreset = {
+  slug: string;
+  sport: string;
+  weeks: number;
+  sessions_per_week: number;
+  experience: string;
+  title: string;
+  summary: string;
+};
+
 const EXPERIENCES = ["beginner_lt_1y", "amateur_1_3y", "experienced_5y_plus"] as const;
 const SEASONS = ["linear", "block", "reverse", "pyramid"] as const;
 const DISTRIBUTIONS = ["polarized_80_20", "pyramidal", "sweet_spot", "norwegian_threshold"] as const;
@@ -141,6 +151,8 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
   const [athletes, setAthletes] = useState<Athlete[]>([]);
   const [rosterError, setRosterError] = useState(false);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [presets, setPresets] = useState<SeasonPreset[]>([]);
+  const [presetBusy, setPresetBusy] = useState<string | null>(null);
   const [plansStatus, setPlansStatus] = useState<"loading" | "loaded" | "error">("loading");
   const [creatingFirst, setCreatingFirst] = useState(false);
   const [planId, setPlanId] = useState("");
@@ -396,6 +408,48 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
   function updateMethodology(field: "season_structure" | "intensity_distribution" | "workout_focus", value: string) {
     setMethodologyManual(true);
     setPlanForm((current) => ({ ...current, [field]: value }));
+  }
+
+  useEffect(() => {
+    const abort = new AbortController();
+    void apiRequest<{ presets: SeasonPreset[] }>(withLocale("/methodology/presets"), { signal: abort.signal })
+      .then((data) => {
+        if (!abort.signal.aborted && Array.isArray(data?.presets)) setPresets(data.presets);
+      })
+      .catch(() => undefined);
+    return () => abort.abort();
+  }, [withLocale]);
+
+  async function applyPreset(preset: SeasonPreset) {
+    setError(null);
+    setNotice(null);
+    setPresetBusy(preset.slug);
+    try {
+      const created = await apiRequest<{ plan: Plan; workouts_created: number }>(
+        withLocale("/plans/from-preset"),
+        {
+          body: {
+            preset_slug: preset.slug,
+            start_date: planForm.start_date,
+          },
+        },
+      );
+      setPlans((current) => [...current, created.plan]);
+      setInitialDate(created.plan.start_date);
+      setPlanId(created.plan.id);
+      setCreatingFirst(false);
+      if (seasonForm.current) seasonForm.current.open = false;
+      setNotice(
+        t("calendar.presetApplied", {
+          title: preset.title,
+          count: created.workouts_created,
+        }),
+      );
+    } catch (caught) {
+      fail(caught);
+    } finally {
+      setPresetBusy(null);
+    }
   }
 
   async function createPlan(event: React.FormEvent<HTMLFormElement>) {
@@ -764,6 +818,35 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
         )}
         <details ref={seasonForm} className="calendar-season group min-w-0">
           <summary className="cursor-pointer text-sm">{t("calendar.createTitle")}</summary>
+          {presets.length > 0 && (
+            <div className="mb-4 space-y-2 rounded-[14px] border border-[var(--eh-border)] bg-[var(--eh-subtle)]/35 p-3">
+              <div className="text-xs font-semibold text-[var(--eh-ink)]">
+                {t("calendar.presetsTitle")}
+              </div>
+              <p className="text-xs text-[var(--eh-ink-2)]">{t("calendar.presetsHint")}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {presets.map((preset) => (
+                  <div
+                    key={preset.slug}
+                    className="flex flex-col justify-between gap-2 rounded-[12px] border border-[var(--eh-border)] bg-[var(--eh-surface)] p-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="text-xs font-semibold text-[var(--eh-ink)]">{preset.title}</div>
+                      <p className="text-[11px] leading-relaxed text-[var(--eh-ink-2)]">{preset.summary}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className={SECONDARY_BUTTON + " self-start text-xs"}
+                      disabled={isDemoSession() || presetBusy !== null}
+                      onClick={() => void applyPreset(preset)}
+                    >
+                      {presetBusy === preset.slug ? t("common.saving") : t("calendar.presetApply")}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <form className="season-draft" onSubmit={createPlan}>
           <p className={MUTED}>{t(suggestion ? "methodology.review" : "planner.seasonFirst")}</p>
           <div className="mt-3 grid gap-3">

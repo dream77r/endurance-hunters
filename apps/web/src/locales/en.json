@@ -1183,7 +1183,53 @@
     "powerEmptyTitle": "No power data recorded yet",
     "powerEmptyHint": "Upload a workout with a power meter or set your FTP to unlock EF, power curve, and profile.",
     "sessionCtaTitle": "Looking to inspect a single workout?",
-    "sessionCtaHint": "Open workout review for session zones, pace curve, cardiac drift, route, and tags."
+    "sessionCtaHint": "Open workout review for session zones, pace curve, cardiac drift, route, and tags.",
+    "racePredTitle": "Running race-time forecast",
+    "racePredEmpty": "Import a running workout of at least 3 km (last 180 days) or set your threshold pace to see an estimated finish-time forecast.",
+    "racePredBasisActivity": "Basis: {{km}} km in {{time}} ({{date}}) · Riegel formula (1.06)",
+    "racePredBasisThreshold": "Basis: threshold pace from {{date}} (60-min effort estimate) · Riegel formula (1.06)",
+    "racePredCalcLink": "Manual calculator →",
+    "racePredCaveat": "Mathematical Riegel estimate assuming comparable terrain, weather, and specific endurance for the target distance. Not a guarantee.",
+    "raceDist": {
+      "5k": "5 km",
+      "10k": "10 km",
+      "hm": "21.1 km",
+      "marathon": "42.2 km"
+    },
+    "prEyebrow": "Personal records",
+    "prTitle": "Best running distances and power peaks",
+    "prScopeSeason": "{{year}} season",
+    "prScopeAll": "All time",
+    "prEmpty": "Import running or cycling workouts to populate your best distances and power peaks.",
+    "prRunningLabel": "Running",
+    "prRunningHint": "From recorded runs matching each distance",
+    "prCyclingLabel": "Cycling · power peaks",
+    "prCyclingWindow": "Last 90 days",
+    "prDist": {
+      "1k": "1 km",
+      "5k": "5 km",
+      "10k": "10 km",
+      "hm": "21.1 km",
+      "marathon": "42.2 km"
+    },
+    "heatmapEyebrow": "Consistency",
+    "heatmapTitle": "Yearly training heatmap",
+    "heatmapActiveDays": "active days",
+    "heatmapCurrentStreak": "wk streak",
+    "heatmapBestStreak": "best wk streak",
+    "heatmapEmpty": "No workouts recorded in the last 52 weeks yet.",
+    "heatmapHint": "Click any day to inspect workout count and duration.",
+    "heatmapDayWorkouts": "{{count}} workout(s)",
+    "heatmapLess": "Less",
+    "heatmapMore": "More",
+    "intervalsEyebrow": "Interval breakdown · plan vs actual",
+    "intervalsTitle": "Planned vs actual intervals",
+    "intervalsOverall": "In target zone: {{pct}}%",
+    "intervalsStep": "Step",
+    "intervalsDuration": "Plan",
+    "intervalsTarget": "Target",
+    "intervalsActual": "Actual",
+    "intervalsInZone": "In zone"
   },
   "calendar": {
     "watchFile": "Preview watch compatibility and export",
@@ -1272,7 +1318,11 @@
         "strength_power": "Main task is strength and power: strength work and powerful efforts."
       }
     },
-    "browse": "Browse workouts"
+    "browse": "Browse workouts",
+    "presetsTitle": "Ready-made season plans (1 click)",
+    "presetsHint": "Creates a season and schedules structured sessions from the start date below, including recovery weeks and taper.",
+    "presetApply": "Apply plan",
+    "presetApplied": "Plan “{{title}}” created ({{count}} workouts)."
   },
   "goal": {
     "endurance": "Endurance",
@@ -2121,7 +2171,8 @@
       "mono_sport_distance": "km",
       "mono_sport_elevation": "m",
       "normalized_load": "pts",
-      "plan_adherence": "%"
+      "plan_adherence": "%",
+      "active_days": "days"
     },
     "noClub": "Only the club owner can create a challenge.",
     "createError": "Could not create the challenge. Check the settings and dates.",
@@ -2144,7 +2195,10 @@
     "sleepMinutes": "Minutes of sleep last night",
     "todaySteps": "Today’s steps",
     "outdoors": "Outdoor only",
-    "contribution": "Your contribution — {{value}}"
+    "contribution": "Your contribution — {{value}}",
+    "place": "Place",
+    "level": "Level",
+    "levelDays": "Level {{days}}"
   },
   "mode": {
     "step_days": "Days meeting your step goal",
@@ -2156,7 +2210,8 @@
     "normalized_load": "Normalized load",
     "plan_adherence": "Plan adherence",
     "mono_sport_elevation": "Measured ascent in one sport (m)",
-    "mono_sport_distance": "Single-sport distance"
+    "mono_sport_distance": "Single-sport distance",
+    "active_days": "Training days"
   },
   "category": {
     "competition": "Competition",
@@ -3499,7 +3554,7 @@
             "Hosted web app or self-host",
             "Co-coach roles & groups of 2–6 with no per-athlete fee",
             "AGPL-3.0 Core; /ee cloud is proprietary",
-            "v0.1: no plan marketplace or native mobile app"
+            "v0.1: includes built-in season presets, but no paid third-party plan store or native mobile app"
           ]
         ]
       },
@@ -3730,9 +3785,9 @@
           [
             "Endurance Hunters",
             "Hosted web app or self-host (AGPL-3.0 Core); /ee cloud is proprietary",
-            "FIT, GPX, TCX, Strava ZIP, Intervals.icu bridge; FIT/ZWO/ERG/MRC/ICS export",
-            "Season planner, >12%/wk load jump warning, OAuth 2.1 MCP",
-            "v0.1: web PWA only, no gear-wear tracker or race-time predictor"
+            "FIT, GPX, TCX, Strava ZIP, Intervals.icu bridge; FIT, ZWO, ERG, MRC, ICS export",
+            "Ready-made season plans, race forecast, >12%/wk warning, OAuth 2.1 MCP",
+            "v0.1: web PWA only, no gear-wear tracker"
           ],
           [
             "Intervals.icu",
@@ -3765,7 +3820,7 @@
           [
             "FitTrackee",
             "AGPL-3.0, self-host (Docker)",
-            "GPX/FIT/TCX, OpenStreetMap, FitoTrack/OpenTracks",
+            "GPX/FIT/TCX, OpenStreetMap, FitoTrack, OpenTracks",
             "Maps, splits, optional ActivityPub",
             "No power/HR zone modeling or season planning"
           ],
@@ -3805,7 +3860,7 @@
         },
         {
           "title": "Web app, self-hosting, and v0.1 limitations",
-          "body": "You do not need to manage servers or write code to use the hosted web app. If you want your own PostgreSQL database and the option to modify the code, you can run the AGPL-3.0 Core in Docker; managed hosting and partner OAuth relays (Wahoo, COROS, Oura, WHOOP) belong to a separate proprietary /ee layer and are not part of self-host. Version 0.1 has no native mobile app (web PWA only), no live BLE/ANT+ recording, no gear-wear tracker, and no race-time predictor.",
+          "body": "You do not need to manage servers or write code to use the hosted web app. If you want your own PostgreSQL database and the option to modify the code, you can run the AGPL-3.0 Core in Docker; managed hosting and partner OAuth relays (Wahoo, COROS, Oura, WHOOP) belong to a separate proprietary /ee layer and are not part of self-host. Version 0.1 has no native mobile app (web PWA only), no live BLE/ANT+ recording, and no gear-wear tracker.",
           "link": "Step-by-step Docker Compose setup guide"
         },
         {
@@ -4374,5 +4429,56 @@
     "noPublicWorkouts": "No public workouts in this period. Turn off the privacy filter to download a personal copy.",
     "sceneSelectItem": "Select at least one item to include this scene in the video",
     "audioUnavailableNote": "Could not record the soundtrack in this browser — the video was saved without audio."
+  },
+  "rhythm": {
+    "title": "Find your rhythm",
+    "kicker": "Seasonal challenge · 1–10 January",
+    "headline": "One day, one point.",
+    "rule": "We count distinct training days. Hours and multiple sessions in one day do not matter. Rest days are part of the plan.",
+    "restNote": "Rest days do not hinder your progress. One eligible day is enough for that date to count.",
+    "privacy": "Only dates and levels are shown. Workouts, GPS, sleep and health stay in your diary.",
+    "joinCta": "Find your rhythm",
+    "joinedNote": "You are in rhythm. Open the challenge in your diary to see progress and the table.",
+    "loginToJoin": "Sign in to join the challenge.",
+    "progress": "{{done}} of {{target}} days",
+    "progressLabel": "My challenge progress",
+    "todayDone": "Today already counts",
+    "todayOpen": "You can still train today",
+    "nextLevel": "{{days}} {{word}} to “{{name}}”",
+    "allDone": "All three levels are complete. Enjoy your rest.",
+    "finished": "Challenge finished. All levels are complete.",
+    "ended": "Challenge finished. Thanks for being in rhythm.",
+    "levels": "Three levels",
+    "level3Name": "First step",
+    "level5Name": "Steady rhythm",
+    "level7Name": "A week in rhythm",
+    "levelDays": "Level {{days}}",
+    "threshold": "{{days}} {{word}}",
+    "reward": "Digital badge “{{name}}”",
+    "dayWord": {
+      "en": "days",
+      "one": "day",
+      "few": "days",
+      "many": "days"
+    },
+    "sharePoster": "Share poster",
+    "localLink": "Local link · this address only",
+    "posterAlt": "Find your rhythm challenge poster",
+    "posterPrivacy": "The poster contains only the title, dates and levels. No workouts or routes.",
+    "downloadPoster": "Download poster",
+    "share": "Share",
+    "posterError": "Could not render the poster. Try again.",
+    "shareError": "Could not open the share sheet. Download the poster and send it manually.",
+    "invitePreview": "Invitation",
+    "previewNote": "Preview only. Emails and messages are not sent.",
+    "channel": {
+      "in_app": "In app",
+      "email": "Email",
+      "telegram": "Telegram",
+      "email_text": "Text version"
+    },
+    "tableHint": "The shared table counts only days. Equal results share a place.",
+    "manualNote": "Manual entries are marked in the table. Imports and manual input follow the same rules.",
+    "footer": "Endurance Hunters · {{dates}}"
   }
 }

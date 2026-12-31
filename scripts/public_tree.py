@@ -34,6 +34,27 @@ REVIEWED = {
     "docs/screenshots/my-morning-ru.png": (
         "681d82411ab3774b7471362add67997b18d1fb4d238229282945a41125668a24"
     ),
+    "docs/screenshots/rhythm-desktop-ru.png": (
+        "8a0deb8aee77d0d161a873fea2b39f37d4dac56eb4a3f0b47f9d00f7501bafb8"
+    ),
+    "docs/screenshots/rhythm-email-en.png": (
+        "fae9c15e428170035e1d8b1b2f5b3f3f730249dd9610fa83fe7a72d060b8468f"
+    ),
+    "docs/screenshots/rhythm-email-ru.png": (
+        "0c2a7b8296c166699204c465026046485dfde5dfb1626fed09d3e5e362efab4c"
+    ),
+    "docs/screenshots/rhythm-invite-preview-ru.png": (
+        "4521705c3b51c58f322cea5e5444d8d4effc79538dbd84ed60f7d7c768708776"
+    ),
+    "docs/screenshots/rhythm-mobile-ru.png": (
+        "21cce0bbce1d0e5c67d59fc49238d3d85d8d469f57652c60ff5449f0b84aaddb"
+    ),
+    "docs/screenshots/rhythm-poster-ru.png": (
+        "9d8543bedf11c04db3c7cb8c37f503c85302402cb20eb8ed60ac7ef2efb3ba2d"
+    ),
+    "docs/screenshots/rhythm-table-ru.png": (
+        "e7f854513577feb7dc229dbb98aa7820b8b1016980d64aa915327d92df5fb6d0"
+    ),
     "apps/api/tests/fixtures/run_relative.fit": (
         "ae893718b2d2ece417e74b272b78ed648e5346ce8de1722b04ac06110aeddcdd"
     ),

@@ -583,6 +583,12 @@ export type Club = {
 
 export type ChallengeMode = string;
 
+export type ChallengeLevel = {
+  days: number;
+  awarded?: boolean;
+  awarded_at?: string | null;
+};
+
 export type Challenge = {
   progress_value?: number | null;
   id: string;
@@ -599,6 +605,8 @@ export type Challenge = {
   draw_date: string | null;
   starts_on: string;
   ends_on: string;
+  levels?: ChallengeLevel[];
+  pilot_key?: string | null;
 };
 
 export type ChallengeEntry = {
@@ -611,12 +619,15 @@ export type ChallengeEntry = {
   sponsor_consent: boolean;
   unlocked_promo_code: string | null;
   unlocked_certificate_id: string | null;
+  awards?: number[];
 };
 
 export type LeaderboardRow = {
   athlete: string;
   progress_value: number;
   completed: boolean;
+  place?: number;
+  level?: number | null;
 };
 
 export type ChallengeDetail = {
@@ -644,6 +655,8 @@ export type PublicChallenge = {
   club: { name: string; timezone: string } | null;
   participant_count: number;
   leaderboard: LeaderboardRow[];
+  levels?: ChallengeLevel[];
+  pilot_key?: string | null;
 };
 
 export type AchievementCatalogItem = {

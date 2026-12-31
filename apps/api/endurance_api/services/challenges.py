@@ -8,6 +8,11 @@ ignores manual rows and provider imports without an archived original.
 ``moving_time_sec`` keeps time in motion apart from canonical elapsed
 ``duration_sec``: dedup still compares elapsed time, while a challenge scores
 what the athlete actually moved.
+
+``active_days`` is the minimal distinct-day mode: one point per local date
+with at least one eligible canonical activity, regardless of duration or how
+many sessions that day contains.  Optional levels and awards are stored
+separately; awards use a unique key so recomputation can never issue one twice.
 """
 
 from __future__ import annotations
@@ -21,11 +26,19 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, load_only
 
 from endurance_api.models.activity import Activity, ActivitySample, ActivitySourceLink
 from endurance_api.models.planning import PlannedWorkout
-from endurance_api.models.social import Challenge, ChallengeEntry, ChallengeMark, Club
+from endurance_api.models.social import (
+    Challenge,
+    ChallengeAward,
+    ChallengeEntry,
+    ChallengeLevel,
+    ChallengeMark,
+    Club,
+)
 from endurance_api.models.wellness import DailyWellnessLog, DeviceSourcePriority
 from endurance_api.services.ingestion import eligible_for_groups
 from endurance_api.services.workout_matching import (
@@ -60,6 +73,7 @@ class Score:
     day_value: float | None = None
     marked: bool = False
     has_marks: bool = False
+    raw_value: float | None = None
 
 
 def daily_scores(
@@ -207,7 +221,7 @@ def eligible_activities(
     timezone = zone or ZoneInfo(challenge.timezone)
     query = activity_query(athlete_id, challenge.starts_on, challenge.ends_on, timezone)
     query = query.where(Activity.exclude_from_analytics.is_(False))
-    if challenge.mode != "workouts" or challenge.sport_filter:
+    if challenge.mode not in ("workouts", "active_days") or challenge.sport_filter:
         query = query.where(Activity.sport.in_(allowed_sports(challenge)))
     if challenge.scope == "personal":
         query = query.where(Activity.start_at <= func.now())
@@ -237,6 +251,113 @@ def eligible_activities(
             )
         ]
     return eligible
+
+
+def level_days(db: Session, challenge: Challenge) -> list[int]:
+    """Configured active-day thresholds, ascending; empty for legacy modes."""
+    return list(
+        db.scalars(
+            select(ChallengeLevel.days)
+            .where(ChallengeLevel.challenge_id == challenge.id)
+            .order_by(ChallengeLevel.days)
+        ).all()
+    )
+
+
+def active_days_cap(challenge: Challenge, levels: Sequence[int] = ()) -> float:
+    """Credited active days stop at the target/top tier; extra dates stay history."""
+    return float(max([challenge.target_value, *levels]))
+
+
+def awards_for_athletes(
+    db: Session, challenge: Challenge, athletes: Sequence[UUID],
+) -> dict[UUID, dict[int, datetime]]:
+    """Award timestamps keyed by athlete and level days, for the given entries."""
+    result: dict[UUID, dict[int, datetime]] = {athlete: {} for athlete in athletes}
+    if not athletes or challenge.mode != "active_days":
+        return result
+    rows = db.execute(
+        select(ChallengeAward.athlete_id, ChallengeAward.days, ChallengeAward.awarded_at)
+        .where(
+            ChallengeAward.challenge_id == challenge.id,
+            ChallengeAward.athlete_id.in_(athletes),
+        )
+        .order_by(ChallengeAward.days)
+    ).all()
+    for athlete, days, awarded_at in rows:
+        result.setdefault(athlete, {})[days] = awarded_at
+    return result
+
+
+def issue_level_awards(
+    db: Session, challenge: Challenge, athlete_id: UUID, progress: float,
+) -> list[int]:
+    """Persist each reached level once. Safe under retries and concurrent calls."""
+    days = level_days(db, challenge)
+    earned = [day for day in days if progress >= day]
+    if not earned:
+        return []
+    for day in earned:
+        db.execute(
+            insert(ChallengeAward)
+            .values(
+                challenge_id=challenge.id,
+                owner_id=challenge.owner_id,
+                athlete_id=athlete_id,
+                days=day,
+            )
+            .on_conflict_do_nothing(index_elements=["challenge_id", "athlete_id", "days"])
+        )
+    db.flush()
+    return earned
+
+
+def _manual_activity_ids(db: Session, activity_ids: list[UUID]) -> set[UUID]:
+    """A manual row has an explicit manual source or no source link at all."""
+    if not activity_ids:
+        return set()
+    linked = set(
+        db.scalars(
+            select(ActivitySourceLink.activity_id).where(
+                ActivitySourceLink.activity_id.in_(activity_ids)
+            )
+        ).all()
+    )
+    explicit = set(
+        db.scalars(
+            select(ActivitySourceLink.activity_id).where(
+                ActivitySourceLink.activity_id.in_(activity_ids),
+                ActivitySourceLink.source == "manual",
+            )
+        ).all()
+    )
+    return explicit | (set(activity_ids) - linked)
+
+
+def active_day_map(
+    db: Session, challenge: Challenge, athlete_id: UUID, *, zone: ZoneInfo | None = None,
+) -> dict[date, bool]:
+    """Map local dates to whether a qualifying activity was entered manually.
+
+    Uses the exact same eligibility, privacy, indoor and optional device-file
+    filters as every other challenge mode.  Imported and manual rows follow the
+    same rules; manual days stay marked for honest display.
+    """
+    zone = zone or ZoneInfo(challenge.timezone)
+    activities = eligible_activities(db, challenge, athlete_id, zone=zone)
+    if not challenge.indoor_allowed:
+        children = _merged_children(db, [activity.id for activity in activities])
+        indoor = _indoor_ids(db, activities, children)
+        activities = [activity for activity in activities if activity.id not in indoor]
+    ids = [activity.id for activity in activities]
+    manual_ids = _manual_activity_ids(db, ids)
+    days: dict[date, bool] = {}
+    for activity in activities:
+        if activity.start_at is None:
+            continue
+        day = activity.start_at.astimezone(zone).date()
+        days[day] = days.get(day, False) or activity.id in manual_ids
+    return days
 
 
 def _recorded_ascent(db: Session, canonical_ids: list[UUID], *, personal: bool) -> float | None:
@@ -280,6 +401,18 @@ def _sport_score(
 ) -> Score:
     """Use the same eligible recordings and plan matches for both periods."""
     zone = ZoneInfo(challenge.timezone)
+    if challenge.mode == "active_days":
+        days = active_day_map(db, challenge, athlete_id, zone=zone)
+        levels = level_days(db, challenge)
+        cap = active_days_cap(challenge, levels)
+        raw = float(len(days))
+        as_of = datetime.now(zone).date()
+        selected = day or as_of
+        if selected < challenge.starts_on or selected > challenge.ends_on or selected > as_of:
+            day_value = None
+        else:
+            day_value = 1.0 if selected in days else 0.0
+        return Score(min(raw, cap), day_value, raw_value=raw)
     activities = eligible_activities(db, challenge, athlete_id, zone=zone)
     children_by_canonical = (
         _merged_children(db, [activity.id for activity in activities])
@@ -372,6 +505,7 @@ def recompute(db: Session, challenge: Challenge, entry: ChallengeEntry) -> Chall
             if "{athlete}" not in template:
                 code = f"{code}-{token}" if code else token
             entry.unlocked_promo_code = code or None
+    issue_level_awards(db, challenge, entry.athlete_id, entry.progress_value)
     entry.updated_at = datetime.now(UTC)
     db.flush()
     return entry
@@ -429,8 +563,33 @@ def contributions(
         .where(ChallengeEntry.challenge_id == challenge.id)
         .order_by(ChallengeEntry.joined_at, ChallengeEntry.id)
     ).all()
-    scores = current_scores(db, challenge, [uid for uid, _ in entries], day=day)
     rows: list[dict[str, object]] = []
+    if challenge.mode == "active_days":
+        zone = ZoneInfo(challenge.timezone)
+        as_of = datetime.now(zone).date()
+        levels = level_days(db, challenge)
+        cap = active_days_cap(challenge, levels)
+        day_maps = {
+            uid: active_day_map(db, challenge, uid, zone=zone) for uid, _ in entries
+        }
+        totals = [min(float(len(day_maps[uid])), cap) for uid, _ in entries]
+        for number, (uid, nickname) in enumerate(entries, 1):
+            days = day_maps[uid]
+            total = totals[number - 1]
+            visible_day = challenge.starts_on <= day <= challenge.ends_on and day <= as_of
+            day_value: int | None = None if not visible_day else (1 if day in days else 0)
+            row: dict[str, object] = {
+                "number": number, "nickname": nickname, "me": uid == actor,
+                "day_value": day_value, "total_value": total,
+                "manual": bool(day in days and days[day]),
+                "has_manual": any(days.values()),
+            }
+            if levels:
+                row["level"] = max((level for level in levels if level <= total), default=None)
+                row["place"] = 1 + sum(other > total for other in totals)
+            rows.append(row)
+        return rows
+    scores = current_scores(db, challenge, [uid for uid, _ in entries], day=day)
     for number, (uid, nickname) in enumerate(entries, 1):
         score = scores[uid]
         value = score.day_value
@@ -460,19 +619,23 @@ def _participant_alias(challenge: Challenge, athlete_id: UUID) -> str:
 
 
 def leaderboard(
-    challenge: Challenge, scores: dict[UUID, Score],
+    challenge: Challenge, scores: dict[UUID, Score], *, levels: Sequence[int] = (),
 ) -> list[dict[str, object]]:
     if challenge.scope == "personal" or challenge.scoring == "team":
         return []
     ordered = sorted(scores.items(), key=lambda pair: -pair[1].value)
-    return [
-        {
+    rows: list[dict[str, object]] = []
+    for uid, score in ordered[:10]:
+        row: dict[str, object] = {
             "athlete": _participant_alias(challenge, uid),
             "progress_value": round(score.value, 2),
             "completed": score.value >= challenge.target_value,
         }
-        for uid, score in ordered[:10]
-    ]
+        if levels:
+            row["place"] = 1 + sum(other.value > score.value for other in scores.values())
+            row["level"] = max((level for level in levels if score.value >= level), default=None)
+        rows.append(row)
+    return rows
 
 
 def participants(db: Session, challenge: Challenge) -> list[UUID]:
@@ -485,11 +648,12 @@ def participants(db: Session, challenge: Challenge) -> list[UUID]:
 
 def entry_out(
     challenge: Challenge, entry: ChallengeEntry, progress: float | None = None,
+    *, levels: Sequence[int] = (), awards: Sequence[int] = (),
 ) -> dict[str, object]:
     value = entry.progress_value if progress is None else progress
     completed = value >= challenge.target_value
     show_reward = completed and entry.sponsor_consent
-    return {
+    result: dict[str, object] = {
         "challenge_id": challenge.id,
         "athlete_id": entry.athlete_id,
         "mode": challenge.mode,
@@ -500,6 +664,9 @@ def entry_out(
         "unlocked_promo_code": entry.unlocked_promo_code if show_reward else None,
         "unlocked_certificate_id": entry.unlocked_certificate_id if show_reward else None,
     }
+    if levels:
+        result["awards"] = sorted(set(awards))
+    return result
 
 
 def public_finishes(db: Session, athlete_id: UUID) -> Iterator[UUID]:
@@ -525,11 +692,12 @@ def public_showcase(db: Session, slug: str) -> dict[str, object] | None:
     club = db.get(Club, challenge.club_id)
     athletes = participants(db, challenge)
     scores = current_scores(db, challenge, athletes) if challenge.scoring == "individual" else {}
+    levels = level_days(db, challenge)
     now = datetime.now(UTC)
     draw_in_seconds: int | None = None
     if challenge.draw_date is not None:
         draw_in_seconds = max(0, int((challenge.draw_date - now).total_seconds()))
-    return {
+    result: dict[str, object] = {
         "id": challenge.id,
         "slug": challenge.slug,
         "name": challenge.name,
@@ -546,5 +714,10 @@ def public_showcase(db: Session, slug: str) -> dict[str, object] | None:
         "ends_on": challenge.ends_on,
         "club": None if club is None else {"name": club.name, "timezone": club.timezone},
         "participant_count": len(athletes),
-        "leaderboard": leaderboard(challenge, scores),
+        "leaderboard": leaderboard(challenge, scores, levels=levels),
     }
+    if levels:
+        result["levels"] = [{"days": days} for days in levels]
+    if challenge.pilot_key is not None:
+        result["pilot_key"] = challenge.pilot_key
+    return result
