@@ -3475,7 +3475,7 @@
       "sections": [
         {
           "title": "Working with a coach or a small training pod",
-          "body": "TrainingPeaks remains the standard if you rely on its commercial plan marketplace. If you train independently, share accountability in a 2–6 person group, or split coaching across swim, bike, and run specialists, Endurance Hunters provides co-coach roles, opt-in health diary permissions with instant revocation, and zero per-athlete charges."
+          "body": "TrainingPeaks remains the standard if you rely on its commercial plan marketplace. If you train independently, share accountability in a 2–6 person group, or split coaching across swim, bike, and run specialists, Endurance Hunters lets athletes start in the ready-made web service with zero setup, or self-host and customize the open AGPL-3.0 Core for their own club — with co-coach roles and instant health-diary revocation. Paid managed-cloud conveniences (/ee) stay separate from the open core."
         },
         {
           "title": "Triathlon planning without double-counting volume",
@@ -3568,7 +3568,7 @@
       "sections": [
         {
           "title": "Stack architecture and memory footprint",
-          "body": "The default docker-compose.yml runs three containers: PostgreSQL 17 + TimescaleDB (256 MB limit), Python 3.13 FastAPI with the Rust endurance_core module (176 MB), and Caddy serving the static PWA (48 MB). Background jobs use PostgreSQL SKIP LOCKED, so Redis is not required for self-hosting. HTTP binds to 127.0.0.1:8080 by default."
+          "body": "The default docker-compose.yml runs three containers: PostgreSQL 17 + TimescaleDB (256 MB limit), Python 3.13 FastAPI with the Rust endurance_core module (176 MB), and Caddy serving the static PWA (48 MB). Background jobs use PostgreSQL SKIP LOCKED, so Redis is not required for self-hosting. If you prefer not to manage servers or code, you can use the ready-made online service instead. Self-hosting with Docker is for athletes and clubs who want direct control over their PostgreSQL data and the freedom to modify the AGPL-3.0 Core. HTTP binds to 127.0.0.1:8080 by default."
         },
         {
           "title": "Three steps to first boot",
@@ -3585,7 +3585,7 @@
         },
         {
           "title": "Backups and honest self-host boundaries",
-          "body": "Take a PostgreSQL dump before upgrades and keep a copy of your raw activity files off-server. Under the Open-Core boundary, everything athletic, planning, coaching, pods, and MCP is 100% AGPL-3.0 with no artificial limits, while 1-click vendor OAuth relays for Wahoo/COROS/Oura/WHOOP are not included in self-host — use file imports, the Intervals.icu bridge, or personal Garmin sync."
+          "body": "Take a PostgreSQL dump before upgrades and keep a copy of your raw activity files off-server. Under the Open-Core boundary, the AGPL-3.0 Core covers the diary, physiology, planning, pods, coach workspace, and MCP and can be modified freely, whereas the hosted Cloud layer (/ee — managed hosting, 1-click vendor OAuth for Wahoo/COROS/Oura/WHOOP, and billing) is proprietary and excluded from self-host. Security hardening and updates for a self-hosted server remain the operator's responsibility."
         }
       ],
       "action": "Migrate your Strava archive",
@@ -3757,7 +3757,7 @@
       "sections": [
         {
           "title": "Endurance Hunters for owning your files and season plan",
-          "body": "If you have a Strava ZIP archive or FIT, GPX, and TCX files from your watch, Endurance Hunters decodes them with a pure Rust core (no proprietary Garmin FIT SDK) and keeps missing sensor samples as null instead of zeros. Going the other way, planned workouts pass a watch compatibility matrix (Garmin, Wahoo, COROS, Suunto, Apple Watch) and export to FIT, ZWO, ERG, MRC, or ICS. The open core is AGPL-3.0-only with zero per-athlete fees and free OAuth 2.1 MCP.",
+          "body": "If you have a Strava ZIP archive or FIT, GPX, and TCX files from your watch, Endurance Hunters decodes them with a pure Rust core (no proprietary Garmin FIT SDK) and keeps missing sensor samples as null instead of zeros. Going the other way, planned workouts pass a watch compatibility matrix (Garmin, Wahoo, COROS, Suunto, Apple Watch) and export to FIT, ZWO, ERG, MRC, or ICS. Everyday athletes do not need to code: you can use the ready-made online service (including the guest demo on the home page). When you want data ownership or custom workflows, you can self-host and modify the AGPL-3.0 Core via Docker; hosted Cloud convenience (/ee — managed hosting and partner OAuth relays) is a separate proprietary layer, not open source.",
           "link": "Inspect or convert a FIT/GPX/TCX file in your browser"
         },
         {
@@ -3774,7 +3774,7 @@
         },
         {
           "title": "Honest Endurance Hunters v0.1 limitations",
-          "body": "Check what matters to you today before migrating: v0.1 is a web PWA (no native mobile app or live BLE/ANT+ recording yet), does not track shoe/chain wear or predict race finish times, and 1-click vendor OAuth relays for Wahoo/COROS/Oura/WHOOP are not part of the self-hosted open core (self-host uses file imports, the Intervals.icu bridge, and personal Garmin sync).",
+          "body": "Check what matters to you today before migrating: v0.1 is a web PWA (no native mobile app or live BLE/ANT+ recording yet), does not track shoe/chain wear or predict race finish times, and managed hosting plus 1-click vendor OAuth relays for Wahoo/COROS/Oura/WHOOP belong to the proprietary hosted Cloud (/ee) rather than the open-source self-host build (the AGPL-3.0 Core uses file imports, the Intervals.icu bridge, and personal Garmin sync).",
           "link": "Step-by-step Docker Compose setup guide"
         },
         {
@@ -3839,7 +3839,7 @@
       "sections": [
         {
           "title": "Cloud SaaS vs AGPL-3.0 self-hosted architecture",
-          "body": "Intervals.icu offers 1,200+ cloud integrations, custom Plotly JS charts, and a large forum, but you cannot inspect its backend or host it on your own server. Endurance Hunters is AGPL-3.0-only: your PostgreSQL + TimescaleDB database and raw files stay on your machine, and the deterministic 1 Hz physiology engine (NP, TSS, 13-window MMP, W'bal, decoupling, Durability) runs in pure Rust without the proprietary Garmin FIT SDK."
+          "body": "Intervals.icu offers 1,200+ cloud integrations, custom Plotly JS charts, and a large forum, but you cannot inspect its backend or host it on your own server. With Endurance Hunters you can start immediately in the ready-made online service without coding, or self-host and customize the public AGPL-3.0 Core: your PostgreSQL + TimescaleDB database and raw files stay under your control, and the deterministic 1 Hz engine (NP, TSS, 13-window MMP, W'bal, decoupling, Durability) runs in pure Rust without the proprietary Garmin FIT SDK. Only the optional hosted Cloud convenience layer (/ee) is proprietary."
         },
         {
           "title": "A calm morning screen separated from deep charts",
