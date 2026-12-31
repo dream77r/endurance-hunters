@@ -1,10 +1,14 @@
 import { apiRequest } from "./api";
-import type { ScheduledSession, Week } from "./components/TrainingWeek";
+import type { CalendarActivity, ScheduledSession, Week, WorkoutCompliance } from "./components/TrainingWeek";
 import { isoDayOffset } from "./format";
 
 type Session = { sport: string; id: string; owner: string; plan_id: string; name: string; dsl: string; version: string };
 export type MorningSession = Session & {
-  duration_sec?: number | null; done?: boolean; tomorrow?: ScheduledSession[];
+  duration_sec?: number | null;
+  done?: boolean;
+  matched_activity?: CalendarActivity | null;
+  compliance?: WorkoutCompliance | null;
+  tomorrow?: ScheduledSession[];
 };
 type Day = Week["days"][number];
 
@@ -13,9 +17,15 @@ function available(day: Day, session: ScheduledSession) {
     && !day.matches?.some(m => m.workout_id === session.id);
 }
 
-export function calendarWeek(date: string, timezone: string, plan_id?: string) {
+export function calendarWeek(
+  date: string,
+  timezone: string,
+  plan_id?: string,
+  options?: { includeCompliance?: boolean },
+) {
   const params = new URLSearchParams({ date, timezone });
   if (plan_id) params.set("plan_id", plan_id);
+  if (options?.includeCompliance) params.set("include_compliance", "true");
   return apiRequest<Week>("/calendar/week?" + params).catch(() => null);
 }
 
@@ -24,16 +34,28 @@ export async function morningSessions(date: string, timezone: string): Promise<M
   const sessions = await apiRequest<Session[]>("/calendar/sessions?date=" + date).catch(() => null);
   if (!Array.isArray(sessions)) return null;
   const plans = [...new Set(sessions.map(s => s.plan_id))];
-  const weeks = await Promise.all(plans.map(id => calendarWeek(date, timezone, id)));
+  const weeks = await Promise.all(
+    plans.map(id => calendarWeek(date, timezone, id, { includeCompliance: true })),
+  );
   return sessions.map(session => {
     const week = weeks.find(w => w?.plan?.id === session.plan_id && w?.owner === session.owner);
     const today = week?.days.find(d => d.date === date);
     const tomorrow = week?.days.find(d => d.date === isoDayOffset(date, 1));
     const slot = today?.planned.find(s => s.id === session.id);
     if (!today || !slot || slot.version !== session.version) return session;
+    const match = today.matches?.find(m => m.workout_id === session.id);
+    const matchedActivity = match
+      ? (today.actual.find(a => a.id === match.activity_id) ?? null)
+      : null;
     const done = !available(today, slot);
-    return { ...session, duration_sec: slot.duration_sec, done,
-      tomorrow: done ? undefined : tomorrow?.planned.filter(s => available(tomorrow, s)) ?? [] };
+    return {
+      ...session,
+      duration_sec: slot.duration_sec,
+      done,
+      matched_activity: matchedActivity,
+      compliance: match?.compliance ?? null,
+      tomorrow: done ? undefined : tomorrow?.planned.filter(s => available(tomorrow, s)) ?? [],
+    };
   });
 }
 
