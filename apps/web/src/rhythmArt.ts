@@ -19,6 +19,7 @@ export type RhythmPosterData = {
   levels: RhythmPosterLevel[];
   cta: string;
   url: string;
+  localLabel: string;
   privacy: string;
   footer: string;
 };
@@ -177,9 +178,10 @@ export async function drawRhythmPoster(
   ctx.fillText(data.cta + " →", width / 2, ctaY + 67);
 
   ctx.fillStyle = "#B7B9C5";
-  const urlSize = fitFont(ctx, data.url, 880, 25);
+  const urlText = data.localLabel ? data.url + "  ·  " + data.localLabel : data.url;
+  const urlSize = fitFont(ctx, urlText, 880, 25);
   ctx.font = `500 ${urlSize}px ${mono}`;
-  ctx.fillText(data.url, width / 2, ctaY + 166);
+  ctx.fillText(urlText, width / 2, ctaY + 166);
 
   ctx.textAlign = "left";
   const privacy = wrapLines(ctx, data.privacy, 920, 23);

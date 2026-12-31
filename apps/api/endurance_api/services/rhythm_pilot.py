@@ -90,6 +90,32 @@ def _find_pilot(db: Session) -> Challenge | None:
     )
 
 
+def _unmarked_pilot_candidates(db: Session) -> list[Challenge]:
+    rows = db.scalars(
+        select(Challenge)
+        .where(
+            Challenge.pilot_key.is_(None),
+            Challenge.mode == PILOT_MODE,
+            Challenge.scoring == "individual",
+            Challenge.scope == "group",
+            Challenge.club_id.is_(None),
+            Challenge.target_value == PILOT_TARGET,
+            Challenge.starts_on == PILOT_STARTS_ON,
+            Challenge.ends_on == PILOT_ENDS_ON,
+            Challenge.name.in_((PILOT_NAME, "Find your rhythm")),
+            Challenge.sport_filter.is_(None),
+            Challenge.indoor_allowed.is_(True),
+            Challenge.require_device_file.is_(False),
+            Challenge.reward_type.is_(None),
+        )
+        .order_by(Challenge.created_at, Challenge.id)
+    ).all()
+    return [
+        challenge for challenge in rows
+        if challenge_service.level_days(db, challenge) == list(PILOT_LEVELS)
+    ]
+
+
 def _existing_result(existing: Challenge, payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "action": "existing",
@@ -136,6 +162,15 @@ def ensure_pilot(
         name=name, description=description, scope=scope, club_id=club_id,
         timezone=resolved_timezone,
     )
+    candidates = _unmarked_pilot_candidates(db)
+    if len(candidates) == 1:
+        return _existing_result(candidates[0], payload)
+    if len(candidates) > 1:
+        return {
+            "action": "ambiguous",
+            "payload": payload,
+            "message": "Multiple existing pilot-like challenges; nothing was changed or created.",
+        }
     try:
         zone = ZoneInfo(resolved_timezone)
     except (ValueError, ZoneInfoNotFoundError) as exc:

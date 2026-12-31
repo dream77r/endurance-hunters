@@ -4,7 +4,7 @@ import i18n from "../i18n";
 import { clearSessionToken } from "../authSession";
 import { CommunityPage } from "../pages/CommunityPage";
 import { PublicChallengePage } from "../pages/PublicChallengePage";
-import { canonicalPublicOrigin, challengeInviteUrl } from "../rhythm";
+import { canonicalPublicOrigin, challengeInviteLink } from "../rhythm";
 
 const base = {
   id: "ritm", club_id: null, slug: "ritm", name: "Войти в ритм", description: null,
@@ -45,7 +45,8 @@ const preview = {
   telegram: { text: "<b>Войти в ритм</b>", parse_mode: "HTML", disable_web_page_preview: true },
 };
 
-function openGoal(overrides: Record<string, unknown> = {}) {
+function openGoal(overrides: Record<string, unknown> = {}, configuredOrigin = "https://preview.test") {
+  vi.stubEnv("VITE_PUBLIC_ORIGIN", configuredOrigin);
   let joined = false;
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetcher = vi.fn(async (input: string, init: RequestInit = {}) => {
@@ -91,6 +92,7 @@ function openGoal(overrides: Record<string, unknown> = {}) {
 
 afterEach(async () => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   history.replaceState(null, "", "/");
   clearSessionToken();
   localStorage.clear();
@@ -133,7 +135,7 @@ it("loads the in-app, email and Telegram invitation previews without sending any
   const previewRequest = requests.find(request => request.url.includes("/invite-preview"));
   expect(previewRequest?.method).toBe("GET");
   expect(previewRequest?.url).toContain("locale=ru");
-  expect(previewRequest?.url).toContain("url=https%3A%2F%2Fendurance-hunters.org");
+  expect(previewRequest?.url).toContain("url=https%3A%2F%2Fpreview.test");
   expect(screen.getByText(/Предпросмотр\. Письма и сообщения не отправляются/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Письмо" }));
   expect(await screen.findByTitle("Войти в ритм · 1–10 января 2027")).toBeInTheDocument();
@@ -162,10 +164,35 @@ it("keeps a custom active-days challenge title and can use a canonical poster li
   expect(screen.getByText(/1–10 мая|1 May|May/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Поделиться постером" })).toBeVisible();
 
-  const local = { protocol: "http:", hostname: "127.0.0.1", origin: "http://127.0.0.1:4173" };
-  expect(canonicalPublicOrigin(local, "")).toBe("https://endurance-hunters.org");
-  expect(canonicalPublicOrigin({ protocol: "https:", hostname: "endurance-hunters.ru", origin: "https://endurance-hunters.ru" }, "")).toBe("https://endurance-hunters.ru");
-  expect(challengeInviteUrl({ id: "ritm", scope: "group" }, local, "")).toBe("https://endurance-hunters.org/community?goal=ritm");
+  const local = { protocol: "http:", hostname: "localhost", origin: "http://localhost:8080" };
+  expect(canonicalPublicOrigin(local, "")).toBe("http://localhost:8080");
+  expect(challengeInviteLink({ id: "ritm", scope: "group" }, local, "")).toEqual({
+    url: "http://localhost:8080/community?goal=ritm", local: true,
+  });
+  expect(challengeInviteLink({ id: "ritm", scope: "group" }, local, "https://diary.example")).toEqual({
+    url: "https://diary.example/community?goal=ritm", local: false,
+  });
+  const lan = { protocol: "http:", hostname: "192.168.1.20", origin: "http://192.168.1.20:8080" };
+  expect(challengeInviteLink({ id: "ritm", scope: "group" }, lan, "")).toEqual({
+    url: "http://192.168.1.20:8080/community?goal=ritm", local: true,
+  });
+  expect(canonicalPublicOrigin(
+    { protocol: "https:", hostname: "endurance-hunters.ru", origin: "https://endurance-hunters.ru" }, "",
+  )).toBe("https://endurance-hunters.ru");
+  expect(canonicalPublicOrigin(
+    { protocol: "https:", hostname: "endurance-hunters.org", origin: "https://endurance-hunters.org" }, "",
+  )).toBe("https://endurance-hunters.org");
+});
+
+it("keeps a local self-host link on its own origin and marks it local", async () => {
+  const { requests } = openGoal({}, "");
+  await screen.findByRole("heading", { name: "Войти в ритм" });
+  expect(screen.getByText("Локальная ссылка · только этот адрес")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Приглашение/ }));
+  await waitFor(() => expect(requests.some(request => request.url.includes("/invite-preview"))).toBe(true));
+  const previewRequest = requests.find(request => request.url.includes("/invite-preview"));
+  expect(previewRequest?.url).toContain("url=http%3A%2F%2Flocalhost");
+  expect(previewRequest?.url).not.toContain("endurance-hunters.org");
 });
 
 it("public club page shows tiers and lets a signed-in athlete join", async () => {

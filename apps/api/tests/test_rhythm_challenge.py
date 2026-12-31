@@ -318,6 +318,7 @@ def test_pilot_payload_dry_run_and_future_metrics(client, signup, database) -> N
     assert created.json()["starts_on"] == "2027-01-01"
     assert [level["days"] for level in created.json()["levels"]] == [3, 5, 7]
     assert created.json()["mode"] == "active_days"
+    assert client.delete(f"{CHALLENGES}/{created.json()['id']}", headers=me).status_code == 204
 
 
 def test_pilot_ensure_refuses_backdating_without_writes(database, monkeypatch) -> None:
@@ -496,3 +497,29 @@ def test_custom_active_days_shape_is_not_the_seasonal_pilot(client, signup) -> N
         assert "Find your rhythm" not in data["email"]["subject"]
     assert rhythm_pilot.is_pilot_shape("active_days", [3, 5, 7]) is False
     assert rhythm_pilot.is_pilot_shape("active_days", [3, 5, 7], "ritm_2027") is True
+
+
+def test_ensure_pilot_refuses_ambiguous_lookalikes_without_writes(
+    client, signup, database
+) -> None:
+    owner, me = signup("rhythm-ambiguous")
+    lookalikes = [
+        create(client, me, name="Войти в ритм", starts_on="2027-01-01", ends_on="2027-01-10")
+        for _ in range(2)
+    ]
+    ids = [item["id"] for item in lookalikes]
+    with Session(database) as db:
+        result = rhythm_pilot.ensure_pilot(
+            db, UUID(owner), dry_run=False,
+            now=datetime(2026, 12, 31, 12, 0, tzinfo=UTC),
+        )
+        assert result["action"] == "ambiguous"
+        assert db.execute(
+            text("SELECT count(*) FROM challenges WHERE id = ANY(:ids)"),
+            {"ids": ids},
+        ).scalar() == 2
+        assert db.execute(
+            text("SELECT count(*) FROM challenges WHERE pilot_key='ritm_2027'")
+        ).scalar() == 0
+        db.execute(text("DELETE FROM challenges WHERE id = ANY(:ids)"), {"ids": ids})
+        db.commit()
