@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from endurance_api.models.activity import Activity, ActivitySample
 from endurance_api.models.planning import ThresholdVersion
-from endurance_api.services import ingestion, planning
+from endurance_api.services import ingestion, interval_breakdown, planning, workout_dsl
 from endurance_api.services.power_peaks import EXTENDED_WINDOWS_SEC, WINDOWS_SEC, power_peaks
 
 if TYPE_CHECKING:
@@ -243,6 +243,23 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
         if measured_hr and hr_zone_basis is None:
             warnings.append("missing_hr_threshold")
 
+    dsl_thresholds = workout_dsl.Thresholds(
+        ftp_watts=ftp_watts,
+        threshold_hr_bpm=dated.threshold_hr_bpm if dated else None,
+        max_hr_bpm=dated.max_hr_bpm if dated else None,
+        running_threshold_hr_bpm=dated.running_threshold_hr_bpm if dated else None,
+        running_max_hr_bpm=dated.running_max_hr_bpm if dated else None,
+        cycling_threshold_hr_bpm=dated.cycling_threshold_hr_bpm if dated else None,
+        cycling_max_hr_bpm=dated.cycling_max_hr_bpm if dated else None,
+        swimming_threshold_hr_bpm=dated.swimming_threshold_hr_bpm if dated else None,
+        swimming_max_hr_bpm=dated.swimming_max_hr_bpm if dated else None,
+        css_mps=dated.css_mps if dated else None,
+        threshold_pace_sec_km=pace,
+    )
+    breakdown = interval_breakdown.activity_interval_breakdown(
+        db, activity, rows, dsl_thresholds
+    )
+
     return {
         "threshold_date": day,
         "analytics_threshold_date": activity.analytics_threshold_date,
@@ -276,6 +293,7 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
         "drift_pct": drift,
         "samples": len(rows),
         "warnings": warnings,
+        "interval_breakdown": breakdown,
     }
 
 
