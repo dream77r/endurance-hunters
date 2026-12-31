@@ -37,11 +37,17 @@ ${urls}
   await writeFile("dist/robots.txt", `User-agent: GPTBot
 Disallow: /
 
-User-agent: *
-Allow: /
+User-agent: OAI-SearchBot
 Disallow: /api/
 Disallow: /mcp/
 Disallow: /oauth/
+Allow: /
+
+User-agent: *
+Disallow: /api/
+Disallow: /mcp/
+Disallow: /oauth/
+Allow: /
 ${origin ? "\nSitemap: " + origin + "/sitemap.xml\n" : ""}`);
 } finally {
   await server.close();

@@ -28,7 +28,7 @@ export function IntegrationsPage() {
     ["CasaOS · Runtipi · Coolify · GHCR", "selfhosted", "manual", repo + "/tree/main/deploy/selfhosted"],
     ["AI Coach Benchmark & Dataset", "benchmark", "manual", repo + "/tree/main/benchmarks/ai-coach"],
     [t("hub.browser"), "browserBody", "manual", sources + "browser"],
-    ["Raycast", "raycast", "manual", "https://github.com/dream77r/extensions/tree/endurance-hunters/extensions/endurance-hunters"],
+    ["Raycast", "raycast", "raycastAction", "https://www.raycast.com/igor_dream/endurance-hunters"],
     ["VS Code", "vscode", "manual", sources + "vscode"],
     ["Garmin Connect IQ", "garmin", "manual", sources + "connect-iq"],
     ["Python SDK", "sdk", "manual", sources + "sdk"],

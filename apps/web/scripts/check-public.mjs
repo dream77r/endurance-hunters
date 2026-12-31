@@ -61,7 +61,8 @@ try {
   assert.match(robots.headers.get("content-type"), /^text\/plain/);
   const rules = await robots.text();
   assert.match(rules, /User-agent: GPTBot\nDisallow: \/\n/);
-  assert.match(rules, /User-agent: \*\nAllow: \/\nDisallow: \/api\/\nDisallow: \/mcp\/\nDisallow: \/oauth\/\n/);
+  assert.match(rules, /User-agent: OAI-SearchBot\nDisallow: \/api\/\nDisallow: \/mcp\/\nDisallow: \/oauth\/\nAllow: \/\n/);
+  assert.match(rules, /User-agent: \*\nDisallow: \/api\/\nDisallow: \/mcp\/\nDisallow: \/oauth\/\nAllow: \/\n/);
   if (origin) {
     assert.ok(rules.includes("Sitemap: " + origin + "/sitemap.xml"));
     const xml = await get("/sitemap.xml");
