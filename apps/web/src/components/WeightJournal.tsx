@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, apiRequest, type ThresholdVersion } from "../api";
 import { isoDayOffset, todayIso } from "../format";
@@ -16,6 +16,74 @@ type SyncOut = {
 };
 const byDate = (a: Row, b: Row) => a.effective_from.localeCompare(b.effective_from);
 
+const NICE_STEPS = [0.5, 1, 2, 2.5, 5, 10, 20, 50];
+
+export function computeWeightYScale(low: number, high: number): {
+  min: number;
+  max: number;
+  ticks: number[];
+} {
+  if (!Number.isFinite(low) || !Number.isFinite(high)) {
+    return { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
+  }
+  if (low === high) {
+    const center = Math.round(low);
+    const min = Math.max(0, center - 2);
+    const max = min + 4;
+    return { min, max, ticks: [min, min + 1, min + 2, min + 3, max] };
+  }
+  const rawSpan = high - low;
+  const pad = Math.max(0.2, rawSpan * 0.08);
+  const targetLow = Math.max(0, low - pad);
+  const targetHigh = high + pad;
+  const idealStep = (targetHigh - targetLow) / 4;
+  let step = NICE_STEPS.find(s => s >= idealStep) ?? Math.ceil(idealStep / 10) * 10;
+  const buildTicks = (s: number) => {
+    const min = Math.max(0, Math.floor(targetLow / s) * s);
+    const max = Math.max(min + s, Math.ceil(targetHigh / s) * s);
+    const ticks: number[] = [];
+    for (let v = min; v <= max + s * 0.01; v += s) {
+      ticks.push(Math.round(v * 100) / 100);
+    }
+    return { min, max, ticks };
+  };
+  let result = buildTicks(step);
+  if (result.ticks.length > 6) {
+    step = NICE_STEPS.find(s => s > step) ?? step * 2;
+    result = buildTicks(step);
+  }
+  return result;
+}
+
+function formatAxisDate(iso: string, locale: string, spanDays: number): string {
+  const dt = new Date(`${iso}T12:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return iso;
+  if (spanDays > 380) {
+    return new Intl.DateTimeFormat(locale, { month: "short", year: "2-digit", timeZone: "UTC" })
+      .format(dt)
+      .replace(/\.$/, "");
+  }
+  if (spanDays > 180) {
+    return new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" })
+      .format(dt)
+      .replace(/\.$/, "");
+  }
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" })
+    .format(dt)
+    .replace(/\.$/, "");
+}
+
+function formatFullDate(iso: string, locale: string): string {
+  const dt = new Date(`${iso}T12:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(dt);
+}
+
 function WeightHistory({
   rows,
   days,
@@ -30,6 +98,8 @@ function WeightHistory({
   onSyncGarmin: (syncDays: number) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const gradientId = useId();
+  const [activeDate, setActiveDate] = useState<string | null>(null);
   const today = todayIso();
   const start = days ? isoDayOffset(today, 1 - days) : rows[0].effective_from;
   const period = rows.filter(row => row.effective_from >= start);
@@ -41,30 +111,74 @@ function WeightHistory({
     ? week.reduce((sum, row) => sum + row.value, 0) / week.length
     : null;
   const syncDays = days || 365;
-  const fmt = (n: number) => n.toLocaleString(i18n.language, { maximumFractionDigits: 2 });
+  const fmt = (n: number, maxDigits = 2) =>
+    n.toLocaleString(i18n.language, { maximumFractionDigits: maxDigits });
   const kg = (n: number) => fmt(n) + " " + t("weightLog.kg");
   const values = period.map(row => row.value);
-  const low = Math.min(...values), high = Math.max(...values);
-  const delta = values[values.length - 1] - values[0];
-  const span = Math.max(86400000, Date.parse(today) - Date.parse(start));
+  const low = values.length ? Math.min(...values) : 0;
+  const high = values.length ? Math.max(...values) : 0;
+  const delta = values.length > 1 ? values[values.length - 1] - values[0] : 0;
+
+  const W = 360;
+  const H = 176;
+  const padL = 40;
+  const padR = 14;
+  const padT = 14;
+  const padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const startMs = Date.parse(start);
+  const endMs = Date.parse(today);
+  const spanMs = Math.max(86400000, endMs - startMs);
+  const spanDays = Math.max(1, Math.round(spanMs / 86400000));
+  const yScale = computeWeightYScale(low, high);
+  const ySpan = Math.max(0.1, yScale.max - yScale.min);
+  const xAt = (ms: number) => padL + ((ms - startMs) / spanMs) * plotW;
+  const yAt = (val: number) => padT + ((yScale.max - val) / ySpan) * plotH;
+
   const points = period.map(row => ({
-    x: 6 + 288 * (Date.parse(row.effective_from) - Date.parse(start)) / span,
-    y: 48 - 76 * (row.value - (low + high) / 2) / Math.max(1, high - low),
+    x: xAt(Date.parse(row.effective_from)),
+    y: yAt(row.value),
     row,
   }));
+
+  const xTickCount = spanDays > 180 ? 5 : 4;
+  const xTicks = Array.from({ length: xTickCount }, (_, idx) => {
+    const ratio = idx / (xTickCount - 1);
+    const ms = startMs + ratio * spanMs;
+    const iso = new Date(ms).toISOString().slice(0, 10);
+    return {
+      x: padL + ratio * plotW,
+      label: formatAxisDate(iso, i18n.language, spanDays),
+      anchor: idx === 0 ? "start" : idx === xTickCount - 1 ? "end" : "middle",
+    } as const;
+  });
+
+  const linePath = points
+    .map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(" ");
+  const areaPath =
+    points.length > 1
+      ? `${linePath} L${points[points.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} ` +
+        `L${points[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+      : "";
+  const activePoint = activeDate ? points.find(p => p.row.effective_from === activeDate) ?? null : null;
+  const dotRadius = points.length > 20 ? 2.4 : 3.2;
+
   const meanLabel = days === 7
     ? t("weightLog.mean")
     : days
       ? t("weightLog.meanDays", { n: days })
       : t("weightLog.meanAll");
 
-  return <div className="grid gap-2 border-t border-[var(--eh-border)] pt-3 text-sm">
-    {periodMean !== null && <div>{meanLabel} <strong>{kg(periodMean)}</strong></div>}
+  return <div className="grid gap-2.5 border-t border-[var(--eh-border)] pt-3 text-sm">
+    {periodMean !== null && <div>{meanLabel} <strong className="tabular-nums">{kg(periodMean)}</strong></div>}
     {days !== 7 && weekMean !== null && period.length > week.length && (
-      <div className={MUTED}>{t("weightLog.mean")} <strong>{kg(weekMean)}</strong></div>
+      <div className={MUTED}>{t("weightLog.mean")} <strong className="tabular-nums">{kg(weekMean)}</strong></div>
     )}
     <select className={INPUT} aria-label={t("weightLog.period")} value={days}
-      onChange={event => setDays(Number(event.target.value))}>
+      onChange={event => { setActiveDate(null); setDays(Number(event.target.value)); }}>
       {[7, 30, 90, 365, 0].map(n => <option key={n} value={n}>
         {n ? t("weightLog.days", { n }) : t("weightLog.all")}
       </option>)}
@@ -73,23 +187,199 @@ function WeightHistory({
       {t("weightLog.syncHistory", { n: syncDays })}
     </button>
     {period.length === 0 ? <p className={MUTED}>{t("weightLog.empty")}</p> : <>
-      <svg role="img" aria-label={t("weightLog.chart")} viewBox="0 0 300 96" className="w-full">
-        {[10, 48, 86].map(y => <path key={y} d={`M6 ${y}H294`} stroke="var(--eh-border)" />)}
-        <polyline fill="none" stroke="var(--eh-salmon)" strokeWidth="2"
-          points={points.map(p => p.x + "," + p.y).join(" ")} />
-        {points.map(({ x, y, row }) => <circle key={row.effective_from} cx={x} cy={y}
-          r="3" fill="currentColor"><title>{row.effective_from} · {kg(row.value)}</title></circle>)}
-      </svg>
-      <div className={"flex justify-between " + MUTED}><span>{start}</span><span>{today}</span></div>
-      {period.length > 1 && <div>
-        {t("weightLog.delta")} <strong>{delta > 0 ? "+" : ""}{kg(delta)}</strong>
-        <p className={MUTED}>{t("weightLog.range")} {kg(low)} – {kg(high)}</p>
+      <div className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-bg)] px-2.5 pb-2 pt-2.5">
+        <div className="mb-1 flex min-h-5 items-center justify-between gap-2 text-xs">
+          {activePoint ? (
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--eh-ink)] tabular-nums">
+              <span className="inline-block h-2 w-2 rounded-full bg-[var(--eh-salmon)]" aria-hidden="true" />
+              <span>{formatFullDate(activePoint.row.effective_from, i18n.language)}</span>
+              <span>·</span>
+              <strong>{kg(activePoint.row.value)}</strong>
+            </span>
+          ) : (
+            <span className={MUTED}>
+              {period.length > 1
+                ? `${formatAxisDate(start, i18n.language, spanDays)} – ${formatAxisDate(today, i18n.language, spanDays)}`
+                : formatFullDate(period[0].effective_from, i18n.language)}
+            </span>
+          )}
+          <span className={`${MUTED} tabular-nums`}>{t("weightLog.kg")}</span>
+        </div>
+        <svg
+          role="img"
+          aria-label={t("weightLog.chart")}
+          viewBox={`0 0 ${W} ${H}`}
+          className="block w-full select-none"
+          onMouseLeave={() => setActiveDate(null)}
+        >
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--eh-salmon)" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="var(--eh-salmon)" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+
+          {/* Horizontal Y-axis gridlines and tick labels */}
+          {yScale.ticks.map((tick, idx) => {
+            const y = yAt(tick);
+            const isBase = idx === 0;
+            return (
+              <g key={tick} data-y-tick={tick}>
+                <line
+                  x1={padL}
+                  y1={y}
+                  x2={W - padR}
+                  y2={y}
+                  stroke="var(--eh-border)"
+                  strokeWidth={isBase ? "1" : "0.75"}
+                  strokeDasharray={isBase ? undefined : "2 3"}
+                />
+                <text
+                  x={padL - 6}
+                  y={y}
+                  textAnchor="end"
+                  dominantBaseline="middle"
+                  fill="var(--eh-ink-3)"
+                  fontSize="10"
+                  className="tabular-nums"
+                >
+                  {fmt(tick, 1)}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* X-axis tick marks and formatted date labels */}
+          {xTicks.map((tick, idx) => (
+            <g key={idx}>
+              <line
+                x1={tick.x}
+                y1={padT + plotH}
+                x2={tick.x}
+                y2={padT + plotH + 4}
+                stroke="var(--eh-border)"
+                strokeWidth="1"
+              />
+              <text
+                x={tick.x}
+                y={H - 6}
+                textAnchor={tick.anchor}
+                fill="var(--eh-ink-3)"
+                fontSize="10"
+              >
+                {tick.label}
+              </text>
+            </g>
+          ))}
+
+          {/* Soft gradient area under the weight line */}
+          {areaPath && <path d={areaPath} fill={`url(#${gradientId})`} />}
+
+          {/* Dashed period average line */}
+          {periodMean !== null && points.length > 1 && (
+            <g data-avg-line="true">
+              <line
+                x1={padL}
+                y1={yAt(periodMean)}
+                x2={W - padR}
+                y2={yAt(periodMean)}
+                stroke="var(--eh-ink-3)"
+                strokeWidth="1"
+                strokeDasharray="4 4"
+                strokeOpacity="0.65"
+              />
+              {points.length > 2 && (
+                <text
+                  x={W - padR - 2}
+                  y={Math.max(padT + 9, yAt(periodMean) - 4)}
+                  textAnchor="end"
+                  fill="var(--eh-ink-3)"
+                  fontSize="9.5"
+                  className="tabular-nums"
+                >
+                  {t("weightLog.avgShort")} {fmt(periodMean, 1)}
+                </text>
+              )}
+            </g>
+          )}
+
+          {/* Active point vertical guide */}
+          {activePoint && (
+            <line
+              x1={activePoint.x}
+              y1={padT}
+              x2={activePoint.x}
+              y2={padT + plotH}
+              stroke="var(--eh-salmon)"
+              strokeWidth="1"
+              strokeDasharray="2 2"
+              strokeOpacity="0.45"
+            />
+          )}
+
+          {/* Main trend line */}
+          {points.length > 1 && (
+            <path
+              d={linePath}
+              fill="none"
+              stroke="var(--eh-salmon)"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+
+          {/* Data points with generous hover/tap hit targets */}
+          {points.map(({ x, y, row }, idx) => {
+            const isLast = idx === points.length - 1;
+            const isActive = activePoint?.row.effective_from === row.effective_from;
+            const r = isActive ? 4.6 : isLast ? 3.8 : dotRadius;
+            return (
+              <g key={row.effective_from}>
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={r}
+                  fill={isActive || isLast ? "var(--eh-salmon)" : "var(--eh-bg)"}
+                  stroke={isActive || isLast ? "var(--eh-bg)" : "var(--eh-salmon)"}
+                  strokeWidth={isActive || isLast ? "1.6" : "1.8"}
+                />
+                <circle
+                  cx={x}
+                  cy={y}
+                  r="10"
+                  fill="transparent"
+                  className="cursor-pointer"
+                  onMouseEnter={() => setActiveDate(row.effective_from)}
+                  onClick={() => setActiveDate(row.effective_from)}
+                >
+                  <title>{row.effective_from} · {kg(row.value)}</title>
+                </circle>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+      {period.length > 1 && <div className="grid grid-cols-2 gap-2 rounded-xl bg-[var(--eh-subtle)] px-3 py-2 text-xs">
+        <div>
+          <span className={MUTED}>{t("weightLog.delta")}</span>
+          <div className="mt-0.5 text-sm font-semibold tabular-nums">
+            {delta > 0 ? "+" : ""}{kg(delta)}
+          </div>
+        </div>
+        <div>
+          <span className={MUTED}>{t("weightLog.range")}</span>
+          <div className="mt-0.5 text-sm font-semibold tabular-nums">
+            {kg(low)} – {kg(high)}
+          </div>
+        </div>
       </div>}
       <div className="max-h-44 overflow-auto">
         {period.slice().reverse().map(row => <button type="button" key={row.effective_from}
           className="flex min-h-10 w-full items-center justify-between gap-2"
           onClick={() => edit(row)}>
-          <span>{row.effective_from}</span><strong>{kg(row.value)}</strong>
+          <span className="tabular-nums">{row.effective_from}</span>
+          <strong className="tabular-nums">{kg(row.value)}</strong>
           <span className={MUTED}>{t("weightLog.edit")}</span>
         </button>)}
       </div>

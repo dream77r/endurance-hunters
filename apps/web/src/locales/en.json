@@ -320,6 +320,7 @@
     "mean": "7-day average",
     "meanDays": "{{n}}-day average",
     "meanAll": "All-time average",
+    "avgShort": "avg",
     "period": "Chart period",
     "days": "Last {{n}} days",
     "all": "All time",
