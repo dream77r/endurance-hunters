@@ -301,3 +301,136 @@ def test_partial_failure_is_visible_and_never_publishes(tmp_path, monkeypatch):
     digest = json.loads(next((tmp_path / "inbox").glob("*.json")).read_text())
     assert digest["failed_providers"] == ["pubmed"] and digest["status"] == "pending_review"
     assert not (tmp_path / "cards").exists()
+
+
+def test_fetch_deduplicates_cards_state_and_prior_digests(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    fetch = importlib.import_module("fetch_evidence")
+
+    card_ids = fetch.load_card_ids(ROOT / "knowledge/cards")
+    assert "pmid:38717713" in card_ids
+    assert "doi:10.1007/s40279-024-02034-z" in card_ids
+
+    inbox = tmp_path / "inbox"
+    seen_windows: list[tuple[date, date]] = []
+
+    def make_providers(pubmed_items: list[dict], openalex_items: list[dict]):
+        def fake_pubmed(start: date, end: date, limit: int) -> list[dict]:
+            seen_windows.append((start, end))
+            return pubmed_items
+
+        def fake_openalex(start: date, end: date, limit: int) -> list[dict]:
+            return openalex_items
+
+        return fake_pubmed, fake_openalex
+
+    paper_in_card_pmid = {
+        "provider": "pubmed",
+        "title": "Polarized training in runners: a meta-analysis",
+        "published": "2026 Nov",
+        "study_type": "meta_analysis",
+        "pmid": "38717713",
+        "doi": "10.9999/alias-for-existing",
+    }
+    paper_in_card_doi = {
+        "provider": "openalex",
+        "title": "Tapering in runners: a meta-analysis",
+        "published": "2026-11-10",
+        "study_type": "meta_analysis",
+        "pmid": None,
+        "doi": "https://doi.org/10.1371/JOURNAL.PONE.0282838",
+    }
+    new_a = {
+        "provider": "pubmed",
+        "title": "Runners and heat: a systematic review",
+        "published": "2026 Nov",
+        "study_type": "systematic_review",
+        "pmid": "990001",
+        "doi": "10.9999/new-a",
+    }
+    new_b = {
+        "provider": "openalex",
+        "title": "Cyclists and nutrition: consensus statement",
+        "published": "2026-11-15",
+        "study_type": "consensus",
+        "pmid": None,
+        "doi": "10.9999/new-b",
+    }
+    new_c = {
+        "provider": "pubmed",
+        "title": "Swimmers and tapering: a meta-analysis",
+        "published": "2026 Dec",
+        "study_type": "meta_analysis",
+        "pmid": "990003",
+        "doi": "10.9999/new-c",
+    }
+
+    monkeypatch.setattr(fetch, "INBOX", inbox)
+    monkeypatch.setattr(fetch, "CARDS", ROOT / "knowledge/cards")
+
+    pm1, oa1 = make_providers([paper_in_card_pmid, new_a], [paper_in_card_doi, new_b])
+    monkeypatch.setattr(fetch, "pubmed", pm1)
+    monkeypatch.setattr(fetch, "openalex", oa1)
+    monkeypatch.setattr("sys.argv", ["fetch_evidence.py", "--months", "3"])
+    assert fetch.main() == 0
+    assert seen_windows[0][0] == fetch.months_before(seen_windows[0][1], 3)
+
+    digests = list(inbox.glob("*.json"))
+    assert len(digests) == 1
+    first = json.loads(digests[0].read_text())
+    assert first["skipped_known"] == 2
+    assert [(p["pmid"], p["doi"]) for p in first["papers"]] == [
+        ("990001", "10.9999/new-a"),
+        (None, "10.9999/new-b"),
+    ]
+    state_file = inbox / "state" / "seen.json"
+    assert state_file.is_file()
+    state = json.loads(state_file.read_text())
+    assert "990001" in state["pmids"] and "10.9999/new-b" in state["dois"]
+
+    # Remove reviewed digest; seen.json must still prevent re-queuing A and B.
+    digests[0].unlink()
+    pm2, oa2 = make_providers(
+        [{**new_a, "doi": None}, new_c],
+        [{**new_b, "doi": "HTTPS://DOI.ORG/10.9999/NEW-B"}],
+    )
+    monkeypatch.setattr(fetch, "pubmed", pm2)
+    monkeypatch.setattr(fetch, "openalex", oa2)
+    monkeypatch.setattr("sys.argv", ["fetch_evidence.py"])
+    assert fetch.main() == 0
+    second = json.loads(next(inbox.glob("*.json")).read_text())
+    assert second["skipped_known"] == 2
+    assert [p["pmid"] for p in second["papers"]] == ["990003"]
+
+    # Transitive dedup: known PMID teaches its DOI within the same run.
+    transitive = fetch.write_digest(
+        tmp_path / "transitive",
+        [
+            {"provider": "pubmed", "pmid": "777", "doi": "10.9999/trans"},
+            {"provider": "openalex", "pmid": None, "doi": "10.9999/trans"},
+        ],
+        date(2026, 9, 1),
+        date(2026, 12, 1),
+        known_ids={"pmid:777"},
+    )
+    trans_digest = json.loads(transitive.read_text())
+    assert trans_digest["papers"] == [] and trans_digest["skipped_known"] == 2
+
+    # --no-dedup bypasses known IDs and leaves state/seen.json untouched.
+    before_state = state_file.read_text()
+    pm3, oa3 = make_providers([new_a], [])
+    monkeypatch.setattr(fetch, "pubmed", pm3)
+    monkeypatch.setattr(fetch, "openalex", oa3)
+    monkeypatch.setattr("sys.argv", ["fetch_evidence.py", "--no-dedup"])
+    assert fetch.main() == 0
+    assert state_file.read_text() == before_state
+
+
+def test_schedule_template_is_inactive():
+    template = ROOT / "knowledge/inbox/schedule.template.yml"
+    assert template.is_file()
+    text = template.read_text(encoding="utf-8")
+    assert "0 6 1 * *" in text and "0 6 * * 1" in text
+    assert "--months" in text and "scripts/fetch_evidence.py" in text
+    workflows = list((ROOT / ".github/workflows").glob("*.yml"))
+    assert not any("evidence" in wf.name for wf in workflows)

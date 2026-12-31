@@ -1,0 +1,65 @@
+# Template for scheduled sports-science evidence collection.
+# INACTIVE by design: this file lives in knowledge/inbox/ and is NOT run by GitHub Actions.
+# To enable after confirming cadence (monthly vs weekly), copy to:
+#   .github/workflows/evidence-digest.yml
+# and keep only the chosen cron line under `on.schedule`.
+
+name: evidence-digest
+
+on:
+  workflow_dispatch:
+    inputs:
+      months:
+        description: "Lookback window in calendar months (1-12; 3 covers indexing lag)"
+        required: false
+        default: "3"
+      limit:
+        description: "Max results per provider before filtering (1-100)"
+        required: false
+        default: "50"
+  # Uncomment ONE schedule after confirming cadence:
+  # schedule:
+  #   # Monthly (recommended default: 1st day of each month, 06:00 UTC)
+  #   - cron: "0 6 1 * *"
+  #   # Weekly alternative (every Monday, 06:00 UTC)
+  #   # - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-evidence:
+    name: Fetch PubMed & OpenAlex review candidates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+
+      # Persist seen PMIDs/DOIs between scheduled runs so reviewed/rejected items do not repeat.
+      - name: Restore seen-papers cache
+        uses: actions/cache@v4
+        with:
+          path: knowledge/inbox/state/seen.json
+          key: evidence-seen-${{ github.run_id }}
+          restore-keys: |
+            evidence-seen-
+
+      - name: Collect candidates into knowledge/inbox
+        run: |
+          MONTHS="${{ inputs.months || '3' }}"
+          LIMIT="${{ inputs.limit || '50' }}"
+          python3 scripts/fetch_evidence.py --months "$MONTHS" --limit "$LIMIT"
+
+      - name: Upload review digest artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-digest-${{ github.run_id }}
+          path: knowledge/inbox/*.json
+          if-no-files-found: ignore
+          retention-days: 30

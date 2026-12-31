@@ -23,6 +23,7 @@ from endurance_api.services.workout_templates import (
 from endurance_api.services.workout_templates import (
     template_catalog as template_catalog,
 )
+
 Experience = Literal["beginner_lt_1y", "amateur_1_3y", "experienced_5y_plus"]
 Goal = Literal["endurance", "speed", "strength_power"]
 SeasonStructure = Literal["linear", "block", "reverse", "pyramid"]
