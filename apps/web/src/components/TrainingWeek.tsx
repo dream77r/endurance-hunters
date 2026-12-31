@@ -8,11 +8,58 @@ import { isDemoSession } from "../authSession";
 import { isoDayOffset, todayIso } from "../format";
 import { INPUT, LABEL, MUTED, SECONDARY_BUTTON, SECTION_TITLE } from "../styles";
 
-type Session = { time?: string; id: string; name: string | null; sport: string; duration_sec: number | null };
+export type StepComplianceStatus = "hit" | "partial" | "missed" | "no_data";
+export type ComplianceBand = "on_plan" | "partial" | "off_plan";
+export type ComplianceChannel = "power" | "hr" | "pace" | "duration_only";
+
+export type StepCompliance = {
+  index: number;
+  duration_sec: number;
+  measured_sec: number;
+  in_target_sec: number;
+  in_target_pct: number | null;
+  step_score_pct: number | null;
+  mean_value: number | null;
+  zone: number | null;
+  is_work: boolean;
+  status: StepComplianceStatus;
+};
+
+export type WorkoutCompliance = {
+  overall_pct: number | null;
+  duration_pct: number | null;
+  target_pct: number | null;
+  planned_duration_sec: number | null;
+  actual_duration_sec: number | null;
+  duration_delta_sec: number | null;
+  work_intervals_total: number;
+  work_intervals_hit: number | null;
+  work_intervals_partial: number | null;
+  alignment_shift_sec: number;
+  band: ComplianceBand | null;
+  channel: ComplianceChannel;
+  steps: StepCompliance[];
+};
+
+export type CalendarActivity = {
+  time?: string;
+  id: string;
+  name: string | null;
+  sport: string;
+  duration_sec: number | null;
+  distance_m?: number | null;
+};
+type Session = CalendarActivity;
 export type ScheduledSession = Session & {
   choice?: { mode: "auto" | "manual" | "unlinked"; revision: string | null; sport: string };
   status: string; dsl: string; version: string };
-type Day = { date: string; garmin_events?: string[]; actual: Session[]; planned: ScheduledSession[]; matches?: { workout_id: string; activity_id: string; manual?: boolean }[] };
+type Day = {
+  date: string;
+  garmin_events?: string[];
+  actual: Session[];
+  planned: ScheduledSession[];
+  matches?: { workout_id: string; activity_id: string; manual?: boolean; compliance?: WorkoutCompliance }[];
+};
 export type Week = {
   owner: string;
   role: string;

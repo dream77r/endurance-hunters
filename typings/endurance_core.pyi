@@ -159,6 +159,42 @@ class Interval(TypedDict):
     end_sec: int
     work: bool
 
+type StepComplianceStatus = Literal["hit", "partial", "missed", "no_data"]
+type ComplianceBand = Literal["on_plan", "partial", "off_plan"]
+
+class PlannedComplianceStep(TypedDict):
+    duration_sec: int
+    target_low: NotRequired[float | None]
+    target_high: NotRequired[float | None]
+    is_work: NotRequired[bool]
+    zone: NotRequired[int | None]
+
+class StepCompliance(TypedDict):
+    index: int
+    duration_sec: int
+    measured_sec: int
+    in_target_sec: int
+    in_target_pct: float | None
+    step_score_pct: float | None
+    mean_value: float | None
+    zone: int | None
+    is_work: bool
+    status: StepComplianceStatus
+
+class WorkoutCompliance(TypedDict):
+    overall_pct: float | None
+    duration_pct: float | None
+    target_pct: float | None
+    planned_duration_sec: int | None
+    actual_duration_sec: int | None
+    duration_delta_sec: int | None
+    work_intervals_total: int
+    work_intervals_hit: int | None
+    work_intervals_partial: int | None
+    alignment_shift_sec: int
+    band: ComplianceBand | None
+    steps: list[StepCompliance]
+
 def decode_activity_bytes(data: bytes, format: str) -> ParsedActivity: ...
 def encode_fit_workout(
     name: str, sport: Sport, steps: Sequence[WorkoutStep], *, created_unix_sec: int | None = None
@@ -192,3 +228,11 @@ def estimate_ftp_tte(
     mmp_watts: Sequence[float | None],
     confirmed_ftp_watts: float | None = ...,
 ) -> FtpTteEstimate: ...
+def evaluate_workout_compliance(
+    steps: Sequence[PlannedComplianceStep],
+    samples: Channel,
+    *,
+    planned_duration_sec: int | None = ...,
+    actual_duration_sec: int | None = ...,
+    tolerance_pct: float = ...,
+) -> WorkoutCompliance: ...

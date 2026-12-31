@@ -89,8 +89,10 @@ describe("GuestWelcome", () => {
     expect(await screen.findByText(i18n.t("auth.otpSent"))).toBeVisible();
     fireEvent.change(screen.getByLabelText(i18n.t("auth.code")), { target: { value: "654321" } });
     fireEvent.click(screen.getByRole("button", { name: i18n.t("auth.signIn") }));
-    expect(await screen.findByText(i18n.t("morning.noneToday"))).toBeVisible();
-    expect(screen.getByText(i18n.t("morning.noSessions"))).toBeVisible();
+    expect(await screen.findByText(i18n.t("morning.noSessions"))).toBeVisible();
+    const toggle = document.querySelector<HTMLButtonElement>(".today-readiness-toggle")!;
+    fireEvent.click(toggle);
+    expect(screen.getByText(i18n.t("morning.noneToday"))).toBeVisible();
     expect(screen.getByRole("link", { name: i18n.t("planner.quick") })).toHaveAttribute("href", "/calendar?add=today");
     expect(screen.queryByText(i18n.t("today.noRecordedDuration"))).toBeNull();
     expect(screen.queryByText(/0 мин/)).toBeNull();
@@ -118,7 +120,8 @@ describe("GuestWelcome", () => {
     render(<App />);
     fireEvent.click(await screen.findByText("Morning run"));
     expect(screen.getByText("30m Z2")).toBeVisible();
-    expect(screen.getByText(i18n.t("morning.recorded")).parentElement).toHaveTextContent("0 " + i18n.t("unit.minute"));
+    expect(screen.getByText(i18n.t("today.statusPlanned"))).toBeVisible();
+    expect(screen.getByText(i18n.t("today.notDoneYet"))).toBeVisible();
     fireEvent.click(screen.getByText(i18n.t("planner.discussion")));
     expect(await screen.findByText("Easy pace")).toBeVisible();
     expect(screen.queryByRole("button", { name: i18n.t("social.feedbackSend") })).toBeNull();
