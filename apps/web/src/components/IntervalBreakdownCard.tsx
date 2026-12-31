@@ -30,7 +30,7 @@ export type IntervalBreakdown = {
 
 const STATUS_BADGE: Record<IntervalBreakdownStep["status"], string> = {
   hit: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
-  close: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+  close: "bg-[var(--eh-surface-2)] text-[var(--eh-ink)] border-[var(--eh-border-strong)]",
   missed: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
   unmeasured: "bg-[var(--eh-surface-2)] text-[var(--eh-ink-3)] border-[var(--eh-border)]",
 };
