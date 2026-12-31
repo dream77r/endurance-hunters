@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Endurance Hunters",
+  "version": "1.0.0",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "action": { "default_popup": "popup.html", "default_title": "Endurance Hunters" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+  }
+}

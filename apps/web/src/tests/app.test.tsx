@@ -45,14 +45,16 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Open my journal" })).toBeInTheDocument();
   });
 
-  it("opens Trends Pro in More for a signed-in athlete", async () => {
+  it("keeps Statistics in daily nav without duplicating Trends Pro in More", async () => {
     saveSessionToken("test-token", "athlete-1");
     history.replaceState(null, "", "/");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     try {
       render(<App />);
+      expect(screen.getByRole("link", { name: "Статистика" })).toHaveAttribute("href", "/stats");
+      expect(document.querySelector(".header-theme")).toBeNull();
       fireEvent.click(screen.getByText(i18n.t("nav.more")));
-      expect(await screen.findByRole("link", { name: "Тренды Pro" })).toHaveAttribute("href", "/pro");
+      expect(screen.queryByRole("link", { name: "Тренды Pro" })).not.toBeInTheDocument();
       expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t("common.error"));
       expect(screen.getByRole("button", { name: i18n.t("morning.refresh") })).toBeVisible();
     } finally {

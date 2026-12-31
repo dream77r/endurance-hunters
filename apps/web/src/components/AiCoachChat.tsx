@@ -20,11 +20,14 @@ import {
   SUBTLE_CARD,
 } from "../styles";
 import {
+  archiveCoachThread,
   cancelCoachMessage,
-  clearCoachHistory,
   getCoachStoreSnapshot,
   loadCoachHistory,
+  loadOlderCoachMessages,
+  selectCoachThread,
   sendCoachMessage,
+  startNewCoachThread,
   subscribeCoachStore,
   updateProposalStatusInStore,
 } from "./aiCoachStore";
@@ -87,6 +90,7 @@ export function AiCoachChat({
   const [loadingConfig, setLoadingConfig] = useState(false);
   const [store, setStore] = useState(() => getCoachStoreSnapshot());
   const [draft, setDraft] = useState("");
+  const [pendingSend, setPendingSend] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [localError, setLocalError] = useState<string | null>(null);
   const [decidingId, setDecidingId] = useState<string | null>(null);
@@ -96,8 +100,12 @@ export function AiCoachChat({
   const [waitlistBusy, setWaitlistBusy] = useState(false);
   const [waitlistDone, setWaitlistDone] = useState(false);
   const [waitlistError, setWaitlistError] = useState<string | null>(null);
+  const [threadsOpen, setThreadsOpen] = useState(false);
+  const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
 
   const turns = store.turns;
+  const threads = store.threads;
   const sending = store.sending;
   const error = localError ?? store.error;
   const limitReached = store.limitReached;
@@ -110,6 +118,7 @@ export function AiCoachChat({
     void loadCoachHistory(sessionKey);
   }, [hasSession]);
 
+  const composer = useRef<HTMLTextAreaElement>(null);
   const draftRef = useRef(draft);
   const voiceBaseDraftRef = useRef<string | null>(null);
   useEffect(() => {
@@ -120,7 +129,9 @@ export function AiCoachChat({
     voiceBaseDraftRef.current = null;
     setDraft((current) => {
       const base = current.trimEnd();
-      return (base ? `${base} ${text}` : text).slice(0, 4000);
+      const next = (base ? `${base} ${text}` : text).slice(0, 4000);
+      draftRef.current = next;
+      return next;
     });
   }, []);
   const handlePartialTranscript = useCallback((text: string) => {
@@ -129,6 +140,7 @@ export function AiCoachChat({
     }
     const base = voiceBaseDraftRef.current;
     const next = (base ? `${base} ${text}` : text).slice(0, 4000);
+    draftRef.current = next;
     setDraft(next);
   }, []);
   const voice = useVoiceInput({
@@ -189,36 +201,68 @@ export function AiCoachChat({
   }, [hasSession, t]);
 
   const ready = Boolean(config && (config.configured || config.server_default_available));
+  const voiceBusy = voice.connecting || voice.transcribing || pendingSend;
 
-  async function sendText(text: string) {
+  const dispatchCoachMessage = useCallback(
+    async (trimmed: string) => {
+      if (!trimmed || sending || !hasSession) return;
+      setLocalError(null);
+      draftRef.current = "";
+      setDraft("");
+      await sendCoachMessage({
+        text: trimmed,
+        locale,
+        weekContext,
+        isUserConfigured: Boolean(config?.configured),
+        defaultError: t("errors.default"),
+        rateLimitError: t("errors.429"),
+        timeoutError: t("aiChat.timeoutError"),
+        onSuccess: (response) => {
+          if (response.using_server_key) {
+            setConfig((current) =>
+              current
+                ? {
+                    ...current,
+                    tokens_remaining_today: response.tokens_remaining_today,
+                    tokens_used_today: current.tokens_used_today + response.usage.total_tokens,
+                  }
+                : current,
+            );
+          }
+        },
+      });
+    },
+    [config?.configured, hasSession, locale, sending, t, weekContext],
+  );
+
+  function sendText(text: string) {
     const trimmed = text.trim();
     if (!trimmed || sending || !hasSession) return;
-    voice.stop();
-    setLocalError(null);
-    setDraft("");
-    await sendCoachMessage({
-      text: trimmed,
-      locale,
-      weekContext,
-      isUserConfigured: Boolean(config?.configured),
-      defaultError: t("errors.default"),
-      rateLimitError: t("errors.429"),
-      timeoutError: t("aiChat.timeoutError"),
-      onSuccess: (response) => {
-        if (response.using_server_key) {
-          setConfig((current) =>
-            current
-              ? {
-                  ...current,
-                  tokens_remaining_today: response.tokens_remaining_today,
-                  tokens_used_today: current.tokens_used_today + response.usage.total_tokens,
-                }
-              : current,
-          );
-        }
-      },
-    });
+    if (voice.connecting || voice.transcribing) {
+      setPendingSend(true);
+      return;
+    }
+    if (voice.stop()) {
+      setPendingSend(true);
+      return;
+    }
+    void dispatchCoachMessage(trimmed);
   }
+
+  useEffect(() => {
+    if (!pendingSend || voice.connecting || voice.listening || voice.transcribing) return;
+    setPendingSend(false);
+    if (voice.error) return;
+    const finalText = draftRef.current.trim();
+    if (finalText) void dispatchCoachMessage(finalText);
+  }, [
+    dispatchCoachMessage,
+    pendingSend,
+    voice.connecting,
+    voice.error,
+    voice.listening,
+    voice.transcribing,
+  ]);
 
   useEffect(() => {
     if (!sending || !store.startedAt) {
@@ -330,46 +374,183 @@ export function AiCoachChat({
 
   return (
     <div className={compact ? "space-y-3" : `${CARD} space-y-4`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--eh-ink-2)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--eh-border)] pb-3 text-xs text-[var(--eh-ink-2)]">
         <span className="flex flex-wrap items-center gap-2">
-          <strong>{activeProviderLabel}</strong>
-          {activeModel ? <span>· {activeModel}</span> : null}
+          <strong className="font-medium text-[var(--eh-ink)]">{activeProviderLabel}</strong>
+          {activeModel ? <span className="text-[var(--eh-ink-3)]">· {activeModel}</span> : null}
           {!config?.configured && config?.server_default_available ? (
-            <span className="inline-flex items-center rounded-full border border-[var(--eh-blush-border)] bg-[var(--eh-blush)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--eh-salmon-deep)]">
+            <span className="inline-flex items-center rounded-full border border-[var(--eh-blush-border)] bg-[var(--eh-blush)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--eh-salmon-deep)]">
               {trialCaption}
             </span>
           ) : null}
           <HelpTip text={t("helpTip.coach")} />
         </span>
-        <span className="flex items-center gap-3">
+        <span className="flex flex-wrap items-center gap-3 text-[var(--eh-ink-3)]">
+          {threads.length > 0 ? (
+            <button
+              type="button"
+              className="underline underline-offset-4 hover:text-[var(--eh-ink)]"
+              aria-expanded={threadsOpen}
+              onClick={() => {
+                setConfirmArchiveId(null);
+                setThreadsOpen((open) => !open);
+              }}
+            >
+              {t("aiChat.threadsButton", { count: threads.length })}
+            </button>
+          ) : null}
           {turns.length > 0 ? (
             <button
               type="button"
-              className="underline"
-              onClick={() => void clearCoachHistory()}
+              className="underline underline-offset-4 hover:text-[var(--eh-ink)]"
+              onClick={() => {
+                setLocalError(null);
+                setThreadsOpen(false);
+                setConfirmArchiveId(null);
+                startNewCoachThread();
+              }}
             >
               {t("aiChat.newChat")}
             </button>
           ) : null}
-          <Link to="/settings#ai-coach" className="underline">
+          <Link to="/settings#ai-coach" className="underline underline-offset-4 hover:text-[var(--eh-ink)]">
             {t("aiChat.changeKey")}
           </Link>
         </span>
       </div>
+
+      {threadsOpen ? (
+        <section
+          aria-label={t("aiChat.threadsTitle")}
+          className={`${SUBTLE_CARD} space-y-2 text-xs`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-[var(--eh-ink)]">{t("aiChat.threadsTitle")}</strong>
+            <span className="text-[var(--eh-ink-3)]">{t("aiChat.threadsHint")}</span>
+          </div>
+          {threads.length === 0 ? (
+            <p className={MUTED}>{t("aiChat.threadsEmpty")}</p>
+          ) : (
+            <ul className="max-h-60 space-y-1.5 overflow-y-auto">
+              {threads.map((thread) => {
+                const isActive = thread.id === store.activeThreadId;
+                const isConfirming = confirmArchiveId === thread.id;
+                const label = thread.title || thread.last_message_preview || t("aiChat.threadsUntitled");
+                const updatedDate = thread.updated_at ? thread.updated_at.slice(0, 10) : "";
+                return (
+                  <li
+                    key={thread.id}
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+                      isActive
+                        ? "border-[var(--eh-blush-border)] bg-[var(--eh-blush)]"
+                        : "border-[var(--eh-border)] bg-[var(--eh-bg)]"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      className="min-w-0 flex-1 text-left"
+                      aria-current={isActive ? "true" : undefined}
+                      disabled={sending}
+                      onClick={() => {
+                        setLocalError(null);
+                        setConfirmArchiveId(null);
+                        setThreadsOpen(false);
+                        void selectCoachThread(thread.id);
+                      }}
+                    >
+                      <span className="block truncate font-semibold text-[var(--eh-ink)]">
+                        {label}
+                      </span>
+                      <span className="block text-[11px] text-[var(--eh-ink-3)]">
+                        {updatedDate ? journalDate(updatedDate, locale) : t("common.noData")}
+                        {" · "}
+                        {t("aiChat.threadsCount", { count: thread.message_count })}
+                      </span>
+                    </button>
+                    {isConfirming ? (
+                      <span className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          className="font-semibold text-[var(--eh-error)] underline"
+                          disabled={archivingId === thread.id}
+                          onClick={() => {
+                            setArchivingId(thread.id);
+                            setLocalError(null);
+                            void archiveCoachThread(thread.id)
+                              .then((ok) => {
+                                if (!ok) setLocalError(t("aiChat.archiveThreadError"));
+                              })
+                              .finally(() => {
+                                setArchivingId(null);
+                                setConfirmArchiveId(null);
+                              });
+                          }}
+                        >
+                          {t("aiChat.archiveThreadConfirm")}
+                        </button>
+                        <button
+                          type="button"
+                          className="text-[var(--eh-ink-2)] underline"
+                          onClick={() => setConfirmArchiveId(null)}
+                        >
+                          {t("aiChat.archiveThreadCancel")}
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="shrink-0 text-[var(--eh-ink-3)] underline hover:text-[var(--eh-ink)]"
+                        disabled={sending || archivingId === thread.id}
+                        onClick={() => setConfirmArchiveId(thread.id)}
+                      >
+                        {t("aiChat.archiveThread")}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      {store.loadError ? (
+        <div
+          role="alert"
+          className={`${QUIET_PANEL} flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--eh-error)]`}
+        >
+          <p>{t("aiChat.loadHistoryError")}</p>
+          <button
+            type="button"
+            className={SECONDARY_BUTTON}
+            onClick={() => {
+              const sessionKey = readSessionToken() ?? "session";
+              void loadCoachHistory(sessionKey, true);
+            }}
+          >
+            {t("aiChat.retryLoadHistory")}
+          </button>
+        </div>
+      ) : null}
 
       {turns.length === 0 ? (
         <div className={`${SUBTLE_CARD} space-y-2`}>
           <p className="text-sm text-[var(--eh-ink)]">
             {t(onboardingMode ? "aiChat.onboardingWelcome" : "aiChat.welcome")}
           </p>
+          <p className="text-xs text-[var(--eh-ink-2)]">{t("aiChat.draftHint")}</p>
           <div className="flex flex-wrap gap-2">
             {(onboardingMode ? ONBOARDING_PROMPTS : QUICK_PROMPTS).map((key) => (
               <button
                 key={key}
                 type="button"
                 className={SECONDARY_BUTTON}
-                disabled={sending}
-                onClick={() => void sendText(t(key))}
+                disabled={sending || voiceBusy || voice.listening || !!draft.trim()}
+                onClick={() => {
+                  draftRef.current = t(key);
+                  setDraft(draftRef.current);
+                  composer.current?.focus();
+                }}
               >
                 {t(key)}
               </button>
@@ -378,6 +559,18 @@ export function AiCoachChat({
         </div>
       ) : (
         <div className="space-y-3">
+          {store.hasMore ? (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                className={SECONDARY_BUTTON}
+                disabled={store.loadingMore}
+                onClick={() => void loadOlderCoachMessages()}
+              >
+                {t("aiChat.loadOlderMessages")}
+              </button>
+            </div>
+          ) : null}
           {turns.map((turn) => {
             const visibleContent =
               turn.role === "assistant" ? stripLeakedToolMarkup(turn.content) : turn.content;
@@ -393,7 +586,7 @@ export function AiCoachChat({
               key={turn.id}
               className={
                 turn.role === "user"
-                  ? "ml-auto max-w-[85%] rounded-2xl bg-[var(--eh-ink)] px-4 py-3 text-sm text-[var(--eh-bg)]"
+                  ? "ml-auto max-w-[85%] rounded-[14px] bg-[var(--eh-ink)] px-4 py-3 text-sm text-[var(--eh-bg)]"
                   : `${SUBTLE_CARD} max-w-[95%] space-y-3 text-sm text-[var(--eh-ink)]`
               }
             >
@@ -664,7 +857,7 @@ export function AiCoachChat({
                 {t("aiChat.limitLiveCoachBody")}
               </p>
               <div className="mt-auto">
-                <Link to="/clubs" className={SECONDARY_BUTTON}>
+                <Link to="/clubs?view=coach" className={SECONDARY_BUTTON}>
                   {t("aiChat.liveCoachCta")}
                 </Link>
               </div>
@@ -730,7 +923,7 @@ export function AiCoachChat({
         }}
       >
         <div className="flex min-w-0 flex-1 items-end gap-2">
-          <textarea
+          <textarea ref={composer}
             className={`${INPUT} min-w-0 flex-1`}
             rows={2}
             maxLength={4000}
@@ -738,7 +931,11 @@ export function AiCoachChat({
             aria-label={t("aiChat.placeholder")}
             value={draft}
             disabled={sending}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              draftRef.current = event.target.value;
+              setDraft(event.target.value);
+              if (voice.error) voice.clearError();
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
@@ -769,9 +966,13 @@ export function AiCoachChat({
         <button
           type="submit"
           className={PRIMARY_BUTTON}
-          disabled={sending || !draft.trim()}
+          disabled={sending || voiceBusy || !draft.trim()}
         >
-          {sending ? t("aiChat.thinking") : t("aiChat.send")}
+          {sending
+            ? t("aiChat.thinking")
+            : pendingSend || voice.transcribing
+              ? t("aiChat.voiceWaitingSend")
+              : t("aiChat.send")}
         </button>
       </form>
     </div>

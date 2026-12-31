@@ -1,13 +1,13 @@
 # Contributing to Endurance Hunters
 
-[Русская версия](CONTRIBUTING.ru.md)
+[Русская версия](docs/ru/CONTRIBUTING.md)
 
 Thank you for helping build an open, device-neutral home for endurance athletes and coaches!
 
 ## License & CLA
 
 - Everything in the open core (`crates/endurance-core`, `apps/api`, `apps/web`) is licensed under **AGPL-3.0-only** (`LICENSE`).
-- All contributions require accepting [CLA.md](CLA.md) ([Русская версия](CLA.ru.md)) so the project can maintain a sustainable Open-Core model.
+- All contributions require accepting [CLA.md](CLA.md) ([Русская версия](docs/ru/CLA.md)) so the project can maintain a sustainable Open-Core model.
 - **No proprietary Garmin FIT SDK:** never add `@garmin/fitsdk` or non-OSI-compatible dependencies. FIT parsing/encoding lives in `crates/endurance-core` using `muktihari/rustyfit` (`BSD-3-Clause`).
 
 ## Architecture boundaries

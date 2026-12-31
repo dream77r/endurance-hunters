@@ -1,13 +1,20 @@
 # Caddy для self-host: статика PWA + reverse proxy к FastAPI.
 # Compose публикует HTTP на 127.0.0.1. Внешний HTTPS обслуживает прокси на хосте.
-
 {
 	admin off
 	auto_https off
 }
 
+(app_shell) {
+	header X-Robots-Tag "noindex, nofollow"
+	header Cache-Control "no-store"
+	rewrite * /app.html
+	file_server
+}
+
 :80 {
 	encode zstd gzip
+	root * /srv/web
 
 	header {
 		X-Content-Type-Options nosniff
@@ -16,19 +23,49 @@
 	}
 
 	# REST + WebSocket + MCP живут за /api/*
+	@community path /api/v1/community*
+	request_body @community {
+		max_size 8MiB
+	}
 	@api path /api/* /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server
 	handle @api {
-		reverse_proxy api:8000
+		header X-Robots-Tag "noindex, nofollow"
+		reverse_proxy api:8000 {
+			header_up -X-EH-Community-Peer
+		}
 	}
 
 	handle /mcp/* {
+		header X-Robots-Tag "noindex, nofollow"
 		reverse_proxy api:8000
 	}
 
-	# SPA-фолбэк для React Router / TanStack Router
-	handle {
-		root * /srv/web
-		try_files {path} /index.html
+	# Only these pages have public HTML. Never fall back to the landing for missing files.
+	redir /en /en/ 308
+	@page path_regexp page ^/(en/)?(library|privacy|ai|tools|workouts|guides|widgets|integrations|workouts/builder|tools/(average-speed|bike-gearing|climb-gradient|cutoff-pace|cycling-vam|cycling-work|finish-time|fit-converter|ftp-percentage|gps-privacy|interval-training|negative-split|pace|pace-converter|pool-lengths|race-plan|race-predictor|relay-time|running-distance|summary|swim-css|swim-pace|swim-send-off|tcx-to-gpx|track-laps|track-merge|transition-time|triathlon|watts-per-kg|workout-converter)|guides/(10k-pacing|chatgpt-claude-ai-coach|compare-training-diaries|docker-self-host|fit-gpx-tcx|half-ironman-5h|intervals-icu-alternative|marathon-pacing-330|mcp-weekly-review|race-day|strava-archive|trainingpeaks-alternative|zwift-zwo))$
+	handle @page {
+		rewrite * {path}.html
 		file_server
+	}
+
+	# Only Vite bundles with a content hash can be cached across releases.
+	@versioned path_regexp versioned ^/assets/[^/]+-[a-zA-Z0-9_-]{8}\.(js|css)$
+	header @versioned Cache-Control "public, max-age=31536000, immutable"
+
+	@static path / /en/ /robots.txt /sitemap.xml /icon.svg /manifest.webmanifest /preview-ru.png /preview-en.png /assets/* /fonts/*
+	handle @static {
+		file_server
+	}
+
+	@app path /calendar /coach /clubs /community /community/ /stats /pro /settings /admin /admin/ /dream /dream/ /oauth/consent
+	@shared path_regexp shared ^/(c/[^/]+|coaches/[^/]+/showcase)/?$
+	handle @app {
+		import app_shell
+	}
+	handle @shared {
+		import app_shell
+	}
+	handle {
+		respond 404
 	}
 }

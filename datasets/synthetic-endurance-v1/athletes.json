@@ -1,0 +1,143 @@
+{
+  "dataset_version": "1.0.0",
+  "license": "AGPL-3.0-only",
+  "synthetic": true,
+  "note": "100% synthetic training data. Missing sensor readings are explicitly null, never 0.",
+  "athletes": [
+    {
+      "id": "runner-10k",
+      "sport": "Run",
+      "goal": "Sub-45:00 10K",
+      "thresholds": {
+        "threshold_pace_sec_per_km": 275,
+        "max_hr_bpm": 188,
+        "ftp_watts": null
+      },
+      "calendar_constraints": [
+        { "date": "2026-04-08", "type": "travel", "note": "Flight day, no outdoor run possible" }
+      ],
+      "planned_sessions": [
+        { "date": "2026-04-06", "title": "Easy 8 km", "sport": "Run", "planned_distance_km": 8.0, "planned_duration_min": 46 },
+        { "date": "2026-04-07", "title": "Intervals 5x1000 m", "sport": "Run", "planned_distance_km": 10.0, "planned_duration_min": 52 },
+        { "date": "2026-04-09", "title": "Easy 7 km", "sport": "Run", "planned_distance_km": 7.0, "planned_duration_min": 40 },
+        { "date": "2026-04-11", "title": "Tempo 9 km", "sport": "Run", "planned_distance_km": 9.0, "planned_duration_min": 45 },
+        { "date": "2026-04-12", "title": "Long run 14 km", "sport": "Run", "planned_distance_km": 14.0, "planned_duration_min": 80 }
+      ],
+      "completed_activities": [
+        { "date": "2026-04-06", "sport": "Run", "distance_km": 8.1, "duration_min": 47, "avg_hr": 144, "has_gps": true },
+        { "date": "2026-04-07", "sport": "Run", "distance_km": 9.8, "duration_min": 51, "avg_hr": 168, "has_gps": true },
+        { "date": "2026-04-09", "sport": "Run", "distance_km": 6.5, "duration_min": 38, "avg_hr": null, "has_gps": false },
+        { "date": "2026-04-12", "sport": "Run", "distance_km": 14.2, "duration_min": 82, "avg_hr": 151, "has_gps": true }
+      ],
+      "recovery": [
+        { "date": "2026-04-06", "hrv_ms": 64, "sleep_hours": 7.4, "rhr_bpm": 52 },
+        { "date": "2026-04-07", "hrv_ms": 61, "sleep_hours": 7.1, "rhr_bpm": 53 },
+        { "date": "2026-04-08", "hrv_ms": null, "sleep_hours": null, "rhr_bpm": null },
+        { "date": "2026-04-09", "hrv_ms": 58, "sleep_hours": 6.8, "rhr_bpm": 54 },
+        { "date": "2026-04-10", "hrv_ms": null, "sleep_hours": 7.5, "rhr_bpm": 52 },
+        { "date": "2026-04-11", "hrv_ms": 55, "sleep_hours": 6.2, "rhr_bpm": 56 },
+        { "date": "2026-04-12", "hrv_ms": 62, "sleep_hours": 8.0, "rhr_bpm": 51 }
+      ],
+      "expected_summary": {
+        "planned_sessions": 5,
+        "completed_sessions": 4,
+        "skipped_sessions": 1,
+        "planned_distance_km": 48.0,
+        "completed_distance_km": 38.6,
+        "completed_duration_min": 218,
+        "missing_hrv_days": 2,
+        "mean_hrv_ms": 60.0
+      }
+    },
+    {
+      "id": "cyclist-granfondo",
+      "sport": "Bike",
+      "goal": "120 km Gran Fondo",
+      "thresholds": {
+        "threshold_pace_sec_per_km": null,
+        "max_hr_bpm": 182,
+        "ftp_watts": 260
+      },
+      "calendar_constraints": [
+        { "date": "2026-05-06", "type": "rest", "note": "Mandatory rest day" }
+      ],
+      "planned_sessions": [
+        { "date": "2026-05-04", "title": "Endurance 60 min", "sport": "Bike", "planned_distance_km": 30.0, "planned_duration_min": 60 },
+        { "date": "2026-05-05", "title": "Sweet Spot 3x12", "sport": "Bike", "planned_distance_km": 35.0, "planned_duration_min": 70 },
+        { "date": "2026-05-07", "title": "Threshold 2x20", "sport": "Bike", "planned_distance_km": 38.0, "planned_duration_min": 75 },
+        { "date": "2026-05-09", "title": "Long Ride 95 km", "sport": "Bike", "planned_distance_km": 95.0, "planned_duration_min": 195 }
+      ],
+      "completed_activities": [
+        { "date": "2026-05-04", "sport": "Bike", "distance_km": 30.0, "duration_min": 60, "avg_hr": 135, "avg_power_w": 178, "has_gps": false },
+        { "date": "2026-05-05", "sport": "Bike", "distance_km": 34.5, "duration_min": 70, "avg_hr": 154, "avg_power_w": 225, "has_gps": false },
+        { "date": "2026-05-07", "sport": "Bike", "distance_km": 38.0, "duration_min": 75, "avg_hr": 161, "avg_power_w": 244, "has_gps": false },
+        { "date": "2026-05-09", "sport": "Bike", "distance_km": 96.5, "duration_min": 200, "avg_hr": 146, "avg_power_w": 192, "has_gps": true }
+      ],
+      "recovery": [
+        { "date": "2026-05-04", "hrv_ms": 72, "sleep_hours": 7.6, "rhr_bpm": 48 },
+        { "date": "2026-05-05", "hrv_ms": 70, "sleep_hours": 7.3, "rhr_bpm": 49 },
+        { "date": "2026-05-06", "hrv_ms": 74, "sleep_hours": 8.1, "rhr_bpm": 47 },
+        { "date": "2026-05-07", "hrv_ms": 68, "sleep_hours": 7.0, "rhr_bpm": 50 },
+        { "date": "2026-05-08", "hrv_ms": null, "sleep_hours": 7.2, "rhr_bpm": 49 },
+        { "date": "2026-05-09", "hrv_ms": 69, "sleep_hours": 7.8, "rhr_bpm": 48 },
+        { "date": "2026-05-10", "hrv_ms": 63, "sleep_hours": 8.3, "rhr_bpm": 51 }
+      ],
+      "expected_summary": {
+        "planned_sessions": 4,
+        "completed_sessions": 4,
+        "skipped_sessions": 0,
+        "planned_distance_km": 198.0,
+        "completed_distance_km": 199.0,
+        "completed_duration_min": 405,
+        "missing_hrv_days": 1,
+        "mean_hrv_ms": 69.3
+      }
+    },
+    {
+      "id": "triathlete-olympic",
+      "sport": "Multisport",
+      "goal": "Olympic Triathlon 2:30",
+      "thresholds": {
+        "threshold_pace_sec_per_km": 270,
+        "css_sec_per_100m": 108,
+        "max_hr_bpm": 186,
+        "ftp_watts": 245
+      },
+      "calendar_constraints": [
+        { "date": "2026-06-05", "type": "pool_closed", "note": "Local pool maintenance on Friday" }
+      ],
+      "planned_sessions": [
+        { "date": "2026-06-01", "title": "Swim CSS 2000 m", "sport": "Swim", "planned_distance_km": 2.0, "planned_duration_min": 45 },
+        { "date": "2026-06-02", "title": "Bike Tempo 60 min", "sport": "Bike", "planned_distance_km": 32.0, "planned_duration_min": 60 },
+        { "date": "2026-06-03", "title": "Run Easy 10 km", "sport": "Run", "planned_distance_km": 10.0, "planned_duration_min": 52 },
+        { "date": "2026-06-04", "title": "Swim Technique 1800 m", "sport": "Swim", "planned_distance_km": 1.8, "planned_duration_min": 40 },
+        { "date": "2026-06-06", "title": "Brick Bike 40 km + Run 6 km", "sport": "Multisport", "planned_distance_km": 46.0, "planned_duration_min": 105 }
+      ],
+      "completed_activities": [
+        { "date": "2026-06-01", "sport": "Swim", "distance_km": 2.0, "duration_min": 44, "avg_hr": null, "has_gps": false },
+        { "date": "2026-06-02", "sport": "Bike", "distance_km": 32.5, "duration_min": 61, "avg_hr": 152, "avg_power_w": 205, "has_gps": true },
+        { "date": "2026-06-03", "sport": "Run", "distance_km": 10.0, "duration_min": 53, "avg_hr": 148, "has_gps": true },
+        { "date": "2026-06-06", "sport": "Multisport", "distance_km": 46.2, "duration_min": 108, "avg_hr": 156, "has_gps": true }
+      ],
+      "recovery": [
+        { "date": "2026-06-01", "hrv_ms": 66, "sleep_hours": 7.5, "rhr_bpm": 50 },
+        { "date": "2026-06-02", "hrv_ms": 64, "sleep_hours": 7.2, "rhr_bpm": 51 },
+        { "date": "2026-06-03", "hrv_ms": 62, "sleep_hours": 7.0, "rhr_bpm": 52 },
+        { "date": "2026-06-04", "hrv_ms": null, "sleep_hours": null, "rhr_bpm": null },
+        { "date": "2026-06-05", "hrv_ms": 65, "sleep_hours": 7.8, "rhr_bpm": 50 },
+        { "date": "2026-06-06", "hrv_ms": 67, "sleep_hours": 7.6, "rhr_bpm": 49 },
+        { "date": "2026-06-07", "hrv_ms": 59, "sleep_hours": 8.0, "rhr_bpm": 53 }
+      ],
+      "expected_summary": {
+        "planned_sessions": 5,
+        "completed_sessions": 4,
+        "skipped_sessions": 1,
+        "planned_distance_km": 91.8,
+        "completed_distance_km": 90.7,
+        "completed_duration_min": 266,
+        "missing_hrv_days": 1,
+        "mean_hrv_ms": 63.8
+      }
+    }
+  ]
+}

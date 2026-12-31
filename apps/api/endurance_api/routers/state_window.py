@@ -12,9 +12,11 @@ from pydantic import BaseModel, Field, field_validator
 from endurance_api.core.db import DB
 from endurance_api.core.security import Actor
 from endurance_api.integrations.garmin_calendar import titles_by_day
+from endurance_api.models.planning import PlannedWorkout
 from endurance_api.models.wellness import SubjectiveCheckin
 from endurance_api.services import state_window as service
 from endurance_api.services.context_tags import normalize_tags
+from endurance_api.services.workout_matching import morning_query
 
 router = APIRouter(prefix="/state-window")
 
@@ -115,6 +117,41 @@ class StateWindowOut(BaseModel):
     freshness: dict[str, service.MeasurementSource | None] | None = None
 
 
+class PeriodRecoverySummaryOut(BaseModel):
+    start: date
+    end: date
+    days_total: int
+    sleep_minutes_avg: float | None
+    sleep_minutes_median: float | None = None
+    sleep_minutes_min: float | None = None
+    sleep_minutes_max: float | None = None
+    sleep_days: int
+    hrv_ms_avg: float | None
+    hrv_ms_median: float | None = None
+    hrv_ms_min: float | None = None
+    hrv_ms_max: float | None = None
+    hrv_metric: str | None
+    hrv_days: int
+    resting_hr_avg: float | None
+    resting_hr_median: float | None = None
+    resting_hr_min: float | None = None
+    resting_hr_max: float | None = None
+    resting_hr_days: int
+    stress_avg: float | None
+    stress_median: float | None = None
+    stress_min: float | None = None
+    stress_max: float | None = None
+    stress_days: int
+    sleep_score_avg: float | None
+    sleep_score_days: int
+    body_battery_avg: float | None
+    body_battery_days: int
+    planned_duration_sec: float | None
+    planned_distance_m: float | None
+    planned_sessions: int
+    completed_planned_sessions: int
+
+
 def _checkin_out(row: SubjectiveCheckin) -> CheckinOut:
     return CheckinOut(
         id=row.id,
@@ -201,6 +238,56 @@ def write_checkin(body: CheckinIn, actor: Actor, db: DB) -> CheckinOut:
     return _checkin_out(row)
 
 
+@router.get("/summary")
+def read_recovery_summary(
+    start: date,
+    end: date,
+    actor: Actor,
+    db: DB,
+    timezone: str = "UTC",
+) -> PeriodRecoverySummaryOut:
+    try:
+        summary = service.period_recovery_summary(
+            db, actor, start, end, tz_name=timezone
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return PeriodRecoverySummaryOut(
+        start=summary.start,
+        end=summary.end,
+        days_total=summary.days_total,
+        sleep_minutes_avg=summary.sleep_minutes_avg,
+        sleep_minutes_median=summary.sleep_minutes_median,
+        sleep_minutes_min=summary.sleep_minutes_min,
+        sleep_minutes_max=summary.sleep_minutes_max,
+        sleep_days=summary.sleep_days,
+        hrv_ms_avg=summary.hrv_ms_avg,
+        hrv_ms_median=summary.hrv_ms_median,
+        hrv_ms_min=summary.hrv_ms_min,
+        hrv_ms_max=summary.hrv_ms_max,
+        hrv_metric=summary.hrv_metric,
+        hrv_days=summary.hrv_days,
+        resting_hr_avg=summary.resting_hr_avg,
+        resting_hr_median=summary.resting_hr_median,
+        resting_hr_min=summary.resting_hr_min,
+        resting_hr_max=summary.resting_hr_max,
+        resting_hr_days=summary.resting_hr_days,
+        stress_avg=summary.stress_avg,
+        stress_median=summary.stress_median,
+        stress_min=summary.stress_min,
+        stress_max=summary.stress_max,
+        stress_days=summary.stress_days,
+        sleep_score_avg=summary.sleep_score_avg,
+        sleep_score_days=summary.sleep_score_days,
+        body_battery_avg=summary.body_battery_avg,
+        body_battery_days=summary.body_battery_days,
+        planned_duration_sec=summary.planned_duration_sec,
+        planned_distance_m=summary.planned_distance_m,
+        planned_sessions=summary.planned_sessions,
+        completed_planned_sessions=summary.completed_planned_sessions,
+    )
+
+
 @router.get("")
 def read_state_window(
     request: Request,
@@ -227,7 +314,12 @@ def read_state_window(
     if morning:
         settings = request.app.state.settings
         result.garmin_events = titles_by_day(
-            db, settings.garmin_personal_enabled_for(actor), actor, actor, day, day
+            db, settings.garmin_personal_enabled_for(actor), actor, actor, day, day,
+            local=lambda: (
+                (day, name) for name in db.scalars(
+                    morning_query(actor, day).with_only_columns(PlannedWorkout.name)
+                )
+            ),
         ).get(day, [])
         result.freshness = service.morning_freshness(db, actor, state)
         for metric in result.metrics.values():

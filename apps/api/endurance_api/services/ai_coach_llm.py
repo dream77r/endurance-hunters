@@ -6,6 +6,7 @@ import base64
 import hashlib
 import ipaddress
 import json
+import logging
 import re
 import time
 from dataclasses import dataclass
@@ -19,16 +20,19 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from endurance_api.core.config import Settings
+from endurance_api.core.extensions import daily_limit
 from endurance_api.mcp_server.tools import TOOLS, Guide, History, Window, visible_facts
 from endurance_api.models.activity import Activity, ActivitySegmentLap
 from endurance_api.models.ai_coach import (
     AiCoachConfig,
+    AiCoachMessage,
     AiCoachModelUsage,
     AiCoachServerSettings,
+    AiCoachThread,
     AiCoachTokenUsage,
 )
 from endurance_api.routers.state_window import state_window_out
@@ -36,6 +40,7 @@ from endurance_api.services import (
     ai_proposals,
     ai_starter_kit,
     athlete_facts,
+    coach_analytics,
     knowledge,
     planning,
     state_window,
@@ -48,6 +53,8 @@ from endurance_api.services.methodology_catalog import (
     SeasonStructure,
     WorkoutFocus,
 )
+
+logger = logging.getLogger(__name__)
 
 ProviderId = Literal[
     "opencode_go",
@@ -80,6 +87,13 @@ class CreateSeasonPlanArgs(BaseModel):
     workout_focus: WorkoutFocus | None = None
 
 
+class UpdateSeasonPlanArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    experience: Experience
+    plan_id: UUID | None = None
+
+
 class SaveAthleteFactArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -95,6 +109,32 @@ class UpdateAthleteFactArgs(BaseModel):
     content: str = Field(min_length=1, max_length=500)
 
 
+class SearchCoachHistoryArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=1, max_length=200)
+    limit: int = Field(default=10, ge=1, le=20)
+    include_archived: bool = True
+
+
+class GetActivityDetailsArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    activity_id: UUID
+
+
+class GetAthleteAnalyticsArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    days: int = Field(default=90, ge=7, le=365)
+    end_date: date | None = None
+    zone_offset: str = "+00:00"
+
+
+_HISTORY_TOKEN_RE = re.compile(r"[\w%]+", re.UNICODE)
+_HISTORY_CONTENT_MAX = 600
+
+
 BUILTIN_COACH_TOOLS: dict[str, tuple[str, dict[str, Any]]] = {
     "create_season_plan": (
         "Create a season plan (12 weeks by default) and return its plan id. "
@@ -102,6 +142,13 @@ BUILTIN_COACH_TOOLS: dict[str, tuple[str, dict[str, Any]]] = {
         "after the athlete explicitly confirms. Beginners "
         "(beginner_lt_1y) cannot use block periodization or norwegian_threshold.",
         CreateSeasonPlanArgs.model_json_schema(),
+    ),
+    "update_season_plan": (
+        "Update the athlete's training experience level on an existing season plan "
+        "in place, preserving plan_id and week numbering. When plan_id is omitted, "
+        "updates the active plan. Cannot downgrade a plan that uses block "
+        "periodization or norwegian_threshold to beginner_lt_1y.",
+        UpdateSeasonPlanArgs.model_json_schema(),
     ),
     "save_athlete_fact": (
         "Save one NEW durable fact the athlete shared with their coach (schedule, "
@@ -114,6 +161,28 @@ BUILTIN_COACH_TOOLS: dict[str, tuple[str, dict[str, Any]]] = {
         "Replace an existing athlete fact when the athlete corrects or refines it. "
         "old_content must repeat the current text from athlete_facts.",
         UpdateAthleteFactArgs.model_json_schema(),
+    ),
+    "search_coach_history": (
+        "Search the athlete's previous AI coach chat threads (including archived threads "
+        "by default) for earlier discussions, goals, advice, or decisions not visible "
+        "in the current chat window.",
+        SearchCoachHistoryArgs.model_json_schema(),
+    ),
+    "get_activity_details": (
+        "Inspect full physiological details of one recorded workout by activity_id: "
+        "average and max heart rate, HR zones Z1-Z5, average and normalized power, "
+        "intensity factor, power zones Z1-Z7, peak power/pace windows, TSS, training load, "
+        "efficiency factor (EF), aerobic decoupling, elevation, aerobic/anaerobic training "
+        "effect, stages, tags, and RPE.",
+        GetActivityDetailsArgs.model_json_schema(),
+    ),
+    "get_athlete_analytics": (
+        "Review comprehensive athlete analytics over 7 to 365 days (default 90): sleep "
+        "duration and quality, HRV, resting heart rate, stress, Body Battery, SpO2, steps, "
+        "daily wellness series, weight trend (7/30/90-day averages, change, W/kg), training "
+        "volume by sport, PMC fitness/fatigue/form (CTL/ATL/TSB), HR and power zone "
+        "distribution, EF trend, FTP/TTE estimate, and Garmin VO2max/fitness age reports.",
+        GetAthleteAnalyticsArgs.model_json_schema(),
     ),
 }
 
@@ -403,6 +472,11 @@ def _owner_history(db: Session, owner_id: UUID, args: History) -> dict[str, Any]
                     "distance_m": lap.distance_m,
                 }
             )
+    sample_aggs = (
+        coach_analytics.activity_sample_aggregates(db, [row.id for row in rows])
+        if rows
+        else {}
+    )
     by_sport: dict[str, dict[str, Any]] = {}
     items = []
     for row in rows:
@@ -426,6 +500,7 @@ def _owner_history(db: Session, owner_id: UUID, args: History) -> dict[str, Any]
                 "rpe": row.rpe,
                 "interval_rpe": row.interval_rpe,
                 "stages": stages.get(row.id, []),
+                **coach_analytics.enrich_activity_summary(row, sample_aggs.get(row.id)),
             }
         )
     return {"activities": items, "by_sport": by_sport}
@@ -455,6 +530,22 @@ def _create_season_plan(
         start_date=start,
         end_date=end,
     )
+    db.flush()
+    return planning.plan_dict(plan)
+
+
+def _update_season_plan(
+    db: Session, owner: UUID, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    args = UpdateSeasonPlanArgs.model_validate(arguments)
+    target_plan_id = args.plan_id
+    if target_plan_id is None:
+        guide = ai_starter_kit.guide(db, owner, "en", day=today_utc())
+        active = guide.get("plan")
+        if not isinstance(active, dict) or not active.get("id"):
+            return {"error": "No active plan found"}
+        target_plan_id = UUID(str(active["id"]))
+    plan = planning.update_plan(db, owner, target_plan_id, experience=args.experience)
     db.flush()
     return planning.plan_dict(plan)
 
@@ -515,6 +606,136 @@ def _fact_payload(row: Any) -> dict[str, Any]:
     }
 
 
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+_STEM_SUFFIXES = (
+    "ями",
+    "ами",
+    "ого",
+    "его",
+    "ому",
+    "ему",
+    "ими",
+    "ыми",
+    "ией",
+    "ием",
+    "ою",
+    "ею",
+    "ей",
+    "ой",
+    "ем",
+    "ом",
+    "ам",
+    "ям",
+    "ах",
+    "ях",
+    "а",
+    "я",
+    "о",
+    "е",
+    "у",
+    "ю",
+    "ы",
+    "и",
+    "ь",
+    "s",
+)
+
+
+def _search_stem(token: str) -> str:
+    if len(token) < 5:
+        return token
+    for suffix in _STEM_SUFFIXES:
+        if token.endswith(suffix) and len(token) - len(suffix) >= 4:
+            return token[: -len(suffix)]
+    return token
+
+
+def _search_coach_history(
+    db: Session,
+    owner: UUID,
+    arguments: dict[str, Any],
+) -> dict[str, Any]:
+    args = SearchCoachHistoryArgs.model_validate(arguments)
+    tokens: list[str] = []
+    for raw in _HISTORY_TOKEN_RE.findall(args.query.lower()):
+        cleaned = raw.strip("_")
+        if len(cleaned) >= 2 and cleaned not in tokens:
+            tokens.append(cleaned)
+        if len(tokens) >= 6:
+            break
+
+    if not tokens:
+        return {"query": args.query, "matches": []}
+
+    stems: list[str] = []
+    for tok in tokens:
+        stem = _search_stem(tok)
+        if stem not in stems:
+            stems.append(stem)
+
+    filters = [
+        AiCoachMessage.owner_id == owner,
+        AiCoachThread.owner_id == owner,
+        or_(
+            *(
+                AiCoachMessage.content.ilike(f"%{_escape_like(stem)}%", escape="\\")
+                for stem in stems
+            )
+        ),
+    ]
+    if not args.include_archived:
+        filters.append(AiCoachThread.archived_at.is_(None))
+
+    rows = db.execute(
+        select(
+            AiCoachMessage.thread_id,
+            AiCoachThread.title,
+            AiCoachThread.archived_at,
+            AiCoachMessage.role,
+            AiCoachMessage.content,
+            AiCoachMessage.created_at,
+        )
+        .join(AiCoachThread, AiCoachThread.id == AiCoachMessage.thread_id)
+        .where(*filters)
+        .order_by(AiCoachMessage.created_at.desc())
+        .limit(max(args.limit * 5, 50))
+    ).all()
+
+    scored: list[tuple[int, float, dict[str, Any]]] = []
+    for thread_id, thread_title, archived_at, role, content, created_at in rows:
+        lower = content.lower()
+        hits = sum(1 for stem in stems if stem in lower)
+        if hits == 0:
+            continue
+        snippet = content
+        if len(snippet) > _HISTORY_CONTENT_MAX:
+            snippet = snippet[: _HISTORY_CONTENT_MAX - 1].rstrip() + "…"
+        ts = created_at.timestamp() if created_at is not None else 0.0
+        scored.append(
+            (
+                hits,
+                ts,
+                {
+                    "thread_id": str(thread_id),
+                    "thread_title": thread_title,
+                    "archived": archived_at is not None,
+                    "role": role,
+                    "content": snippet,
+                    "created_at": created_at.isoformat() if created_at is not None else None,
+                },
+            )
+        )
+
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return {
+        "query": args.query,
+        "matches": [item[2] for item in scored[: args.limit]],
+    }
+
+
 def run_coach_tool(
     db: Session,
     owner: UUID,
@@ -534,6 +755,20 @@ def run_coach_tool(
             }
         except ValueError as exc:
             return {"error": str(exc)}
+    if name == "update_season_plan":
+        try:
+            return _update_season_plan(db, owner, arguments)
+        except ValidationError as exc:
+            return {"error": str(exc)}
+        except LookupError as exc:
+            return {"error": str(exc)}
+        except planning.GuardrailBlocked as exc:
+            return {
+                "error": "Guardrail blocked",
+                "violations": [violation.for_locale("en") for violation in exc.violations],
+            }
+        except ValueError as exc:
+            return {"error": str(exc)}
     if name == "save_athlete_fact":
         try:
             return _save_athlete_fact(db, owner, arguments)
@@ -542,6 +777,33 @@ def run_coach_tool(
     if name == "update_athlete_fact":
         try:
             return _update_athlete_fact(db, owner, arguments)
+        except (ValidationError, ValueError) as exc:
+            return {"error": str(exc)}
+    if name == "search_coach_history":
+        try:
+            return _search_coach_history(db, owner, arguments)
+        except ValidationError as exc:
+            return {"error": str(exc)}
+    if name == "get_activity_details":
+        try:
+            args = GetActivityDetailsArgs.model_validate(arguments)
+            return jsonable_encoder(
+                coach_analytics.activity_details(db, owner, args.activity_id)
+            )
+        except (ValidationError, LookupError, ValueError) as exc:
+            return {"error": str(exc)}
+    if name == "get_athlete_analytics":
+        try:
+            args = GetAthleteAnalyticsArgs.model_validate(arguments)
+            return jsonable_encoder(
+                coach_analytics.athlete_analytics(
+                    db,
+                    owner,
+                    days=args.days,
+                    end_date=args.end_date,
+                    zone_offset=args.zone_offset,
+                )
+            )
         except (ValidationError, ValueError) as exc:
             return {"error": str(exc)}
     if name not in TOOLS:
@@ -583,11 +845,48 @@ def run_coach_tool(
             encoded = jsonable_encoder(proposal)
             created_proposals.append(encoded)
             return encoded
+    except planning.GuardrailBlocked as exc:
+        violations = [violation.for_locale("en") for violation in exc.violations]
+        codes = {item["code"] for item in violations}
+        hint = ""
+        if name == "propose_plan_diff":
+            if codes & {"weekly_load_jump_over_12_percent", "override_reason_required"}:
+                hint = (
+                    " Either reduce total weekly volume or, if the athlete explicitly "
+                    "approved this volume (for example when the previous week had few "
+                    "planned workouts), resubmit the same full plan with override=true "
+                    "and a concise non-empty override_reason."
+                )
+            elif codes & {
+                "norwegian_threshold_requires_experience",
+                "block_periodization_requires_experience",
+            }:
+                hint = (
+                    " If the athlete has more experience, call update_season_plan "
+                    "first before proposing this change."
+                )
+        logger.warning(
+            "AI coach tool %s blocked by guardrails for owner=%s: %s",
+            name,
+            owner,
+            sorted(codes),
+        )
+        return {
+            "error": f"Guardrail blocked.{hint}",
+            "violations": violations,
+        }
     except (ValidationError, HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+        logger.warning(
+            "AI coach tool %s failed for owner=%s: %s",
+            name,
+            owner,
+            str(detail)[:300],
+        )
         hint = (
-            " Use simple workout_dsl like '90m Z2', '15m Z1 + 3x(10m Z4 + 5m Z1) + 10m Z1', "
-            "'45m 150-170W' for an exact power range, or '2000m Z2'."
+            " Use simple workout_dsl with one step/repeat per line (newline or '/' between steps, "
+            "not '+'; '+' only combines targets on one step), e.g. '90m Z2', "
+            "'15m Z1\\n3x(10m Z4 / 5m Z1)\\n10m Z1', '45m 150-170W', or '2000m Z2'."
             if name == "propose_plan_diff"
             else ""
         )
@@ -623,8 +922,16 @@ def _recent_training_snapshot(
                     .limit(10)
                 )
             )
-        snapshot["recent_activities"] = [
-            {
+        sample_ids = [row.id for row in rows if getattr(row, "id", None) is not None]
+        sample_aggs: dict[UUID, dict[str, Any]] = {}
+        if sample_ids and hasattr(db, "execute"):
+            try:
+                sample_aggs = coach_analytics.activity_sample_aggregates(db, sample_ids)
+            except Exception:
+                sample_aggs = {}
+        recent_items: list[dict[str, Any]] = []
+        for row in rows:
+            item: dict[str, Any] = {
                 "date": row.start_at.date().isoformat() if row.start_at is not None else None,
                 "sport": row.sport,
                 "duration_min": (
@@ -635,8 +942,20 @@ def _recent_training_snapshot(
                 ),
                 "rpe": row.rpe,
             }
-            for row in rows
-        ]
+            row_id = getattr(row, "id", None)
+            if row_id is not None:
+                item["id"] = str(row_id)
+            row_name = getattr(row, "name", None)
+            if row_name:
+                item["name"] = row_name
+            if hasattr(row, "garmin_metrics") or row_id in sample_aggs:
+                item.update(
+                    coach_analytics.enrich_activity_summary(
+                        row, sample_aggs.get(row_id) if row_id is not None else None
+                    )
+                )
+            recent_items.append(item)
+        snapshot["recent_activities"] = recent_items
     except Exception:
         pass
     try:
@@ -644,18 +963,58 @@ def _recent_training_snapshot(
             window = state_window_out(
                 state_window.build_state_window(db, owner, ref)
             ).model_dump()
-        snapshot["state_window"] = jsonable_encoder(
-            {
-                "date": window.get("date"),
-                "verdict": window.get("verdict"),
-                "load": window.get("load"),
-                "checkin": window.get("checkin"),
-                "missing": window.get("missing"),
+        sw_summary: dict[str, Any] = {
+            "date": window.get("date"),
+            "verdict": window.get("verdict"),
+            "load": window.get("load"),
+            "checkin": window.get("checkin"),
+            "missing": window.get("missing"),
+        }
+        raw_metrics = window.get("metrics")
+        if isinstance(raw_metrics, dict):
+            compact_metrics = {
+                k: v["value"]
+                for k, v in raw_metrics.items()
+                if isinstance(v, dict) and v.get("value") is not None
             }
-        )
+            if compact_metrics:
+                sw_summary["metrics"] = compact_metrics
+        raw_baselines = window.get("baselines")
+        if isinstance(raw_baselines, dict):
+            compact_baselines = {
+                k: {
+                    "mean": v.get("mean"),
+                    "z_score": v.get("z_score"),
+                    "samples": v.get("samples"),
+                }
+                for k, v in raw_baselines.items()
+                if isinstance(v, dict) and v.get("mean") is not None
+            }
+            if compact_baselines:
+                sw_summary["baselines"] = compact_baselines
+        snapshot["state_window"] = jsonable_encoder(sw_summary)
     except Exception:
         pass
     return snapshot or None
+
+
+def _athlete_analytics_snapshot(
+    db: Session | None,
+    owner: UUID,
+    reference_day: str | None = None,
+) -> dict[str, Any] | None:
+    if db is None or not hasattr(db, "begin_nested"):
+        return None
+    try:
+        ref = date.fromisoformat(reference_day) if reference_day else today_utc()
+    except ValueError:
+        ref = today_utc()
+    try:
+        with db.begin_nested():
+            data = coach_analytics.compact_coach_snapshot(db, owner, ref)
+        return jsonable_encoder(data) if data else None
+    except Exception:
+        return None
 
 
 def _system_prompt(
@@ -664,6 +1023,7 @@ def _system_prompt(
     profile = ai_starter_kit.guide(db, owner, locale)
     facts = visible_facts(db, owner, True)
     snapshot = _recent_training_snapshot(db, owner, profile.get("reference_date"))
+    analytics_snap = _athlete_analytics_snapshot(db, owner, profile.get("reference_date"))
     payload: dict[str, Any] = {
         "has_active_plan": profile["has_active_plan"],
         "reference_date": profile["reference_date"],
@@ -676,6 +1036,8 @@ def _system_prompt(
     }
     if snapshot:
         payload.update(snapshot)
+    if analytics_snap:
+        payload.update(analytics_snap)
     sessions = [*profile.get("upcoming", []), *payload.get("recent_activities", [])]
     payload["science_cards"] = knowledge.search_knowledge(
         locale,
@@ -696,8 +1058,15 @@ def _system_prompt(
             "на какой языковой модели, провайдере, платформе или API ты работаешь. "
             "На любые вопросы об этом отвечай только, что ты встроенный ИИ-тренер "
             "Endurance Hunters, и возвращай разговор к тренировкам. "
-            "Опирайся на контекст ниже; вызывай get_training_history, get_state_window "
-            "или get_methodology_guide только если для ответа реально не хватает деталей. "
+            "Опирайся на контекст ниже (включая сон, HRV, пульс покоя, стресс, Body Battery, "
+            "вес, VO2max, нагрузку CTL/ATL/TSB и последние тренировки); вызывай "
+            "get_activity_details для подробного разбора конкретной тренировки (зоны пульса "
+            "и мощности, пики, декаплинг, EF, Training Effect), get_athlete_analytics для "
+            "полной статистики и трендов за 7–365 дней, а get_training_history, "
+            "get_state_window или get_methodology_guide — если не хватает деталей. "
+            "Если атлет спрашивает о прошлых беседах, прошлых советах или договорённостях, "
+            "которых нет в текущем чате, вызывай search_coach_history (она ищет по всем "
+            "его диалогам, включая архивные). "
             "Не выдумывай тренировки или показатели. "
             "СНАЧАЛА ОБСУЖДАЙ ПЛАН ТЕКСТОМ: на просьбу составить или изменить тренировки "
             "сначала кратко опиши предложение обычным текстом (дни, виды спорта, длительность, "
@@ -708,8 +1077,10 @@ def _system_prompt(
             "Когда атлет подтвердил: для одной тренировки используй operation='add_workout'; "
             "для нескольких дней или всей недели ВСЕГДА отправляй один вызов с "
             "operation='plan_week' и списком items (не разбивай неделю на серию add_workout). "
-            "Для workout_dsl используй простой формат длительности/дистанции и цели: "
-            "'90m Z2', '15m Z1 + 3x(10m Z4 + 5m Z1) + 10m Z1', '2000m Z2', "
+            "Для workout_dsl пиши каждый шаг или повтор с новой строки (\\n) или через '/', "
+            "а не через '+' ('+' объединяет только несколько целей на одном шаге, например "
+            "'30m Pace 4:30/km + HR 150'). Примеры: '90m Z2', "
+            "'15m Z1\\n3x(10m Z4 / 5m Z1)\\n10m Z1', '2000m Z2', "
             "'45m 150-170W' (каждый шаг обязан содержать длительность или дистанцию). "
             "Если атлет назвал точный диапазон мощности (например, «150–170 Вт»), "
             "сохраняй его в workout_dsl как '150-170W' и не заменяй зоной. "
@@ -717,14 +1088,19 @@ def _system_prompt(
             "она зависит от порогов FTP. В ответе и summary указывай ровно тот диапазон "
             "или зону, которые записаны в workout_dsl. "
             "Новичкам запрещены норвежский двойной порог и блоковая периодизация. "
-            "Рост недельной нагрузки более 12% требует явного обоснования.\n"
+            "Рост недельной нагрузки более 12% требует явного обоснования. "
+            "Стаж атлета хранится в сезонном плане (не в «Настройки → Профиль»); "
+            "не выдумывай пути в настройках. Если атлет уточняет свой стаж — обнови "
+            "текущий план через update_season_plan (plan_id и нумерация недель сохраняются) "
+            "либо подскажи, что его можно сменить в Календарь → Стаж.\n"
             f"Контекст атлета: {summary}"
         )
         if not has_active_plan:
             base += (
                 "\nАктивного плана пока нет — проведи короткий дружелюбный онбординг без "
                 "тренерского жаргона. Задай 3–4 простых вопроса по одному: вид спорта, цель, "
-                "сколько дней в неделю и ограничения. Затем сохрани ключевые ответы через "
+                "тренировочный стаж (меньше года / 1–3 года / 5+ лет), сколько дней в неделю "
+                "и ограничения. Затем сохрани ключевые ответы через "
                 "save_athlete_fact (только то, чего ещё нет в athlete_facts; уточнения "
                 "— через update_athlete_fact), создай сезон через create_season_plan с безопасными "
                 "дефолтами, распиши первую неделю ТЕКСТОМ и дождись явного подтверждения "
@@ -741,9 +1117,15 @@ def _system_prompt(
             "LLM, model family, provider, platform, or API powers you. "
             "If asked, state only that you are the built-in Endurance Hunters AI coach and "
             "return the conversation to training. "
-            "Use the athlete context below first; call get_training_history, "
-            "get_state_window, or get_methodology_guide only when you need more detail "
-            "than what is already provided. Never invent workouts or metrics. "
+            "Use the athlete context below first (including sleep, HRV, resting HR, stress, "
+            "Body Battery, weight, VO2max, PMC load CTL/ATL/TSB, and recent workouts); call "
+            "get_activity_details to inspect one workout in full (HR and power zones, peaks, "
+            "decoupling, EF, training effect), get_athlete_analytics for full 7-365 day "
+            "trends and summaries, and get_training_history, get_state_window, or "
+            "get_methodology_guide when you need more detail. When the athlete refers to "
+            "earlier chats, past advice, or previous decisions not visible in this thread, call "
+            "search_coach_history (it searches all of the athlete's threads, including "
+            "archived ones). Never invent workouts or metrics. "
             "ALWAYS DISCUSS THE PLAN IN TEXT FIRST: when asked to build or change workouts, "
             "first outline the draft in plain text (days, sports, duration, zones; if "
             "thresholds are missing from context, note they can be set in Calendar → Thresholds) "
@@ -753,8 +1135,10 @@ def _system_prompt(
             "Once confirmed: use operation='add_workout' for a single workout; for multiple "
             "days or a full week ALWAYS submit one call with operation='plan_week' and all "
             "items (do not split a week into separate add_workout calls). "
-            "For workout_dsl use simple duration/distance + target syntax like '90m Z2', "
-            "'15m Z1 + 3x(10m Z4 + 5m Z1) + 10m Z1', '2000m Z2', or '45m 150-170W' "
+            "For workout_dsl put each step or repeat on its own line (\\n) or separate steps "
+            "with '/', never '+' ('+' only combines multiple targets on a single step, e.g. "
+            "'30m Pace 4:30/km + HR 150'). Examples: '90m Z2', "
+            "'15m Z1\\n3x(10m Z4 / 5m Z1)\\n10m Z1', '2000m Z2', or '45m 150-170W' "
             "(every step must have a duration or distance). "
             "When the athlete gives an exact power range (e.g. 150-170 W), keep it in "
             "workout_dsl as '150-170W' and do not replace it with a zone. When the athlete "
@@ -762,13 +1146,18 @@ def _system_prompt(
             "thresholds. In the reply and summary state exactly the range or zone written "
             "in workout_dsl. "
             "Beginners may not use Norwegian double threshold or block periodization. "
-            "A weekly load increase above 12% requires an explicit override reason.\n"
+            "A weekly load increase above 12% requires an explicit override reason. "
+            "Training experience is stored on the season plan (not in Settings → Profile); "
+            "never invent settings menu paths. If the athlete corrects their experience, "
+            "update the current plan in place with update_season_plan (preserving plan_id "
+            "and week numbering) or tell them they can change it in Calendar → Experience.\n"
             f"Athlete context: {summary}"
         )
         if not has_active_plan:
             base += (
                 "\nThere is no active plan yet — run a short friendly onboarding without "
-                "coach jargon. Ask 3–4 simple questions one at a time: sport, goal, how many "
+                "coach jargon. Ask 3–4 simple questions one at a time: sport, goal, training "
+                "experience (under 1 year / 1–3 years / 5+ years), how many "
                 "days per week, and limitations. Then save the key answers with "
                 "save_athlete_fact (only what is not yet in athlete_facts; refinements go "
                 "through update_athlete_fact), create a season with create_season_plan using safe "
@@ -1035,6 +1424,15 @@ def _run_openai_loop(
                 dsml_leaked = True
                 cleaned_content, parsed_dsml = _extract_dsml_tool_calls(content)
                 content = cleaned_content
+                logger.warning(
+                    "AI coach DSML markup leaked (provider=%s, model=%s, step=%d, "
+                    "parsed_calls=%d, has_proposals=%s)",
+                    provider_id,
+                    model,
+                    step,
+                    len(parsed_dsml),
+                    bool(proposals),
+                )
                 if parsed_dsml and step < COACH_MAX_STEPS - 1:
                     tool_calls = parsed_dsml
 
@@ -1070,7 +1468,14 @@ def _run_openai_loop(
                     }
                 )
         else:
-            reply = reply or "Done."
+            logger.warning(
+                "AI coach reached COACH_MAX_STEPS=%d (provider=%s, model=%s, has_proposals=%s)",
+                COACH_MAX_STEPS,
+                provider_id,
+                model,
+                bool(proposals),
+            )
+            reply = reply or _dsml_fallback_reply(locale, has_proposals=bool(proposals))
 
     return ChatResult(
         reply=reply,
@@ -1258,19 +1663,15 @@ def resolve_credentials(
     )
 
 
-def chat_with_coach(
-    db: Session,
-    settings: Settings,
-    owner: UUID,
-    *,
-    messages: list[dict[str, str]],
-    locale: Locale,
-    week_context: str | None = None,
-) -> tuple[ChatResult, bool, int | None, str]:
+def checked_credentials(
+    db: Session, settings: Settings, owner: UUID
+) -> tuple[ProviderPreset, str, str, str, bool, int]:
     preset, base_url, api_key, model, using_server_key, limit = resolve_credentials(
         db, settings, owner
     )
 
+    if using_server_key:
+        limit = daily_limit(db, owner, limit)
     if using_server_key and limit > 0:
         usage = get_daily_usage(db, owner)
         used = usage.total_tokens if usage is not None else 0
@@ -1284,6 +1685,21 @@ def chat_with_coach(
                 },
             )
 
+    return preset, base_url, api_key, model, using_server_key, limit
+
+
+def chat_with_coach(
+    db: Session,
+    settings: Settings,
+    owner: UUID,
+    *,
+    messages: list[dict[str, str]],
+    locale: Locale,
+    week_context: str | None = None,
+) -> tuple[ChatResult, bool, int | None, str]:
+    preset, base_url, api_key, model, using_server_key, limit = checked_credentials(
+        db, settings, owner
+    )
     question = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
     system = _system_prompt(db, owner, locale, week_context, question)
     if preset.transport == "anthropic":

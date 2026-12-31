@@ -3,8 +3,9 @@ import { createRoot } from "react-dom/client";
 
 import App from "./App";
 import { RouteFallback } from "./components/RouteFallback";
-import "./i18n";
-import "./index.css";
+import i18n from "./i18n";
+import { publicLanguage, setMetadata } from "./publicPages";
+import { readSessionToken, SESSION_CHANGED_EVENT } from "./authSession";
 import { useRoute } from "./router";
 import { initTheme } from "./theme";
 
@@ -29,6 +30,19 @@ function Root() {
   }
   return <App />;
 }
+
+function syncPage() {
+  const path = window.location.pathname;
+  const lang = publicLanguage(path);
+  const diary = (path === "/" || path === "/en/") && readSessionToken();
+  setMetadata(document, diary ? "" : path, import.meta.env.VITE_PUBLIC_ORIGIN ?? "");
+  if (lang && !diary && lang !== i18n.resolvedLanguage) void i18n.changeLanguage(lang);
+  document.documentElement.lang = i18n.resolvedLanguage ?? "ru";
+}
+
+syncPage();
+window.addEventListener("popstate", syncPage);
+window.addEventListener(SESSION_CHANGED_EVENT, syncPage);
 
 const container = document.getElementById("root");
 

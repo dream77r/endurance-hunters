@@ -1,0 +1,29 @@
+{
+  "name": "endurance-hunters-calculators",
+  "version": "0.3.0",
+  "description": "Calculate pace, power and triathlon splits, build and export workouts, and get guidance on moving activity files.",
+  "author": { "name": "Endurance Hunters", "url": "https://endurance-hunters.ru/" },
+  "homepage": "https://endurance-hunters.ru/en/",
+  "repository": "https://github.com/dream77r/endurance-hunters",
+  "license": "AGPL-3.0-only",
+  "keywords": ["running", "cycling", "triathlon", "pace", "splits"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Endurance Hunters Calculators",
+    "shortDescription": "Pace, power and race splits",
+    "longDescription": "Use eight skills and 23 local calculators (Node.js 22.24+ for scripts) with numbers or anonymous examples in chat. Calculate running pace, cycling watts per kilogram, triathlon splits and swimming CSS. Build intervals, format workouts for a trainer or calendar and learn how to import files privately. No diary connection or MCP configuration is included.",
+    "developerName": "Endurance Hunters",
+    "category": "Data & Analytics",
+    "capabilities": ["Pace and power", "Swim sets and race splits", "Workout design and export", "Activity import guidance"],
+    "websiteURL": "https://endurance-hunters.ru/en/",
+    "privacyPolicyURL": "https://endurance-hunters.ru/en/privacy",
+    "supportURL": "https://endurance-hunters.ru/en/ai#support",
+    "defaultPrompt": [
+      "What even pace per km do I need for a 50-minute 10 km run?",
+      "How many watts is 3.2 W/kg for a 75 kg rider?",
+      "Add a 30 min swim, 3 min T1, 75 min ride, 2 min T2 and 50 min run. Show the elapsed time after each stage."
+    ],
+    "composerIcon": "./assets/icon.svg",
+    "logo": "./assets/icon.svg"
+  }
+}

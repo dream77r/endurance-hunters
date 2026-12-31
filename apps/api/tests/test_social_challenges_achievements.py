@@ -1343,3 +1343,82 @@ def test_plan_choice_respects_prize_eligibility(client, signup, database):
     # An explicit completion without a recording adds to the denominator only.
     add_plan(database, owner, [(day, "cycling", 1800, "completed")])
     assert join_challenge(client, headers, str(prize["id"]))["progress_value"] == 50
+
+
+def test_old_cards_respect_new_and_expanded_zones(client, signup, database):
+    owner, headers = signup("refresh-zones")
+    run = add_activity(database, owner, gps=[(55.75, 37.61), (55.751, 37.61)])
+    url = f"{API}/social/activities/{run}/publish"
+    assert len(client.post(url, json={}, headers=headers).json()["clipped_track"]) == 2
+    point = {"label": "Test", "lat": 55.75, "lon": 37.61, "radius_m": 50}
+    key = client.post(ZONES, headers=headers, json=point).json()["id"]
+    cards = f"{API}/social/cards"
+    assert len(client.get(cards, headers=headers).json()[0]["clipped_track"]) == 1
+    point["radius_m"] = 200
+    assert client.put(ZONES + "/" + key, headers=headers, json=point).is_success
+    assert not client.get(cards, headers=headers).json()[0]["clipped_track"]
+
+
+def test_private_reimport_prevents_sharing_a_milestone(client, signup, database):
+    from sqlalchemy.orm import Session
+
+    from endurance_api.services.intervals_bridge import import_activities
+
+    owner, auth = signup("refresh-milestones")
+    add_activity(database, owner, start="2099-01-01T10:00:00Z", distance=43000)
+    item = {"id": "ride", "type": "Ride", "distance": 100000, "elapsed_time": 12000,
+            "start_date": "2020-01-02T10:00:00Z", "source": "OTHER", "private": False}
+
+    def refresh(private: bool):
+        with Session(database) as db, db.begin():
+            import_activities(db, UUID(owner), "01", [item | {"private": private}])
+        client.post(ACHIEVEMENTS + "/evaluate", headers=auth).raise_for_status()
+        return {a["key"]: a for a in client.get(ACHIEVEMENTS, headers=auth).json()["catalog"]}
+
+    visible = refresh(False)
+    assert not visible["marathon_finisher"]["earned"]
+    assert visible["first_century_ride"]["can_share"]
+    hidden = refresh(True)
+    assert hidden["first_century_ride"]["earned"]
+    assert not hidden["first_century_ride"]["can_share"]
+    with database.connect() as db:
+        assert db.scalar(text("""
+           SELECT auto_share_blocked FROM activities WHERE owner_id=:owner AND sport='bike'
+        """), {"owner": owner})
+
+
+def test_local_challenges_ignore_private_merged_and_future_runs(client, signup, database):
+    owner, auth = signup("local-consent")
+    club = make_club(client, auth, name="Private club")
+    for day in ("2020-01-02", "2099-01-02"):
+        run = add_activity(database, owner, start=day + "T06:00:00Z", distance=5100)
+        if day.startswith("2020"):
+            add_activity(database, owner, start=day + "T06:00:00Z", merged_into=run,
+                         source="strava_api", private=True)
+        race = make_challenge(client, auth, str(club["id"]), slug="privacy-" + day,
+                              mode="mono_sport_distance", target=5000, starts=day, ends=day,
+                              sport_filter="running")
+        entry = join_challenge(client, auth, str(race["id"]))
+        assert entry["progress_value"] == 0 and not entry["completed"]
+
+
+def test_year_history(client: TestClient, database: Engine, signup):
+    owner, headers = signup("year-owner")
+    other, _ = signup("year-other")
+    start = "2023-12-31T16:00:00Z"
+    original = add_activity(database, owner, start=start, distance=5000)
+    add_activity(database, owner, start=start, merged_into=original, distance=5000)
+    add_activity(database, other, start=start)
+    hidden = add_activity(
+        database, owner, start="2024-02-29T01:00:00Z", source="strava_api", private=True
+    )
+    path = f"{API}/activities/summary/history"
+    response = client.get(path, params={"timezone": KIRITIMATI}, headers=headers)
+    assert response.status_code == 200
+    assert response.json() == [
+        {"id": str(original), "day": "2024-01-01", "sport": "run",
+         "meters": 5000, "seconds": 1800, "share": True},
+        {"id": str(hidden), "day": "2024-02-29", "sport": "run",
+         "meters": None, "seconds": 1800, "share": False},
+    ]
+    assert client.get(path, params={"timezone": "bad"}, headers=headers).status_code == 422

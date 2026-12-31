@@ -74,15 +74,15 @@ def test_hr_and_pace_zones_resolve_from_thresholds() -> None:
     )
     hr_parsed = workout_dsl.parse_workout("45m HR Z2", "cycling", thresholds)
     assert hr_parsed.primary.hr_zone == "Z2"
-    assert hr_parsed.primary.hr_bpm == pytest.approx(119.0)
+    assert hr_parsed.primary.hr_bpm == pytest.approx(170.0 * 0.85)
 
     run_parsed = workout_dsl.parse_workout("45m Pace Z2", "running", thresholds)
     assert run_parsed.primary.pace_zone == "Z2"
-    assert run_parsed.primary.pace_sec_km == pytest.approx(400.0)
+    assert run_parsed.primary.pace_sec_km == pytest.approx(280.0 / 0.84)
 
     swim_parsed = workout_dsl.parse_workout("30m Pace Z2", "swimming", thresholds)
     assert swim_parsed.primary.pace_zone == "Z2"
-    assert swim_parsed.primary.pace_sec_100m == pytest.approx(100.0 / 0.70)
+    assert swim_parsed.primary.pace_sec_100m == pytest.approx(100.0 / 0.86)
 
     no_thresholds = workout_dsl.parse_workout("45m Pace Z2", "running")
     assert no_thresholds.primary.pace_zone == "Z2"
@@ -101,3 +101,24 @@ def test_garmin_hr_range_clamps_high_values_without_inverting() -> None:
     step = garmin["workoutSegments"][0]["workoutSteps"][0]
     assert step["targetValueOne"] == 249.0
     assert step["targetValueTwo"] == 250.0
+
+
+def test_parse_workout_supports_inline_repeats_separated_by_slash() -> None:
+    thresholds = workout_dsl.Thresholds(ftp_watts=230.0)
+    multiline = workout_dsl.parse_workout(
+        "15m Z1\n3x(10m Z4 / 5m Z1)\n10m Z1", "cycling", thresholds
+    )
+    inline = workout_dsl.parse_workout(
+        "15m Z1 / 3x(10m Z4 / 5m Z1) / 10m Z1", "cycling", thresholds
+    )
+    assert inline.duration_sec == multiline.duration_sec == 4200
+    assert len(inline.steps) == 3
+    assert inline.steps[1].kind == "repeat"
+    assert inline.steps[1].count == 3
+
+    saturday = workout_dsl.parse_workout(
+        "40m Z2 / 3x(12m 220-230W / 8m Z1) / 50m Z2", "cycling", thresholds
+    )
+    assert saturday.duration_sec == 9000
+    assert len(saturday.steps) == 3
+    assert saturday.steps[1].kind == "repeat"

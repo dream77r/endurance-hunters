@@ -1,7 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { useVoiceInput } from "../components/useVoiceInput";
+import {
+  STREAM_FINISH_MAX_TIMEOUT_MS,
+  useVoiceInput,
+} from "../components/useVoiceInput";
 
 type ProcessorLike = {
   onaudioprocess: ((event: { inputBuffer: { getChannelData: (channel: number) => Float32Array } }) => void) | null;
@@ -166,4 +169,153 @@ it("creates and resumes the audio context inside the click before awaiting the m
     });
   });
   expect(onPartialTranscript).toHaveBeenCalledWith("Болит колено");
+
+  let waitingForFinal = false;
+  act(() => {
+    waitingForFinal = result.current.stop();
+  });
+  expect(waitingForFinal).toBe(true);
+  expect(result.current.listening).toBe(false);
+  expect(result.current.transcribing).toBe(true);
+  expect(socket.sent[socket.sent.length - 1]).toBeInstanceOf(Uint8Array);
+  expect((socket.sent[socket.sent.length - 1] as Uint8Array).byteLength).toBe(0);
+
+  act(() => {
+    socket.onmessage?.({
+      data: JSON.stringify({ type: "commit", text: "после пробежки" }),
+    });
+    socket.onmessage?.({
+      data: JSON.stringify({ type: "done" }),
+    });
+  });
+  expect(onPartialTranscript).toHaveBeenLastCalledWith("Болит колено после пробежки");
+  expect(result.current.transcribing).toBe(false);
+  expect(result.current.stop()).toBe(false);
+});
+
+it("waits past 4 seconds for slow server finish and extends timeout while chunks arrive", async () => {
+  localStorage.setItem("eh_access_token", "test-token");
+  vi.stubGlobal("AudioContext", FakeAudioContext);
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [] })) },
+  });
+
+  const onPartialTranscript = vi.fn();
+  const { result } = renderHook(() =>
+    useVoiceInput({
+      locale: "ru",
+      onTranscript: vi.fn(),
+      onPartialTranscript,
+      serverVoiceAvailable: true,
+      serverVoiceStreamAvailable: true,
+    }),
+  );
+
+  await act(async () => {
+    result.current.toggle();
+    await Promise.resolve();
+  });
+
+  const socket = FakeWebSocket.instances[0];
+  act(() => {
+    socket.open();
+    socket.onmessage?.({
+      data: JSON.stringify({ type: "commit", text: "Первая часть речи" }),
+    });
+  });
+
+  vi.useFakeTimers();
+  try {
+    act(() => {
+      result.current.stop();
+    });
+    expect(result.current.transcribing).toBe(true);
+
+    // 10s after stop (well past the old 4s timeout): still draining, no error.
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.transcribing).toBe(true);
+
+    // Server sends trailing chunk at +10s, which refreshes the idle timer.
+    act(() => {
+      socket.onmessage?.({
+        data: JSON.stringify({ type: "commit", text: "и длинный хвост" }),
+      });
+    });
+
+    // Another 15s pass (25s total after stop, 15s since last chunk): still alive.
+    act(() => {
+      vi.advanceTimersByTime(15_000);
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.transcribing).toBe(true);
+
+    act(() => {
+      socket.onmessage?.({
+        data: JSON.stringify({ type: "commit", text: "до конца фразы" }),
+      });
+      socket.onmessage?.({
+        data: JSON.stringify({ type: "done", lang: "ru" }),
+      });
+    });
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.transcribing).toBe(false);
+    expect(onPartialTranscript).toHaveBeenLastCalledWith(
+      "Первая часть речи и длинный хвост до конца фразы",
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("enforces a hard cap if the server keeps sending partials without ever sending done", async () => {
+  localStorage.setItem("eh_access_token", "test-token");
+  vi.stubGlobal("AudioContext", FakeAudioContext);
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [] })) },
+  });
+
+  const { result } = renderHook(() =>
+    useVoiceInput({
+      locale: "ru",
+      onTranscript: vi.fn(),
+      onPartialTranscript: vi.fn(),
+      serverVoiceAvailable: true,
+      serverVoiceStreamAvailable: true,
+    }),
+  );
+
+  await act(async () => {
+    result.current.toggle();
+    await Promise.resolve();
+  });
+
+  const socket = FakeWebSocket.instances[0];
+  act(() => {
+    socket.open();
+  });
+
+  vi.useFakeTimers();
+  try {
+    act(() => {
+      result.current.stop();
+    });
+    for (let elapsed = 0; elapsed < STREAM_FINISH_MAX_TIMEOUT_MS; elapsed += 10_000) {
+      act(() => {
+        socket.onmessage?.({ data: JSON.stringify({ type: "partial", open: "ещё" }) });
+        vi.advanceTimersByTime(10_000);
+      });
+    }
+    expect(result.current.transcribing).toBe(false);
+    expect(result.current.error).toBe("aiChat.voiceError");
+  } finally {
+    vi.useRealTimers();
+  }
 });

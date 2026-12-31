@@ -204,3 +204,77 @@ def test_wire_debug_headers_cannot_disclose_link(caplog):
     assert "synthetic-only" not in caplog.text
     logger.debug("Other connections remain visible")
     assert "Other connections remain visible" in caplog.text
+
+
+def test_calendar_returns_only_extra_events_per_day():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    owner = uuid4()
+    monday = date(2094, 12, 27)
+    names = ["LT1 4x9", "База 75 мин", "LT2 5x5", "Лёгкая 60 мин", "Длительная", "Восстановление"]
+    local = [(monday + timedelta(days=i), name) for i, name in enumerate(names, 1)]
+    events = [{"day": d.isoformat(), "title": name} for d, name in local]
+    db = Mock()
+    db.execute.return_value.first.return_value = SimpleNamespace(timezone="UTC", events=events)
+
+    def read():
+        return garmin_calendar.titles_by_day(
+            db, True, owner, owner, monday, monday + timedelta(days=6), local=lambda: local
+        )
+
+    assert read() == {}
+    events.extend([
+        {"day": monday.isoformat(), "title": "LT1 4x9"},
+        {"day": local[0][0].isoformat(), "title": "LT1 4x9"},
+        {"day": local[0][0].isoformat(), "title": "LT1 4x9 + Z2"},
+    ])
+    events[0]["title"] = " lt1  4X9 "
+    expected = {monday: ["LT1 4x9"], local[0][0]: ["LT1 4x9", "LT1 4x9 + Z2"]}
+    assert read() == expected
+    assert read() == expected
+
+
+def test_week_and_morning_reconcile_saved_feed_after_plan_changes(client, signup, test_app):
+    from test_planning_guardrails import add_workout, make_plan
+
+    owner, headers = signup("calendar-mirrors")
+    test_app.state.settings = replace(
+        test_app.state.settings, garmin_personal_allow_all=True,
+        garmin_personal_owner=None, garmin_vault_key=Fernet.generate_key().decode(),
+    )
+    day = datetime.now(UTC).date() + timedelta(days=1)
+    content = feed(f"UID:a\r\nDTSTART;VALUE=DATE:{day:%Y%m%d}\r\nSUMMARY:LT1 4x9")
+    test_app.state.garmin_calendar_transport = httpx.MockTransport(
+        lambda _: httpx.Response(200, content=content)
+    )
+    assert client.put(PATH, headers=headers, json={"url": URL, "timezone": "UTC"}).is_success
+    plan = make_plan(client, headers, start_date=str(day - timedelta(days=30)),
+                     end_date=str(day + timedelta(days=60)))
+
+    def check(expected):
+        params = {"date": str(day)}
+        week = client.get("/api/v1/calendar/week", headers=headers, params=params).json()
+        assert week["days"][day.weekday()]["garmin_events"] == expected
+        morning = client.get("/api/v1/state-window", headers=headers,
+                             params={**params, "morning": True}).json()
+        assert morning["garmin_events"] == expected
+
+    check(["LT1 4x9"])
+    workout = add_workout(client, headers, plan["id"], day=str(day), name="LT1 4x9")
+    assert workout.is_success, workout.text
+    check([])
+    assert client.get(PATH, headers=headers).json()["count"] == 1
+
+    other = make_plan(client, headers, name="Other season",
+                      start_date=str(day - timedelta(days=45)),
+                      end_date=str(day + timedelta(days=50)))
+    week = client.get("/api/v1/calendar/week", headers=headers,
+                      params={"date": str(day), "plan_id": other["id"]}).json()
+    assert week["days"][day.weekday()]["garmin_events"] == ["LT1 4x9"]
+    row = workout.json()
+    path = f"/api/v1/calendar/{owner}/plans/{plan['id']}/workouts/{row['id']}/apply"
+    assert client.post(path, headers=headers,
+                       json={"skip": True, "version": row["updated_at"]}).is_success
+    check(["LT1 4x9"])

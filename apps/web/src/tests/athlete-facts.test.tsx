@@ -47,8 +47,8 @@ it("adds, hides and deletes profile facts in settings", async () => {
   }));
 
   render(<SettingsIntegrationsPage hasSession />);
-  fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.advancedTitle") }));
-  fireEvent.click(screen.getByText(i18n.t("settings.factsTitle")));
+  fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.navAi")) }));
+  fireEvent.click(screen.getByRole("tab", { name: new RegExp(i18n.t("settings.factsTitle")) }));
   expect(await screen.findByText("Берегу колено")).toBeInTheDocument();
 
   fireEvent.change(screen.getByLabelText(i18n.t("settings.factsCategory")), {

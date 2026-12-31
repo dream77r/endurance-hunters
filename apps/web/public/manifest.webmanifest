@@ -8,8 +8,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#f7f5f0",
-  "theme_color": "#f7f5f0",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "icons": [
     {
       "src": "/icon.svg",
@@ -22,6 +22,23 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "maskable"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/tools/fit-converter",
+      "accept": {
+        "application/octet-stream": [".fit"],
+        "application/gpx+xml": [".gpx"],
+        "application/vnd.garmin.tcx+xml": [".tcx"]
+      }
+    },
+    {
+      "action": "/tools/workout-converter",
+      "accept": {
+        "application/xml": [".zwo"],
+        "text/plain": [".erg", ".mrc"]
+      }
     }
   ]
 }

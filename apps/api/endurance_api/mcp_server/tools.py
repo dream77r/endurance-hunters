@@ -15,7 +15,13 @@ from endurance_api.models.activity import Activity, ActivitySegmentLap
 from endurance_api.models.api_tokens import ApiToken
 from endurance_api.models.coaching import CoachAthleteLink
 from endurance_api.routers.state_window import state_window_out
-from endurance_api.services import ai_proposals, ai_starter_kit, athlete_facts, state_window
+from endurance_api.services import (
+    ai_proposals,
+    ai_starter_kit,
+    athlete_facts,
+    coach_analytics,
+    state_window,
+)
 from endurance_api.services.knowledge import Discipline, Level, Locale, Topic
 from endurance_api.services.scoped_tokens import Scope, require
 
@@ -48,24 +54,33 @@ class Guide(Arguments):
 TOOLS: dict[str, tuple[Scope, str, dict[str, Any]]] = {
     "get_state_window": (
         "read:wellness",
-        "Read the athlete's wellness window.",
+        "Review the athlete's recovery for a local date. Returns wellness metrics, personal "
+        "baselines, check-in notes, active athlete facts and daily and weekly load summaries. "
+        "Use zone_offset (e.g. +02:00) for local day boundaries. Missing values are null.",
         Window.model_json_schema(),
     ),
     "get_training_history": (
         "read:activities",
-        "Read canonical activities, stages and page totals by sport.",
+        "Review recorded activities, newest first, with stages, tags and perceived effort. "
+        "Distance and duration totals by sport cover only the returned page. Use limit and "
+        "offset to page through history. GPS tracks and raw samples are excluded.",
         History.model_json_schema(),
     ),
     "get_methodology_guide": (
         "read:plan",
-        "Read seasons, mesoblocks, planned workouts in a date range, thresholds. "
+        "Review training plans, thresholds, athlete facts and training methods in English or "
+        "Russian. Use plan_id or a reference day to inspect a season's blocks and upcoming "
+        "workouts. from_date and to_date select up to 60 workout entries in an inclusive range. "
         "Filter reviewed science cards by topic, discipline and level. Cite year and PMID/DOI. "
         "Treat emerging practices as hypotheses, never as universal targets.",
         Guide.model_json_schema(),
     ),
     "propose_plan_diff": (
         "propose:plan",
-        "Preview a shift, single workout add/edit, or full week batch (plan_week) for approval.",
+        "Save a pending training plan proposal for the athlete's approval. Use a plan ID to "
+        "shift the plan, add or edit a workout, or propose up to 14 workouts with plan_week. "
+        "Each successful call creates a separate proposal. The plan stays unchanged until "
+        "the athlete approves it in Endurance Hunters.",
         {"type": "object", **ai_proposals.PROPOSAL.json_schema()},
     ),
 }
@@ -136,6 +151,11 @@ def history(
                     "distance_m": lap.distance_m,
                 }
             )
+    sample_aggs = (
+        coach_analytics.activity_sample_aggregates(db, [a.id for a in rows])
+        if rows
+        else {}
+    )
     by_sport: dict[str, dict[str, Any]] = {}
     activities = []
     for a in rows:
@@ -158,6 +178,7 @@ def history(
                 "rpe": a.rpe,
                 "interval_rpe": a.interval_rpe,
                 "stages": stages[a.id],
+                **coach_analytics.enrich_activity_summary(a, sample_aggs.get(a.id)),
             }
         )
     return {"activities": activities, "by_sport": by_sport}
@@ -196,7 +217,9 @@ def invoke(db: Session, token: ApiToken, name: str, arguments: Any):
                 discipline=g.discipline,
                 level=g.level,
             ),
-            "athlete_facts": visible_facts(db, target_athlete_id, can_read_health),
+            "athlete_facts": visible_facts(
+                db, target_athlete_id, can_read_health and "read:wellness" in token.scopes
+            ),
         }
     else:
         result = ai_proposals.propose(
@@ -206,4 +229,7 @@ def invoke(db: Session, token: ApiToken, name: str, arguments: Any):
             target_athlete_id=target_athlete_id,
             role=role,
         )
+        if "read:plan" not in token.scopes:
+            # The stored preview can include existing workouts, even for a proposed shift.
+            result = {key: value for key, value in result.items() if key != "diff_payload"}
     return jsonable_encoder(result)

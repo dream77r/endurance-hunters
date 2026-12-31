@@ -37,7 +37,8 @@ afterEach(() => {
 it("keeps daily links close and limits history without confusing missing times and zero", async () => {
   history.replaceState(null, "", "/settings");
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: i18n.t("settings.advancedTitle") }));
+  fireEvent.click(await screen.findByRole("tab", { name: i18n.t("settings.navSystem") }));
+  fireEvent.click(screen.getByRole("tab", { name: i18n.t("settings.activitiesTitle") }));
   const list = await screen.findByRole("list", { name: "Мои тренировки" });
   expect(screen.queryByText(/private-/)).toBeNull();
   expect(screen.getByRole("link", { name: "Сегодня" })).toBeVisible();
@@ -56,6 +57,7 @@ it("keeps daily links close and limits history without confusing missing times a
 it("shows the selected activity even when there are no measured series", async () => {
   history.replaceState(null, "", "/pro");
   render(<App />);
+  fireEvent.click(await screen.findByRole("tab", { name: i18n.t("stats.tabSession") }));
   fireEvent.change(await screen.findByLabelText("Тренировка для разбора"), { target: { value: "2" } });
   expect(await screen.findByText("1 ч 15 мин")).toBeVisible();
   expect(await screen.findByText(/В записи нет замеров/)).toBeVisible();
@@ -65,7 +67,8 @@ it("shows the selected activity even when there are no measured series", async (
 it("lets an athlete review a recommendation in the calendar before creating anything", { timeout: 10000 }, async () => {
   history.replaceState(null, "", "/library");
   render(<App />);
-  fireEvent.change(await screen.findByLabelText("Цель"), { target: { value: "speed" } });
+  fireEvent.click(await screen.findByRole("tab", { name: i18n.t("methodology.tabNavigator") }));
+  fireEvent.click(await screen.findByRole("radio", { name: i18n.t("goal.speed") }));
   fireEvent.click(await screen.findByRole("button", { name: "Подготовить сезон" }));
   expect(location.pathname).toBe("/calendar");
   // The calendar route is lazy-loaded on the first navigation.
@@ -84,7 +87,8 @@ it("lets an athlete review a recommendation in the calendar before creating anyt
 it("opens the chosen history row directly in analysis and explains missing measurements", async () => {
   history.replaceState(null, "", "/settings");
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: i18n.t("settings.advancedTitle") }));
+  fireEvent.click(await screen.findByRole("tab", { name: i18n.t("settings.navSystem") }));
+  fireEvent.click(screen.getByRole("tab", { name: i18n.t("settings.activitiesTitle") }));
   const list = await screen.findByRole("list", { name: "Мои тренировки" });
   fireEvent.click(within(list).getAllByRole("link")[2]);
   expect(await screen.findByLabelText("Тренировка для разбора")).toHaveValue("2");
@@ -118,4 +122,85 @@ it("opens thresholds directly with visible labels and gives a next step before a
   expect(screen.getByText(i18n.t("thresholds.effective"))).toBeVisible();
   expect(screen.getByLabelText(i18n.t("thresholds.metric"))).toHaveValue("threshold_pace_sec_km");
   expect(screen.queryByText(i18n.t("shift.none"))).toBeNull();
+});
+
+it("finds file import from another settings tab and opens it without reloading", async () => {
+  history.replaceState(null, "", "/settings#profile");
+  render(<App />);
+  await screen.findByRole("tab", { name: i18n.t("settings.navProfile"), selected: true });
+  fireEvent.click(screen.getByText("Ещё"));
+  const search = screen.getByRole("searchbox", { name: "Найти раздел или действие" });
+  fireEvent.change(search, { target: { value: "GPX" } });
+  fireEvent.click(screen.getByRole("link", { name: /Загрузить файл/ }));
+  expect(location.hash).toBe("#device-files");
+  expect(document.getElementById("device-files")).toBeVisible();
+  expect(search.closest("details")).not.toHaveAttribute("open");
+});
+
+it("saves running and swimming pace in API units and shows minutes and seconds", async () => {
+  const fallback = globalThis.fetch;
+  const writes: unknown[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path.endsWith("/thresholds") && init?.body) {
+      const data = JSON.parse(String(init.body));
+      writes.push(data);
+      return Response.json({ ...data, id: String(writes.length) });
+    }
+    return fallback(path, init);
+  });
+  history.replaceState(null, "", "/calendar?tool=thresholds");
+  render(<App />);
+  const metric = await screen.findByLabelText(i18n.t("thresholds.metric"));
+  const input = screen.getByLabelText(i18n.t("thresholds.value"));
+  const submit = screen.getByText(i18n.t("thresholds.add"));
+  for (const value of ["270", "4:60", "0:00"]) {
+    fireEvent.change(input, { target: { value } });
+    expect(input).toBeInvalid();
+    fireEvent.click(submit);
+  }
+  expect(writes).toHaveLength(0);
+  fireEvent.change(input, { target: { value: "4:05" } });
+  fireEvent.click(submit);
+  expect(await screen.findByText(/^4:05 ·/)).toBeVisible();
+  expect(writes[0]).toMatchObject({ metric: "threshold_pace_sec_km", value: 245 });
+
+  const swim = within(metric).getByRole("option", { name: /100 м/ }) as HTMLOptionElement;
+  fireEvent.change(metric, { target: { value: swim.value } });
+  expect(input).toHaveValue("");
+  fireEvent.change(input, { target: { value: "1:45" } });
+  fireEvent.click(submit);
+  expect(await screen.findByText(/^1:45 /)).toBeVisible();
+  expect(writes[1]).toMatchObject({ metric: "css_mps", value: 100 / 105 });
+  fireEvent.change(metric, { target: { value: "css_mps" } });
+  expect(input).toHaveAttribute("type", "number");
+});
+
+it("shows threshold progress, prevents double submits and reports results inside the form", async () => {
+  const fallback = globalThis.fetch;
+  const pending = Promise.withResolvers<Response>();
+  const post = vi.fn().mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(Response.json({}, { status: 409 }));
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) =>
+    path.endsWith("/thresholds") && init?.body ? post() : fallback(path, init));
+  history.replaceState(null, "", "/calendar?tool=thresholds");
+  render(<App />);
+  const input = await screen.findByLabelText(i18n.t("thresholds.value"), {}, { timeout: 4000 });
+  const button = screen.getByText(i18n.t("thresholds.add"));
+  const form = button.closest("form")!;
+  fireEvent.change(input, { target: { value: "5:45" } });
+  fireEvent.click(button);
+  expect(button).toBeDisabled();
+  expect(button).toHaveTextContent(/Сохраняем/);
+  fireEvent.submit(form);
+  expect(post).toHaveBeenCalledTimes(1);
+  pending.resolve(Response.json({ id: "1", metric: "threshold_pace_sec_km", value: 345,
+    effective_from: "2026-12-28", recalculated_workouts: 3 }));
+  expect(await within(form).findByText(/Порог сохранён.*3/)).toBeVisible();
+  expect(button).toBeEnabled();
+  fireEvent.change(input, { target: { value: "5:40" } });
+  expect(within(form).queryByText(/Порог сохранён/)).toBeNull();
+  fireEvent.click(button);
+  expect(await within(form).findByRole("alert")).toHaveTextContent(/уже/);
+  expect(input).toHaveValue("5:40");
+  expect(button).toBeEnabled();
 });

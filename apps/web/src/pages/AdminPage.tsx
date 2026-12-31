@@ -1,3 +1,4 @@
+import { extensions } from "../extensions";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,6 +9,7 @@ import {
   type AiCoachAdminOverviewResponse,
   type AiCoachProvider,
 } from "../api";
+import { AdminFeedbackSection } from "../components/AdminFeedbackSection";
 import { Link } from "../router";
 import {
   CARD,
@@ -20,9 +22,24 @@ import {
   SUBTLE_CARD,
 } from "../styles";
 
-export function AdminPage({ hasSession }: { hasSession: boolean }) {
+export function AdminPage({
+  hasSession,
+  profileTimezone,
+}: {
+  hasSession: boolean;
+  profileTimezone?: string | null;
+}) {
   const { t, i18n } = useTranslation();
   const locale = (i18n.resolvedLanguage ?? "ru").startsWith("en") ? "en-US" : "ru-RU";
+  const hasCloudTabs = Boolean(extensions.Admin && extensions.AdminTabs);
+  type AdminTab = "ai" | "telegram" | "users" | "feedback";
+  const resolveTab = (hash: string): AdminTab => {
+    if (hash === "#telegram" && hasCloudTabs) return "telegram";
+    if (hash === "#users") return "users";
+    if (hash === "#feedback") return "feedback";
+    return "ai";
+  };
+  const [tab, setTab] = useState<AdminTab>(() => resolveTab(window.location.hash));
   const [data, setData] = useState<AiCoachAdminConfigResponse | null>(null);
   const [overview, setOverview] = useState<AiCoachAdminOverviewResponse | null>(null);
   const [forbidden, setForbidden] = useState(false);
@@ -38,6 +55,19 @@ export function AdminPage({ hasSession }: { hasSession: boolean }) {
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [dailyLimit, setDailyLimit] = useState("50000");
+
+  useEffect(() => {
+    const syncHash = () => setTab(resolveTab(window.location.hash));
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, [hasCloudTabs]);
+
+  function openServerKey() {
+    setTab("ai");
+    window.setTimeout(() => {
+      document.getElementById("server-ai-key")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }, 0);
+  }
 
   function syncForm(next: AiCoachAdminConfigResponse) {
     setData(next);
@@ -287,8 +317,245 @@ export function AdminPage({ hasSession }: { hasSession: boolean }) {
             ))}
           </section>
 
-          {overview ? (
-            <>
+          <nav className="goal-tabs" role="tablist" aria-label={t("admin.tabsLabel")}>
+            {(
+              [
+                ["ai", "admin.tabAi"],
+                ...(hasCloudTabs ? ([["telegram", "admin.tabTelegram"]] as const) : []),
+                ["users", "admin.tabUsers"],
+                ["feedback", "admin.tabFeedback"],
+              ] as const
+            ).map(([key, labelKey]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                className={tab === key ? "font-semibold !text-[var(--eh-ink)] border-b-2 border-[var(--eh-salmon)]" : ""}
+                onClick={() => setTab(key)}
+              >
+                {t(labelKey)}
+              </button>
+            ))}
+          </nav>
+
+          {tab === "ai" && (
+            <div className="space-y-5">
+              {overview && extensions.Admin && (
+                <extensions.Admin
+                  users={overview.users}
+                  section={hasCloudTabs ? "ai" : undefined}
+                  profileTimezone={profileTimezone}
+                  onOpenServerKey={openServerKey}
+                />
+              )}
+
+              <section id="server-ai-key" className={`${CARD} space-y-4 scroll-mt-20`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-bold text-[var(--eh-ink)]">{t("admin.serverKeyTitle")}</h3>
+                  {data.source === "db" ? (
+                    <button
+                      type="button"
+                      className={SECONDARY_BUTTON}
+                      disabled={saving}
+                      onClick={() => void remove()}
+                    >
+                      {t("settings.aiBuiltinDelete")}
+                    </button>
+                  ) : null}
+                </div>
+
+                <p className={MUTED}>{t("admin.privacyNote")}</p>
+
+                {data.key_hint ? (
+                  <p className="text-xs text-[var(--eh-ink-2)]">
+                    {t("admin.currentKey", {
+                      hint: data.key_hint,
+                      source: data.source === "db" ? t("admin.sourceDb") : t("admin.sourceEnv"),
+                    })}
+                  </p>
+                ) : null}
+
+                {error ? (
+                  <p role="alert" className="text-sm text-[var(--eh-error)]">
+                    {error}
+                  </p>
+                ) : null}
+                {notice ? (
+                  <p role="status" className="text-sm font-semibold text-[var(--eh-ink)]">
+                    {notice}
+                  </p>
+                ) : null}
+
+                <form className="space-y-4" onSubmit={save}>
+                  <label className="flex items-center gap-2 text-sm font-medium text-[var(--eh-ink)]">
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      onChange={(event) => setEnabled(event.target.checked)}
+                    />
+                    {t("admin.enabledLabel")}
+                  </label>
+
+                  <div className="space-y-1.5">
+                    <span className={LABEL}>{t("settings.aiProviderLabel")}</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {providers.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={provider === item.id ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                          onClick={() => selectProvider(item.id)}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1">
+                      <span className={LABEL}>{t("settings.aiModelLabel")}</span>
+                      <input
+                        type="text"
+                        className={INPUT}
+                        required
+                        value={model}
+                        placeholder="deepseek/deepseek-chat-v3-0324"
+                        onChange={(event) => setModel(event.target.value)}
+                      />
+                    </label>
+
+                    <label className="grid gap-1">
+                      <span className={LABEL}>{t("admin.dailyLimitLabel")}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={10000000}
+                        step={1000}
+                        className={INPUT}
+                        value={dailyLimit}
+                        onChange={(event) => setDailyLimit(event.target.value)}
+                      />
+                    </label>
+                  </div>
+
+                  {activePreset && activePreset.example_models.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className={MUTED}>{t("settings.aiModelExamples")}:</span>
+                      {activePreset.example_models.map((example) => (
+                        <button
+                          key={example}
+                          type="button"
+                          className="rounded-lg bg-[var(--eh-subtle)] px-2.5 py-1 font-mono text-[11px] text-[var(--eh-ink)] transition hover:bg-[var(--eh-subtle-hover)]"
+                          onClick={() => setModel(example)}
+                        >
+                          {example}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  <label className="grid gap-1">
+                    <span className={LABEL}>{t("admin.baseUrlOptionalLabel")}</span>
+                    <input
+                      type="url"
+                      className={INPUT}
+                      required={Boolean(activePreset?.requires_base_url)}
+                      placeholder={activePreset?.default_base_url || "https://api.example.com/v1"}
+                      value={baseUrl}
+                      onChange={(event) => setBaseUrl(event.target.value)}
+                    />
+                  </label>
+
+                  <label className="grid gap-1">
+                    <span className={LABEL}>{t("settings.aiKeyLabel")}</span>
+                    <input
+                      type="password"
+                      className={INPUT}
+                      autoComplete="off"
+                      required={data.source !== "db"}
+                      placeholder={
+                        data.source === "db"
+                          ? t("settings.aiKeyKeepPlaceholder")
+                          : t("settings.aiKeyPlaceholder")
+                      }
+                      value={apiKey}
+                      onChange={(event) => setApiKey(event.target.value)}
+                    />
+                  </label>
+
+                  <button
+                    type="submit"
+                    className={PRIMARY_BUTTON}
+                    disabled={saving || !model.trim() || (data.source !== "db" && !apiKey.trim())}
+                  >
+                    {t("admin.save")}
+                  </button>
+                </form>
+              </section>
+
+              {overview ? (
+                <section className={`${CARD} space-y-3`}>
+                  <h3 className="text-base font-bold text-[var(--eh-ink)]">{t("admin.modelsTitle")}</h3>
+                  {overview.models.length === 0 ? (
+                    <p className={MUTED}>{t("admin.modelsEmpty")}</p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-[var(--eh-border)]">
+                      <table className="w-full border-collapse text-left text-xs tabular-nums">
+                        <thead className="bg-[var(--eh-subtle)] text-[var(--eh-ink-2)]">
+                          <tr>
+                            <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colModel")}</th>
+                            <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colProvider")}</th>
+                            <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colKeyMode")}</th>
+                            <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colToday")}</th>
+                            <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colTotal")}</th>
+                            <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colRequests")}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--eh-border)] bg-[var(--eh-bg)]">
+                          {overview.models.map((item) => (
+                            <tr key={`${item.provider}:${item.model}:${item.using_server_key}`}>
+                              <td className="px-3 py-2.5 font-semibold text-[var(--eh-ink)]">{item.model}</td>
+                              <td className="px-3 py-2.5 text-[var(--eh-ink-2)]">{item.provider}</td>
+                              <td className="px-3 py-2.5 text-[var(--eh-ink-2)]">
+                                {t(item.using_server_key ? "admin.keyServer" : "admin.keyByok")}
+                              </td>
+                              <td className="px-3 py-2.5 text-[var(--eh-ink)]">{formatNumber(item.tokens_today)}</td>
+                              <td className="px-3 py-2.5 font-semibold text-[var(--eh-ink)]">
+                                {formatNumber(item.tokens_total)}
+                              </td>
+                              <td className="px-3 py-2.5 text-[var(--eh-ink-2)]">
+                                {formatNumber(item.requests_today)} / {formatNumber(item.requests_total)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              ) : null}
+            </div>
+          )}
+
+          {tab === "telegram" && hasCloudTabs && overview && extensions.Admin && (
+            <extensions.Admin
+              users={overview.users}
+              section="telegram"
+              profileTimezone={profileTimezone}
+            />
+          )}
+
+          {tab === "users" && overview && (
+            <div className="space-y-5">
+              {hasCloudTabs && extensions.Admin && (
+                <extensions.Admin
+                  users={overview.users}
+                  section="activity"
+                  profileTimezone={profileTimezone}
+                />
+              )}
               <section className={`${CARD} space-y-3`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-base font-bold text-[var(--eh-ink)]">{t("admin.usersTitle")}</h3>
@@ -377,7 +644,10 @@ export function AdminPage({ hasSession }: { hasSession: boolean }) {
                                 ) : null}
                               </td>
                               <td className="px-3 py-2.5 text-[var(--eh-ink-2)]">
-                                {row.models_used.length > 0 ? row.models_used.join(", ") : "—"}
+                                {row.model || "—"}
+                                {row.models_used.some(model => model !== row.model) && (
+                                  <div className={MUTED}>{t("admin.usedModels")} {row.models_used.join(", ")}</div>
+                                )}
                               </td>
                               <td className="px-3 py-2.5 whitespace-nowrap text-[var(--eh-ink-2)]">
                                 {formatDate(row.last_active_date)}
@@ -390,193 +660,10 @@ export function AdminPage({ hasSession }: { hasSession: boolean }) {
                   </div>
                 )}
               </section>
-
-              <section className={`${CARD} space-y-3`}>
-                <h3 className="text-base font-bold text-[var(--eh-ink)]">{t("admin.modelsTitle")}</h3>
-                {overview.models.length === 0 ? (
-                  <p className={MUTED}>{t("admin.modelsEmpty")}</p>
-                ) : (
-                  <div className="overflow-x-auto rounded-xl border border-[var(--eh-border)]">
-                    <table className="w-full border-collapse text-left text-xs tabular-nums">
-                      <thead className="bg-[var(--eh-subtle)] text-[var(--eh-ink-2)]">
-                        <tr>
-                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colModel")}</th>
-                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colProvider")}</th>
-                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colKeyMode")}</th>
-                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colToday")}</th>
-                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colTotal")}</th>
-                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">{t("admin.colRequests")}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--eh-border)] bg-[var(--eh-bg)]">
-                        {overview.models.map((item) => (
-                          <tr key={`${item.provider}:${item.model}:${item.using_server_key}`}>
-                            <td className="px-3 py-2.5 font-semibold text-[var(--eh-ink)]">{item.model}</td>
-                            <td className="px-3 py-2.5 text-[var(--eh-ink-2)]">{item.provider}</td>
-                            <td className="px-3 py-2.5 text-[var(--eh-ink-2)]">
-                              {t(item.using_server_key ? "admin.keyServer" : "admin.keyByok")}
-                            </td>
-                            <td className="px-3 py-2.5 text-[var(--eh-ink)]">{formatNumber(item.tokens_today)}</td>
-                            <td className="px-3 py-2.5 font-semibold text-[var(--eh-ink)]">
-                              {formatNumber(item.tokens_total)}
-                            </td>
-                            <td className="px-3 py-2.5 text-[var(--eh-ink-2)]">
-                              {formatNumber(item.requests_today)} / {formatNumber(item.requests_total)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-            </>
-          ) : null}
-
-          <section className={`${CARD} space-y-4`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-[var(--eh-ink)]">{t("admin.serverKeyTitle")}</h3>
-              {data.source === "db" ? (
-                <button
-                  type="button"
-                  className={SECONDARY_BUTTON}
-                  disabled={saving}
-                  onClick={() => void remove()}
-                >
-                  {t("settings.aiBuiltinDelete")}
-                </button>
-              ) : null}
             </div>
+          )}
 
-            <p className={MUTED}>{t("admin.privacyNote")}</p>
-
-            {data.key_hint ? (
-              <p className="text-xs text-[var(--eh-ink-2)]">
-                {t("admin.currentKey", {
-                  hint: data.key_hint,
-                  source: data.source === "db" ? t("admin.sourceDb") : t("admin.sourceEnv"),
-                })}
-              </p>
-            ) : null}
-
-            {error ? (
-              <p role="alert" className="text-sm text-[var(--eh-error)]">
-                {error}
-              </p>
-            ) : null}
-            {notice ? (
-              <p role="status" className="text-sm font-semibold text-[var(--eh-ink)]">
-                {notice}
-              </p>
-            ) : null}
-
-            <form className="space-y-4" onSubmit={save}>
-              <label className="flex items-center gap-2 text-sm font-medium text-[var(--eh-ink)]">
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  onChange={(event) => setEnabled(event.target.checked)}
-                />
-                {t("admin.enabledLabel")}
-              </label>
-
-              <div className="space-y-1.5">
-                <span className={LABEL}>{t("settings.aiProviderLabel")}</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {providers.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={provider === item.id ? PRIMARY_BUTTON : SECONDARY_BUTTON}
-                      onClick={() => selectProvider(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1">
-                  <span className={LABEL}>{t("settings.aiModelLabel")}</span>
-                  <input
-                    type="text"
-                    className={INPUT}
-                    required
-                    value={model}
-                    placeholder="deepseek/deepseek-chat-v3-0324"
-                    onChange={(event) => setModel(event.target.value)}
-                  />
-                </label>
-
-                <label className="grid gap-1">
-                  <span className={LABEL}>{t("admin.dailyLimitLabel")}</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={10000000}
-                    step={1000}
-                    className={INPUT}
-                    value={dailyLimit}
-                    onChange={(event) => setDailyLimit(event.target.value)}
-                  />
-                </label>
-              </div>
-
-              {activePreset && activePreset.example_models.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className={MUTED}>{t("settings.aiModelExamples")}:</span>
-                  {activePreset.example_models.map((example) => (
-                    <button
-                      key={example}
-                      type="button"
-                      className="rounded-lg bg-[var(--eh-subtle)] px-2.5 py-1 font-mono text-[11px] text-[var(--eh-ink)] transition hover:bg-[var(--eh-subtle-hover)]"
-                      onClick={() => setModel(example)}
-                    >
-                      {example}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-
-              <label className="grid gap-1">
-                <span className={LABEL}>{t("admin.baseUrlOptionalLabel")}</span>
-                <input
-                  type="url"
-                  className={INPUT}
-                  required={Boolean(activePreset?.requires_base_url)}
-                  placeholder={activePreset?.default_base_url || "https://api.example.com/v1"}
-                  value={baseUrl}
-                  onChange={(event) => setBaseUrl(event.target.value)}
-                />
-              </label>
-
-              <label className="grid gap-1">
-                <span className={LABEL}>{t("settings.aiKeyLabel")}</span>
-                <input
-                  type="password"
-                  className={INPUT}
-                  autoComplete="off"
-                  required={data.source !== "db"}
-                  placeholder={
-                    data.source === "db"
-                      ? t("settings.aiKeyKeepPlaceholder")
-                      : t("settings.aiKeyPlaceholder")
-                  }
-                  value={apiKey}
-                  onChange={(event) => setApiKey(event.target.value)}
-                />
-              </label>
-
-              <button
-                type="submit"
-                className={PRIMARY_BUTTON}
-                disabled={saving || !model.trim() || (data.source !== "db" && !apiKey.trim())}
-              >
-                {t("admin.save")}
-              </button>
-            </form>
-          </section>
+          {tab === "feedback" && <AdminFeedbackSection />}
         </>
       ) : null}
     </main>

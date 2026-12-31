@@ -33,6 +33,9 @@ services:
     restart: unless-stopped
     environment:
       INGESTION_WORKER: "true"
+      COMMUNITY_HUB: ${COMMUNITY_HUB:-false}
+      COMMUNITY_URL: ${COMMUNITY_URL:-}
+      COMMUNITY_REVIEWERS: ${COMMUNITY_REVIEWERS:-}
       ENDURANCE_ENV: ${ENDURANCE_ENV:-selfhost}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       SECRET_KEY: ${SECRET_KEY:-}
@@ -76,6 +79,11 @@ services:
       AI_COACH_DEFAULT_DAILY_TOKEN_LIMIT: ${AI_COACH_DEFAULT_DAILY_TOKEN_LIMIT:-50000}
       VOICE_TRANSCRIBE_URL: ${VOICE_TRANSCRIBE_URL:-}
       VOICE_TRANSCRIBE_STREAM_URL: ${VOICE_TRANSCRIBE_STREAM_URL:-}
+      VOICE_POLISH_ENABLED: ${VOICE_POLISH_ENABLED:-true}
+      VOICE_POLISH_URL: ${VOICE_POLISH_URL:-}
+      VOICE_POLISH_MODEL: ${VOICE_POLISH_MODEL:-fast-7b}
+      VOICE_POLISH_API_KEY: ${VOICE_POLISH_API_KEY:-}
+      VOICE_POLISH_TIMEOUT_SEC: ${VOICE_POLISH_TIMEOUT_SEC:-4.5}
     volumes:
       - activities:/data/activities
     depends_on:
@@ -89,6 +97,9 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile.web
+      args:
+        SERVICE_ORIGIN: "${PUBLIC_ORIGIN:-${WEBAUTHN_ORIGIN:-}}"
+        VITE_PUBLIC_ORIGIN: "${VITE_PUBLIC_ORIGIN:-}"
     restart: unless-stopped
     depends_on:
       - api

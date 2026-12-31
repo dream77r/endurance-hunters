@@ -120,10 +120,34 @@ class Metrics(TypedDict):
     trimp: float | None
     hrtss: float | None
     mmp_watts: tuple[float | None, ...]
+    mmp_extended_watts: tuple[float | None, ...]
     mmpace_sec_km: tuple[float | None, ...]
+    power_zones_sec: tuple[int, ...] | None
+    hr_zones_sec: tuple[int, ...] | None
     w_bal_j: list[float | None] | None
     decoupling_pct: float | None
     durability_pct: float | None
+
+class EfPoint(TypedDict):
+    day_offset: int
+    ef: float
+
+class EfTrend(TypedDict):
+    window_4w_median: float | None
+    window_12w_median: float | None
+    band_low: float | None
+    band_high: float | None
+    delta_pct: float | None
+    sample_count_4w: int
+    sample_count_12w: int
+    verdict: Literal["rising", "flat", "falling", "insufficient_data"]
+
+class FtpTteEstimate(TypedDict):
+    estimated_ftp_watts: float | None
+    estimated_tte_sec: int | None
+    basis: Literal["peak20m", "peak60m", "cp_model", "manual_only", "none"]
+    basis_window_sec: int | None
+    basis_peak_watts: float | None
 
 class PmcDay(TypedDict):
     ctl: float | None
@@ -134,6 +158,42 @@ class Interval(TypedDict):
     start_sec: int
     end_sec: int
     work: bool
+
+type StepComplianceStatus = Literal["hit", "partial", "missed", "no_data"]
+type ComplianceBand = Literal["on_plan", "partial", "off_plan"]
+
+class PlannedComplianceStep(TypedDict):
+    duration_sec: int
+    target_low: NotRequired[float | None]
+    target_high: NotRequired[float | None]
+    is_work: NotRequired[bool]
+    zone: NotRequired[int | None]
+
+class StepCompliance(TypedDict):
+    index: int
+    duration_sec: int
+    measured_sec: int
+    in_target_sec: int
+    in_target_pct: float | None
+    step_score_pct: float | None
+    mean_value: float | None
+    zone: int | None
+    is_work: bool
+    status: StepComplianceStatus
+
+class WorkoutCompliance(TypedDict):
+    overall_pct: float | None
+    duration_pct: float | None
+    target_pct: float | None
+    planned_duration_sec: int | None
+    actual_duration_sec: int | None
+    duration_delta_sec: int | None
+    work_intervals_total: int
+    work_intervals_hit: int | None
+    work_intervals_partial: int | None
+    alignment_shift_sec: int
+    band: ComplianceBand | None
+    steps: list[StepCompliance]
 
 def decode_activity_bytes(data: bytes, format: str) -> ParsedActivity: ...
 def encode_fit_workout(
@@ -155,3 +215,24 @@ def compute_pmc_series(
     loads: Channel, initial_ctl: float = ..., initial_atl: float = ...
 ) -> list[PmcDay]: ...
 def detect_intervals(samples: Channel, threshold: float) -> list[Interval]: ...
+def compute_mmp_curve(samples: Channel, windows_sec: Sequence[int]) -> list[float | None]: ...
+def compute_power_zones_7(
+    power_watts: Channel, ftp_watts: float | None
+) -> list[int] | None: ...
+def compute_hr_zones_5(
+    heart_rate_bpm: Channel, max_hr_bpm: float | None, threshold_hr_bpm: float | None
+) -> list[int] | None: ...
+def compute_ef_trend(points: Sequence[EfPoint]) -> EfTrend: ...
+def estimate_ftp_tte(
+    windows_sec: Sequence[int],
+    mmp_watts: Sequence[float | None],
+    confirmed_ftp_watts: float | None = ...,
+) -> FtpTteEstimate: ...
+def evaluate_workout_compliance(
+    steps: Sequence[PlannedComplianceStep],
+    samples: Channel,
+    *,
+    planned_duration_sec: int | None = ...,
+    actual_duration_sec: int | None = ...,
+    tolerance_pct: float = ...,
+) -> WorkoutCompliance: ...

@@ -1,0 +1,36 @@
+type: vertical-stack
+cards:
+  - type: entities
+    title: Endurance Hunters · Вт/кг
+    show_header_toggle: false
+    entities:
+      - entity: input_number.eh_power
+        name: Мощность
+      - entity: input_number.eh_weight
+        name: Масса тела
+  - type: markdown
+    entity_id:
+      - input_number.eh_power
+      - input_number.eh_weight
+    content: |-
+      {% set watts = states('input_number.eh_power') | float(-1) %}
+      {% set kg = states('input_number.eh_weight') | float(-1) %}
+      {% if 0 <= watts <= 3000 and 0 < kg <= 500 %}
+      ## {{ "%.2f" | format(watts / kg) }} Вт/кг
+      {% else %}
+      Введите мощность и укажите массу тела больше нуля.
+      {% endif %}
+  - type: horizontal-stack
+    cards:
+      - type: button
+        name: Тренировки
+        icon: mdi:bike
+        tap_action:
+          action: url
+          url_path: https://endurance-hunters.ru/workouts
+      - type: button
+        name: Калькуляторы
+        icon: mdi:calculator
+        tap_action:
+          action: url
+          url_path: https://endurance-hunters.ru/tools

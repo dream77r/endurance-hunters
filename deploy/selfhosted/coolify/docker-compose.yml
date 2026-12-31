@@ -1,0 +1,53 @@
+# Coolify Docker Compose template for Endurance Hunters.
+# Coolify auto-generates SERVICE_PASSWORD_DB, SERVICE_BASE64_SECRET and SERVICE_FQDN_WEB.
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: endurance
+      POSTGRES_USER: endurance
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}
+    volumes:
+      - eh-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U endurance -d endurance"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: ghcr.io/dream77r/endurance-hunters-api:latest
+    restart: unless-stopped
+    environment:
+      INGESTION_WORKER: "true"
+      ENDURANCE_ENV: selfhost
+      DATABASE_URL: postgresql+asyncpg://endurance:${SERVICE_PASSWORD_DB}@db:5432/endurance
+      SECRET_KEY: ${SERVICE_BASE64_SECRET}
+      WEBAUTHN_RP_ID: ${SERVICE_FQDN_WEB}
+      WEBAUTHN_ORIGIN: https://${SERVICE_FQDN_WEB}
+      PUBLIC_ORIGIN: https://${SERVICE_FQDN_WEB}
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_PATH: /data/activities
+    volumes:
+      - eh-activities:/data/activities
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8000"
+
+  web:
+    image: ghcr.io/dream77r/endurance-hunters-web:latest
+    restart: unless-stopped
+    environment:
+      - SERVICE_FQDN_WEB_80
+    depends_on:
+      - api
+    expose:
+      - "80"
+
+volumes:
+  eh-db-data:
+  eh-activities:

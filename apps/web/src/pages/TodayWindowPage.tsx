@@ -1,9 +1,11 @@
+import { TodayChallenges } from "./community/TodayChallenges";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ApiError, apiRequest, type Activity, type Checkin, type StateWindow } from "../api";
 import { isDemoSession, readSessionUserId } from "../authSession";
 import { AvailabilityChange } from "../components/AvailabilityChange";
+import { WeightJournal } from "../components/WeightJournal";
 import { CHECKIN_TAGS } from "../contextTags";
 import { calendarWeek, morningSessions, yesterdaySummary, type MorningSession } from "../morningCalendar";
 import type { Week } from "../components/TrainingWeek";
@@ -13,9 +15,10 @@ import { GuestWelcome } from "../components/GuestWelcome";
 import { HelpTip } from "../components/HelpTip";
 import { RecoveryReading } from "../components/RecoveryReading";
 import { SessionFeedback } from "../components/SessionFeedback";
-import { ShareCardModal } from "../components/ShareCardModal";
+import { ShareCardModal } from "../components/LazyShareCardModal";
 import { TagPicker } from "../components/TagPicker";
 import { SessionChange } from "../components/SessionChange";
+import { WorkoutProfileBar } from "../components/WorkoutProfileBar";
 import { Link } from "../router";
 import {
   BODY,
@@ -68,6 +71,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
     connectedSource: false,
   });
   const [checkinOpen, setCheckinOpen] = useState(false);
+  const [readinessOpen, setReadinessOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [rangeHelpOpen, setRangeHelpOpen] = useState(false);
   const [shareActivities, setShareActivities] = useState<Activity[]>([]);
@@ -113,6 +117,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
   }
 
   const [sessions, setSessions] = useState<MorningSession[] | null>(null);
+  const [weightRevision, setWeightRevision] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState("");
   const [needsConnection, setNeedsConnection] = useState(false);
@@ -212,33 +217,49 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
     setRefreshMessage("");
     let personal = false;
     try {
-      const status = await apiRequest<{
-        personal: boolean; saved_key: boolean; connected: boolean;
-        cloud_connected: boolean; catalog_error: boolean;
-      }>("/integrations/garmin/status");
-      personal = status.personal && status.saved_key;
-      let resultKey = "morning.checked";
-      if (personal || status.cloud_connected || status.connected) {
-        const result = await apiRequest<{
-          created: number; updated: number;
-          rate_limited?: boolean; hrv_unavailable?: boolean; unavailable?: string[];
-        }>(
+      const [status, intervals] = await Promise.all([
+        apiRequest<{
+          personal: boolean; saved_key: boolean; connected: boolean;
+          cloud_connected: boolean; catalog_error: boolean;
+        }>("/integrations/garmin/status").catch(() => null),
+        apiRequest<{configured: boolean}>("/integrations/intervals/config").catch(() => null),
+      ]);
+      personal = Boolean(status?.personal && status.saved_key);
+      const wearables = personal || status?.cloud_connected || status?.connected;
+      const body = { oldest: yesterday, newest: day };
+      type SyncCounts = { created: number; updated: number };
+      type SyncReport = SyncCounts & {
+        rate_limited?: boolean; hrv_unavailable?: boolean; unavailable?: string[];
+      };
+      const [device, history] = await Promise.allSettled([
+        wearables ? apiRequest<SyncReport>(
           personal ? "/integrations/garmin/personal" : "/integrations/open-wearables/sync",
-          { body: { oldest: yesterday, newest: day } }
-        );
-        if (result.rate_limited) {
-          resultKey = "garmin.rateLimit";
-          setRefreshFailed(true);
-        } else if (result.hrv_unavailable || result.unavailable?.length) {
-          resultKey = "morning.partialSync";
-        } else if (result.created || result.updated) {
-          resultKey = personal ? "morning.imported" : "morning.cloudChecked";
-        } else {
-          resultKey = "morning.unchanged";
-        }
-      } else if (status.catalog_error) {
-        resultKey = "morning.refreshError";
+          { body }
+        ) : null,
+        intervals?.configured ? apiRequest<{wellness: SyncCounts}>("/integrations/intervals/import", {
+          body: { ...body, include_wellness: true, include_activities: false },
+        }) : null,
+      ]);
+      const result = device.status === "fulfilled" ? device.value : null;
+      const wellness = history.status === "fulfilled" ? history.value?.wellness : null;
+      let resultKey = "morning.checked";
+      if (result || wellness) setWeightRevision(n => n + 1);
+      if (device.status === "rejected" && !wellness) throw device.reason;
+      if (result?.rate_limited) {
+        resultKey = "garmin.rateLimit";
         setRefreshFailed(true);
+      } else if (device.status === "rejected" || history.status === "rejected" ||
+          !status || !intervals || (!wearables && status.catalog_error)) {
+        resultKey = result || wellness ? "morning.partialSync" : "morning.refreshError";
+        setRefreshFailed(true);
+      } else if (result?.hrv_unavailable || result?.unavailable?.length) {
+        resultKey = "morning.partialSync";
+      } else if (wellness && (wellness.created || wellness.updated)) {
+        resultKey = "morning.syncedMeasurements";
+      } else if (result?.created || result?.updated) {
+        resultKey = personal ? "morning.imported" : "morning.cloudChecked";
+      } else if (result || wellness) {
+        resultKey = "morning.unchanged";
       } else {
         setNeedsConnection(true);
       }
@@ -331,9 +352,95 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
     return Number.isFinite(date.getTime())
       && new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10) === day;
   });
-  const hasWorkouts = hasPlan || loadDay?.actual_seconds != null;
+  const recordingById = new Map(recordings.map(activity => [activity.id, activity]));
+  const matchedActivityIds = new Set(
+    (sessions ?? [])
+      .map(session => session.matched_activity?.id)
+      .filter((id): id is string => Boolean(id)),
+  );
+  const unmatchedRecordings = recordings.filter(activity => !matchedActivityIds.has(activity.id));
+  const hasWorkouts = hasPlan || loadDay?.actual_seconds != null || recordings.length > 0;
   const firstStep = !demo && Boolean(windowData) && !hasMeasurements && !hasSource && !hasWorkouts;
   const fresh = windowData ? freshnessSummary(windowData) : null;
+
+  const readinessCompactNums = [
+    sleep && `${t("today.shortSleep")} ${duration(Math.round(sleep.value) * 60)}`,
+    hrv && `${t("today.shortHrv")} ${Math.round(hrv.value)}`,
+    rhr && `${t("today.shortRhr")} ${Math.round(rhr.value)}`,
+  ].filter(Boolean).join(" · ");
+
+  function sessionView(session: MorningSession) {
+    const isDone = Boolean(session.done);
+    const comp = session.compliance ?? null;
+    const matched = session.matched_activity ?? null;
+    const fullRec = matched ? recordingById.get(matched.id) : undefined;
+    const plannedSec = comp?.planned_duration_sec ?? session.duration_sec ?? null;
+    const actualSec = comp?.actual_duration_sec ?? matched?.duration_sec ?? fullRec?.duration_sec ?? null;
+
+    let overallPct: number | null = comp?.overall_pct != null ? Math.round(comp.overall_pct) : null;
+    let durationPct: number | null = comp?.duration_pct != null ? Math.round(comp.duration_pct) : null;
+    let deltaSec: number | null = comp?.duration_delta_sec ?? null;
+    if (isDone && durationPct == null && plannedSec && actualSec != null) {
+      deltaSec = actualSec - plannedSec;
+      durationPct = Math.round(Math.max(0, 1 - Math.abs(deltaSec) / plannedSec) * 100);
+      if (overallPct == null) overallPct = durationPct;
+    }
+
+    type CardState = "planned" | "done" | "partial" | "off_plan";
+    let state: CardState = "planned";
+    if (isDone) {
+      if (comp?.band === "on_plan") state = "done";
+      else if (comp?.band === "partial") state = "partial";
+      else if (comp?.band === "off_plan") state = "off_plan";
+      else if (overallPct != null) state = overallPct >= 85 ? "done" : overallPct >= 55 ? "partial" : "off_plan";
+      else state = "done";
+    }
+
+    let badge = t("today.statusPlanned");
+    if (state === "done") {
+      badge = overallPct != null
+        ? `✓ ${t("today.statusDonePct", { pct: overallPct })}`
+        : `✓ ${t("today.statusDone")}`;
+    } else if (state === "partial") {
+      badge = overallPct != null
+        ? t("today.statusPartialPct", { pct: overallPct })
+        : `✓ ${t("today.statusDone")}`;
+    } else if (state === "off_plan") {
+      badge = overallPct != null
+        ? t("today.statusOffPlanPct", { pct: overallPct })
+        : `✓ ${t("today.statusDone")}`;
+    }
+
+    const startTime = matched?.time ?? (fullRec?.start_at
+      ? new Date(fullRec.start_at).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })
+      : null);
+    const distanceM = matched?.distance_m ?? fullRec?.distance_m ?? null;
+
+    return {
+      isDone,
+      state,
+      badge,
+      comp,
+      overallPct,
+      durationPct,
+      deltaSec,
+      plannedSec,
+      actualSec,
+      matchedSport: matched?.sport ?? fullRec?.sport ?? session.sport,
+      startTime,
+      distanceM,
+      hasFact: Boolean(matched || fullRec || actualSec != null),
+    };
+  }
+
+  const sessionViews = (sessions ?? []).map(session => ({ session, view: sessionView(session) }));
+  const allPlannedDone = sessionViews.length > 0 && sessionViews.every(({ view }) => view.isDone);
+  const anyPartialOrOff = sessionViews.some(({ view }) => view.state === "partial" || view.state === "off_plan");
+  const workoutKicker = allPlannedDone
+    ? t(anyPartialOrOff ? "today.workoutKickerPartial" : "today.workoutKickerDone")
+    : sessionViews.length === 0 && unmatchedRecordings.length > 0
+      ? t("today.workoutKickerUnplanned")
+      : t("today.planTitle");
 
   const checklistSteps = [
     {
@@ -405,61 +512,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
           </p>
           <h2>{t("morning.title")}</h2>
         </div>
-        {windowData && (
-          <div className="today-sync-bar">
-            {fresh ? (
-              <button
-                type="button"
-                className="today-fresh-pill"
-                data-state={fresh.count === 3 ? "ok" : fresh.count > 0 ? "partial" : "empty"}
-                aria-expanded={sourcesOpen}
-                aria-controls="today-sources-panel"
-                onClick={() => setSourcesOpen(open => !open)}
-              >
-                <span className="today-fresh-dot" aria-hidden="true" />
-                <span>
-                  {t(fresh.count === 0 ? "morning.noneToday" : fresh.count === 3 ? "morning.complete" : "morning.partial", {
-                    total: fresh.count,
-                  })}
-                </span>
-              </button>
-            ) : (
-              <span className="today-fresh-unknown">{t("morning.freshnessUnknown")}</span>
-            )}
-            {!demo && (
-              <div className="today-sync-actions">
-                <button
-                  type="button"
-                  className="today-btn-secondary"
-                  disabled={refreshing}
-                  onClick={() => void refreshMorning()}
-                >
-                  {t(refreshing ? "morning.refreshing" : "morning.refresh")}
-                </button>
-                <Link to="/settings#garmin" className="today-btn-ghost">
-                  {t("morning.manageSync")}
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
       </header>
-
-      {fresh && sourcesOpen && (
-        <div id="today-sources-panel" className="today-sources-panel">
-          <ul className="today-sources-list">
-            {fresh.readings.map(([labelKey, source]) => (
-              <li key={labelKey}>
-                {t(labelKey)} · {source ? t(source.local_date === windowData?.date ? "morning.current" : "morning.previous", {
-                  provider: source.provider,
-                  date: new Date(source.local_date + "T12:00:00").toLocaleDateString(i18n.language),
-                }) : t("common.noData")}
-              </li>
-            ))}
-          </ul>
-          {!demo && fresh.count < 3 && <p className="mt-2 text-xs text-[var(--eh-ink-2)]">{t("morning.retryHint")}</p>}
-        </div>
-      )}
 
       {(refreshMessage || needsConnection) && (
         <div className="today-banner" data-tone={refreshFailed ? "error" : "info"}>
@@ -471,21 +524,102 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
       )}
 
       <div className="today-layout">
-        <div className="today-main">
-          {windowData && (
-            <section className="today-hero-card" data-tone={verdictTone} aria-label={t("morning.recovery")}>
-              <div className="today-hero-head">
-                <h3 className="today-eyebrow">{t("today.stateTitle")}</h3>
+        {windowData && (
+          <section className="today-hero-card" data-tone={verdictTone} aria-label={t("morning.recovery")}>
+            <h3 className="sr-only">{t("today.stateTitle")}</h3>
+            <button
+              type="button"
+              className="today-readiness-toggle"
+              aria-expanded={readinessOpen}
+              aria-controls="today-readiness-drawer"
+              onClick={() => setReadinessOpen(open => !open)}
+            >
+              <span className="today-readiness-summary">
+                <span className="today-tone-dot" data-tone={verdictTone} aria-hidden="true" />
                 <h4 className="today-verdict">{headline}</h4>
-                {todaySentence && <p data-sentence="today" className="today-verdict-explain">{todaySentence}</p>}
-                {visibleReasons.length > 0 && (
-                  <ul className="today-reasons" aria-label={t("verdict.label")}>
-                    {visibleReasons.map(reason => (
-                      <li key={reason} className="today-reason-chip">{t(`reasons.${reason}`)}</li>
-                    ))}
-                  </ul>
+                {readinessCompactNums ? (
+                  <span className="today-readiness-nums">{readinessCompactNums}</span>
+                ) : fresh ? (
+                  <span className="today-readiness-nums">
+                    {t("today.readinessCount", { count: fresh.count })}
+                  </span>
+                ) : null}
+              </span>
+              <span className="today-readiness-chevron" aria-hidden="true">▾</span>
+            </button>
+
+            {todaySentence && !readinessOpen && (verdictTone === "caution" || verdictTone === "recover") && (
+              <p data-sentence="today" className="today-readiness-sub">{todaySentence}</p>
+            )}
+
+            <div id="today-readiness-drawer" className="today-readiness-drawer" hidden={!readinessOpen}>
+              {todaySentence && (readinessOpen || (verdictTone !== "caution" && verdictTone !== "recover")) && (
+                <p data-sentence="today" className="today-verdict-explain">{todaySentence}</p>
+              )}
+              {visibleReasons.length > 0 && (
+                <ul className="today-reasons" aria-label={t("verdict.label")}>
+                  {visibleReasons.map(reason => (
+                    <li key={reason} className="today-reason-chip">{t(`reasons.${reason}`)}</li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="today-sync-bar">
+                {fresh ? (
+                  <button
+                    type="button"
+                    className="today-fresh-pill"
+                    data-state={fresh.count === 3 ? "ok" : fresh.count > 0 ? "partial" : "empty"}
+                    aria-expanded={sourcesOpen}
+                    aria-controls="today-sources-panel"
+                    onClick={() => setSourcesOpen(open => !open)}
+                  >
+                    <span className="today-fresh-dot" aria-hidden="true" />
+                    <span>
+                      {t(fresh.count === 0 ? "morning.noneToday" : fresh.count === 3 ? "morning.complete" : "morning.partial", {
+                        total: fresh.count,
+                      })}
+                    </span>
+                  </button>
+                ) : (
+                  <span className="today-fresh-unknown">{t("morning.freshnessUnknown")}</span>
+                )}
+                {!demo && (
+                  <div className="today-sync-actions">
+                    <button
+                      type="button"
+                      className="today-btn-secondary"
+                      disabled={refreshing}
+                      onClick={() => void refreshMorning()}
+                    >
+                      {t(refreshing ? "morning.refreshing" : "morning.refresh")}
+                    </button>
+                  </div>
                 )}
               </div>
+
+              {fresh && sourcesOpen && (
+                <div id="today-sources-panel" className="today-sources-panel">
+                  <ul className="today-sources-list">
+                    {fresh.readings.map(([labelKey, source]) => (
+                      <li key={labelKey}>
+                        {t(labelKey)} · {source ? t(source.local_date === windowData?.date ? "morning.current" : "morning.previous", {
+                          provider: source.provider,
+                          date: new Date(source.local_date + "T12:00:00").toLocaleDateString(i18n.language),
+                        }) : t("common.noData")}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    {!demo && fresh.count < 3 && <p className="text-xs text-[var(--eh-ink-2)]">{t("morning.retryHint")}</p>}
+                    {!demo && (
+                      <Link to="/settings#garmin" className="today-card-link">
+                        {t("morning.manageSync")}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {hasCoreMeasurements ? (
                 <div className="today-metrics-block">
@@ -541,34 +675,136 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                 <div className="today-empty-metrics">
                   <p className={BODY}>{t("morning.noMeasurements")}</p>
                   {!demo && !firstStep && !hasSource && !needsConnection && (
-                    <Link to="/settings" className="journal-link mt-1">{t("today.import")}</Link>
+                    <Link to="/settings#garmin" className="journal-link mt-1">{t("today.import")}</Link>
                   )}
                 </div>
               )}
-            </section>
-          )}
-
-          <section className="today-card" aria-label={t("today.planTitle")}>
-            <div className="today-card-head">
-              <h3>{t("today.planTitle")}</h3>
-              {windowData && (demo || hasPlan || sessions == null) && (
-                <Link to="/calendar" className="today-card-link">
-                  {t(sessions?.length ? "today.openWorkout" : "morning.openCalendar")}
-                </Link>
-              )}
             </div>
+          </section>
+        )}
 
-            {sessions && sessions.length > 0 && (
-              <div className="today-sessions-list">
-                {sessions.map(session => (
-                  <details key={session.id} className="today-session-item">
+        <section className="today-card today-plan-card" aria-label={t("today.planTitle")}>
+          <div className="today-card-head">
+            <h3 className="today-section-kicker">{workoutKicker}</h3>
+            {windowData && (demo || hasPlan || sessions == null) && (
+              <Link to="/calendar" className="today-card-link">
+                {t(sessions?.length ? "today.openWorkout" : "morning.openCalendar")}
+              </Link>
+            )}
+          </div>
+
+          {sessionViews.length > 0 && (
+            <div className="today-sessions-list">
+              {sessionViews.map(({ session, view }) => {
+                const sportLabel = t(`sport.${session.sport}`, { defaultValue: session.sport });
+                const factSportLabel = t(`sport.${view.matchedSport}`, { defaultValue: view.matchedSport });
+                const absDeltaMin = view.deltaSec != null ? Math.round(Math.abs(view.deltaSec) / 60) : 0;
+                const complianceTitle = absDeltaMin >= 2 && view.deltaSec != null
+                  ? t(view.deltaSec < 0 ? "today.complianceShorter" : "today.complianceLonger", {
+                      delta: duration(absDeltaMin * 60),
+                    })
+                  : t("today.complianceLabel");
+                const complianceSummary = view.overallPct != null
+                  ? t(
+                      view.state === "done"
+                        ? "today.complianceOnPlan"
+                        : view.state === "partial"
+                          ? "today.compliancePartial"
+                          : "today.complianceOffPlan",
+                      { pct: view.overallPct },
+                    )
+                  : null;
+                const targetChannelLabel = view.comp && view.comp.channel !== "duration_only"
+                  ? t(`today.complianceChannel_${view.comp.channel}`)
+                  : null;
+                return (
+                  <details key={session.id} className="today-session-item" data-state={view.state}>
                     <summary className="today-session-summary">
-                      <span className="today-session-name">{session.name}</span>
-                      <span className="today-session-meta">
-                        {[
-                          (sessions.length > 1 || session.duration_sec !== plannedSeconds) && duration(session.duration_sec),
-                          session.done && t("availability.linked"),
-                        ].filter(Boolean).join(" · ")}
+                      <span className="today-session-head">
+                        <span className="today-session-title-col">
+                          <span className="today-session-name">{session.name}</span>
+                          <span className="today-session-meta">
+                            {[
+                              sportLabel,
+                              view.plannedSec != null
+                                ? t("today.plannedLabel", { duration: duration(view.plannedSec) })
+                                : t("today.durationMissing"),
+                            ].filter(Boolean).join(" · ")}
+                          </span>
+                        </span>
+                        <span className="today-status-badge" data-state={view.state}>
+                          {view.badge}
+                        </span>
+                      </span>
+
+                      {session.dsl && (
+                        <WorkoutProfileBar
+                          dsl={session.dsl}
+                          complianceSteps={view.isDone ? view.comp?.steps : null}
+                          as="span"
+                        />
+                      )}
+
+                      {view.isDone && view.overallPct != null && (
+                        <span className="today-compliance-block">
+                          <span className="today-compliance-row">
+                            <span>{complianceTitle}</span>
+                            {complianceSummary && <strong>{complianceSummary}</strong>}
+                          </span>
+                          <span className="today-compliance-track" aria-hidden="true">
+                            <span
+                              className="today-compliance-fill"
+                              data-band={view.state}
+                              style={{ width: `${Math.min(100, Math.max(0, view.overallPct))}%` }}
+                            />
+                          </span>
+                          <span className="today-compliance-chips">
+                            {view.durationPct != null && (
+                              <span className="today-compliance-chip">
+                                {t("today.complianceDurationChip", { pct: view.durationPct })}
+                                {view.actualSec != null && view.plannedSec != null
+                                  ? ` (${duration(view.actualSec)} / ${duration(view.plannedSec)})`
+                                  : ""}
+                              </span>
+                            )}
+                            {view.comp && view.comp.work_intervals_total > 0 && view.comp.work_intervals_hit != null && (
+                              <span className="today-compliance-chip">
+                                {t("today.complianceIntervalsChip", {
+                                  hit: view.comp.work_intervals_hit,
+                                  total: view.comp.work_intervals_total,
+                                })}
+                              </span>
+                            )}
+                            {view.comp?.target_pct != null && (
+                              <span className="today-compliance-chip">
+                                {t("today.complianceTargetChip", { pct: Math.round(view.comp.target_pct) })}
+                                {targetChannelLabel ? ` · ${targetChannelLabel}` : ""}
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                      )}
+
+                      <span className="today-session-fact">
+                        {view.isDone && view.hasFact ? (
+                          <>
+                            <span>
+                              {t("today.recordedSession")}: <strong>{factSportLabel}</strong>
+                              {view.startTime ? ` · ${view.startTime}` : ""}
+                            </span>
+                            <strong>
+                              {[
+                                view.distanceM != null && formatDistance(view.distanceM, noData, t("unit.km"), t("unit.m")),
+                                view.actualSec != null && duration(view.actualSec),
+                              ].filter(Boolean).join(" · ")}
+                            </strong>
+                          </>
+                        ) : !view.isDone ? (
+                          <>
+                            <span>{t("today.notDoneYet")}</span>
+                            <span>{t("today.awaitingRecording")}</span>
+                          </>
+                        ) : null}
                       </span>
                     </summary>
                     <div className="today-session-body">
@@ -580,9 +816,39 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                       />
                     </div>
                   </details>
-                ))}
-              </div>
-            )}
+                );
+              })}
+            </div>
+          )}
+
+          {unmatchedRecordings.length > 0 && (
+            <div className="today-sessions-list">
+              {unmatchedRecordings.map(activity => (
+                <div className="today-session-item" data-state="unplanned" key={activity.id}>
+                  <div className="today-session-summary">
+                    <span className="today-session-head">
+                      <span className="today-session-title-col">
+                        <span className="today-session-name">
+                          {activity.name || t(`sport.${activity.sport}`, { defaultValue: activity.sport })}
+                        </span>
+                        <span className="today-session-meta">
+                          {[
+                            t(`sport.${activity.sport}`, { defaultValue: activity.sport }),
+                            activity.start_at && new Date(activity.start_at).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" }),
+                            activity.distance_m != null && formatDistance(activity.distance_m, noData, t("unit.km"), t("unit.m")),
+                            activity.duration_sec != null && duration(activity.duration_sec),
+                          ].filter(Boolean).join(" · ")}
+                        </span>
+                      </span>
+                      <span className="today-status-badge" data-state="unplanned">
+                        ✓ {t("today.statusUnplanned")}
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
             {garminEvents.map((title, index) => (
               <div className="today-garmin-plan" key={index}>
@@ -591,50 +857,56 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
               </div>
             ))}
 
-            {windowData && (hasPlan || actualSeconds != null || recordings.length > 0) && (
+            {windowData && (
+              (sessionViews.length === 0 && (garminEvents.length > 0 || actualSeconds != null && unmatchedRecordings.length === 0))
+              || (sessionViews.length > 1 && plannedSeconds != null && actualSeconds != null)
+            ) && (
               <div className="today-volume">
-                <div className="today-volume-grid">
-                  {hasPlan && (
-                    <div>
-                      <p className={LABEL}>{t("balance.plan")}</p>
-                      {plannedSeconds == null
-                        ? <span className="today-session-meta">{t("today.durationMissing")}</span>
-                        : <strong>{planned}</strong>}
-                    </div>
-                  )}
-                  <div>
-                    <p className={LABEL}>{t("morning.recorded")}</p>
-                    {actualSeconds == null
-                      ? <span className="today-session-meta">{t("today.noRecordedDuration")}</span>
-                      : <strong>{duration(actualSeconds)}</strong>}
-                  </div>
-                </div>
-                {deltaMinutes != null && (
+                {sessionViews.length > 1 && plannedSeconds != null && actualSeconds != null ? (
                   <p className="today-meta-line">
-                    {deltaMinutes === 0 ? t("today.sameDuration")
-                      : t(deltaMinutes > 0 ? "today.abovePlan" : "today.belowPlan",
-                        { delta: duration(Math.abs(deltaMinutes) * 60) })}
+                    {t("today.dayTotalSummary", { actual: duration(actualSeconds), planned })}
                   </p>
+                ) : (
+                  <>
+                    <div className="today-volume-grid">
+                      {hasPlan && (
+                        <div>
+                          <p className={LABEL}>{t("balance.plan")}</p>
+                          {plannedSeconds == null
+                            ? <span className="today-session-meta">{t("today.durationMissing")}</span>
+                            : <strong>{planned}</strong>}
+                        </div>
+                      )}
+                      <div>
+                        <p className={LABEL}>{t("morning.recorded")}</p>
+                        {actualSeconds == null
+                          ? <span className="today-session-meta">{t("today.noRecordedDuration")}</span>
+                          : <strong>{duration(actualSeconds)}</strong>}
+                      </div>
+                    </div>
+                    {deltaMinutes != null && (
+                      <p className="today-meta-line">
+                        {deltaMinutes === 0 ? t("today.sameDuration")
+                          : t(deltaMinutes > 0 ? "today.abovePlan" : "today.belowPlan",
+                            { delta: duration(Math.abs(deltaMinutes) * 60) })}
+                      </p>
+                    )}
+                  </>
                 )}
-                {recordings.map(activity => (
-                  <div className="today-activity-row" key={activity.id}>
-                    <span>{t(`sport.${activity.sport}`, { defaultValue: activity.sport })}</span>
-                    <span>{[
-                      new Date(activity.start_at!).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" }),
-                      activity.distance_m != null && formatDistance(activity.distance_m, noData, t("unit.km"), t("unit.m")),
-                      (recordings.length > 1 || activity.duration_sec !== actualSeconds) && activity.duration_sec != null && duration(activity.duration_sec),
-                    ].filter(Boolean).join(" · ")}</span>
-                  </div>
-                ))}
               </div>
             )}
-            {!demo && windowData && shareActivities.length > 0 && (
-              <button type="button" className="today-card-link mt-2" onClick={() => setShareOpen(true)}>
-                {t("shareCard.openButton")}
-              </button>
+            {!demo && windowData && (
+              <div className="mt-2 flex flex-wrap items-center gap-4">
+                <button type="button" className="today-card-link" onClick={() => setShareOpen(true)}>
+                  {t("shareCard.openButton")}
+                </button>
+                <Link className="today-card-link" to="/stats">
+                  {t("stats.openFromToday")}
+                </Link>
+              </div>
             )}
 
-            {sessions?.length === 0 && !garminEvents.length && (
+            {sessions?.length === 0 && !garminEvents.length && unmatchedRecordings.length === 0 && (
               <div className="today-empty-plan">
                 <p className="today-empty-plan-title">{t("morning.noSessions")}</p>
                 {!demo && windowData && loadDay?.planned_seconds == null && (
@@ -707,131 +979,74 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                 </p>
               </div>
             )}
-          </section>
-        </div>
+        </section>
 
-        <aside className="today-side">
-          {showChecklist && (
-            <section className="today-card" aria-label={t("today.checklistTitle")}>
-              <div className="today-card-head">
-                <h3>{t("today.checklistTitle")}</h3>
-                <button type="button" className="today-card-link" onClick={hideChecklist}>
-                  {t("today.checklistHide")}
-                </button>
-              </div>
-              <p className="text-xs text-[var(--eh-ink-2)]">
-                {t("today.checklistProgress", { done: checklistDone, total: checklistSteps.length })}
-              </p>
-              <div
-                role="progressbar"
-                aria-label={t("today.checklistProgress", { done: checklistDone, total: checklistSteps.length })}
-                aria-valuemin={0}
-                aria-valuemax={checklistSteps.length}
-                aria-valuenow={checklistDone}
-                className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--eh-border)]"
-              >
-                <div
-                  className="h-full rounded-full bg-[var(--eh-salmon)] transition-all"
-                  style={{ width: `${(checklistDone / checklistSteps.length) * 100}%` }}
-                />
-              </div>
-              <ul className="mt-3 space-y-2">
-                {checklistSteps.map(step => (
-                  <li key={step.key} className="flex items-start gap-2 text-sm leading-snug">
-                    <span
-                      aria-label={step.done ? t("today.checklistDone") : t("today.checklistTodo")}
-                      className={step.done ? "mt-0.5 text-[var(--eh-salmon)]" : "mt-0.5 text-[var(--eh-ink-3)]"}
-                    >
-                      {step.done ? "✓" : "○"}
-                    </span>
-                    {step.to ? (
-                      <Link
-                        to={step.to}
-                        className={step.done ? "text-[var(--eh-ink-3)] line-through" : "text-[var(--eh-ink)] underline underline-offset-4"}
-                      >
-                        {step.label}
-                      </Link>
-                    ) : (
-                      <span className={step.done ? "text-[var(--eh-ink-3)] line-through" : "text-[var(--eh-ink)]"}>
-                        {step.label}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {firstStep && (
-            <section className="today-first-card" aria-label={t("today.firstStepTitle")}>
-              <h3>{t("today.firstStepTitle")}</h3>
-              <p className="mt-1 text-sm text-[var(--eh-ink-2)]">{t("today.firstStepBody")}</p>
-              <Link className="journal-action mt-3" to="/settings#device-files">
-                {t("today.firstStepAction")}
-              </Link>
-            </section>
-          )}
-
-          {windowData && (!demo || checkinState) && (
-            <section className="today-card today-checkin-card" aria-label={t("today.feelingTitle")}>
-              <div className="today-card-head">
-                <div>
-                  <div className="today-title-with-tip">
-                    <h3>{t("today.feelingTitle")}</h3>
-                    <HelpTip text={t("helpTip.today")} />
-                  </div>
-                  <p className="mt-0.5 text-xs text-[var(--eh-ink-3)]">{t("checkin.dayHint")}</p>
-                  {checkinState && !checkinOpen && (
-                    <p className="mt-0.5 text-xs font-semibold text-[var(--eh-salmon-deep)]">{t("checkin.saved")}</p>
-                  )}
+        {(windowData && (!demo || checkinState) || showChecklist || firstStep || (windowData && !demo)) && (
+          <div className="today-side-col">
+            {windowData && (!demo || checkinState) && (
+              <section className="today-card today-checkin-card" aria-label={t("today.feelingTitle")}>
+            <div className="today-card-head">
+              <div>
+                <div className="today-title-with-tip">
+                  <h3 className="today-section-kicker">{t("today.feelingTitle")}</h3>
+                  <HelpTip text={t("helpTip.today")} />
                 </div>
-                {checkinState && (
-                  <button
-                    type="button"
-                    className="today-card-link"
-                    aria-expanded={checkinOpen}
-                    onClick={() => setCheckinOpen(open => !open)}
-                  >
-                    {t(checkinOpen ? "common.close" : demo ? "morning.feeling" : "planner.edit")}
-                  </button>
+                {!checkinState && (
+                  <p className="mt-0.5 text-xs text-[var(--eh-ink-3)]">{t("checkin.dayHint")}</p>
+                )}
+                {checkinState && !checkinOpen && (
+                  <p className="mt-0.5 text-xs font-semibold text-[var(--eh-salmon-deep)]">{t("checkin.saved")}</p>
                 )}
               </div>
-
-              {checkinState && !checkinOpen && (
-                <dl className="today-checkin-summary">
-                  <div>
-                    <dt>{t("checkin.fatigue")}</dt>
-                    <dd>{checkinState.fatigue} · {t("checkin.fatigue_" + checkinState.fatigue)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t("checkin.sleepQuality")}</dt>
-                    <dd>
-                      {checkinState.sleep_quality != null
-                        ? `${checkinState.sleep_quality} · ${t("checkin.sleep_" + checkinState.sleep_quality)}`
-                        : noData}
-                    </dd>
-                  </div>
-                  {checkinState.note && (
-                    <div className="today-checkin-note">
-                      <dt>{t("checkin.note")}</dt>
-                      <dd>{checkinState.note}</dd>
-                    </div>
-                  )}
-                  {checkinState.tags && checkinState.tags.length > 0 && (
-                    <div className="today-checkin-tags">
-                      {checkinState.tags.map(tag => (
-                        <span key={tag} className="today-reason-chip">{t("contextTags." + tag)}</span>
-                      ))}
-                    </div>
-                  )}
-                </dl>
+              {checkinState && (
+                <button
+                  type="button"
+                  className="today-card-link"
+                  aria-expanded={checkinOpen}
+                  onClick={() => setCheckinOpen(open => !open)}
+                >
+                  {t(checkinOpen ? "common.close" : demo ? "morning.feeling" : "planner.edit")}
+                </button>
               )}
+            </div>
 
-              {checkinOpen && (
-                <form className="today-checkin-form" onSubmit={submitCheckin}>
-                  <label className="block space-y-1">
+            {checkinState && !checkinOpen && (
+              <dl className="today-checkin-summary">
+                <div>
+                  <dt>{t("checkin.fatigue")}</dt>
+                  <dd>{checkinState.fatigue} · {t("checkin.fatigue_" + checkinState.fatigue)}</dd>
+                </div>
+                <div>
+                  <dt>{t("checkin.sleepQuality")}</dt>
+                  <dd>
+                    {checkinState.sleep_quality != null
+                      ? `${checkinState.sleep_quality} · ${t("checkin.sleep_" + checkinState.sleep_quality)}`
+                      : noData}
+                  </dd>
+                </div>
+                {checkinState.note && (
+                  <div className="today-checkin-note">
+                    <dt>{t("checkin.note")}</dt>
+                    <dd>{checkinState.note}</dd>
+                  </div>
+                )}
+                {checkinState.tags && checkinState.tags.length > 0 && (
+                  <div className="today-checkin-tags">
+                    {checkinState.tags.map(tag => (
+                      <span key={tag} className="today-reason-chip">{t("contextTags." + tag)}</span>
+                    ))}
+                  </div>
+                )}
+              </dl>
+            )}
+
+            {checkinOpen && (
+              <form className="today-checkin-form" onSubmit={submitCheckin}>
+                <div className="today-scale-field">
+                  <label className="today-scale-head">
                     <span className={LABEL}>{t("checkin.fatigue")}</span>
                     <select
-                      className={INPUT}
+                      className="today-compact-select"
                       aria-label={t("checkin.fatigue")}
                       disabled={demo || saving}
                       value={fatigue}
@@ -844,10 +1059,28 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                       ))}
                     </select>
                   </label>
-                  <label className="block space-y-1">
+                  <div className="today-scale-pills" data-scale="fatigue">
+                    {[1, 2, 3, 4, 5].map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={fatigue === value ? "today-scale-pill is-active" : "today-scale-pill"}
+                        aria-pressed={fatigue === value}
+                        aria-label={`${t("checkin.fatigue")}: ${value} · ${t("checkin.fatigue_" + value)}`}
+                        disabled={demo || saving}
+                        onClick={() => editDraft({ fatigue: value })}
+                      >
+                        {value}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="today-scale-field">
+                  <label className="today-scale-head">
                     <span className={LABEL}>{t("checkin.sleepQuality")}</span>
                     <select
-                      className={INPUT}
+                      className="today-compact-select"
                       aria-label={t("checkin.sleepQuality")}
                       disabled={demo || saving}
                       value={sleepQuality ?? ""}
@@ -861,41 +1094,125 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                       ))}
                     </select>
                   </label>
-                  <label className="block space-y-1">
-                    <span className={LABEL}>
-                      {t("checkin.note")} · {t("common.optional")}
-                    </span>
-                    <textarea
-                      rows={3}
-                      className={INPUT}
-                      aria-label={t("checkin.note")}
-                      placeholder={t("checkin.notePlaceholder")}
-                      maxLength={280}
-                      disabled={demo || saving}
-                      value={note}
-                      onChange={(event) => editDraft({ note: event.target.value })}
-                    />
-                  </label>
-                  <div>
-                    <TagPicker
-                      tags={tags}
-                      options={CHECKIN_TAGS}
-                      onChange={(value) => { editDraft({ tags: value }); setSaved(false); }}
-                      disabled={demo || saving}
-                      label={t("contextTags.checkinTitle")}
-                    />
+                  <div className="today-scale-pills" data-scale="sleep">
+                    {[1, 2, 3, 4, 5].map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={sleepQuality === value ? "today-scale-pill is-active" : "today-scale-pill"}
+                        aria-pressed={sleepQuality === value}
+                        aria-label={`${t("checkin.sleepQuality")}: ${value} · ${t("checkin.sleep_" + value)}`}
+                        disabled={demo || saving}
+                        onClick={() => editDraft({ sleep_quality: sleepQuality === value ? null : value })}
+                      >
+                        {value}
+                      </button>
+                    ))}
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <button type="submit" className={PRIMARY_BUTTON} disabled={demo || saving}>
-                      {t("checkin.submit")}
-                    </button>
-                    {saved ? <span className="text-xs text-[var(--eh-ink-2)]">{t("common.saved")}</span> : null}
-                  </div>
-                </form>
-              )}
-            </section>
-          )}
-        </aside>
+                </div>
+
+                <label className="block space-y-1">
+                  <span className={LABEL}>
+                    {t("checkin.note")} · {t("common.optional")}
+                  </span>
+                  <textarea
+                    rows={2}
+                    className={INPUT}
+                    aria-label={t("checkin.note")}
+                    placeholder={t("checkin.notePlaceholder")}
+                    maxLength={280}
+                    disabled={demo || saving}
+                    value={note}
+                    onChange={(event) => editDraft({ note: event.target.value })}
+                  />
+                </label>
+                <div>
+                  <TagPicker
+                    tags={tags}
+                    options={CHECKIN_TAGS}
+                    onChange={(value) => { editDraft({ tags: value }); setSaved(false); }}
+                    disabled={demo || saving}
+                    label={t("contextTags.checkinTitle")}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button type="submit" className={PRIMARY_BUTTON} disabled={demo || saving}>
+                    {t("checkin.submit")}
+                  </button>
+                  {saved ? <span className="text-xs text-[var(--eh-ink-2)]">{t("common.saved")}</span> : null}
+                </div>
+              </form>
+            )}
+          </section>
+        )}
+
+        {(showChecklist || firstStep || (windowData && !demo)) && (
+          <aside className="today-aux">
+            {showChecklist && (
+              <section className="today-card" aria-label={t("today.checklistTitle")}>
+                <div className="today-card-head">
+                  <h3 className="today-section-kicker">{t("today.checklistTitle")}</h3>
+                  <button type="button" className="today-card-link" onClick={hideChecklist}>
+                    {t("today.checklistHide")}
+                  </button>
+                </div>
+                <p className="text-xs text-[var(--eh-ink-2)]">
+                  {t("today.checklistProgress", { done: checklistDone, total: checklistSteps.length })}
+                </p>
+                <div
+                  role="progressbar"
+                  aria-label={t("today.checklistProgress", { done: checklistDone, total: checklistSteps.length })}
+                  aria-valuemin={0}
+                  aria-valuemax={checklistSteps.length}
+                  aria-valuenow={checklistDone}
+                  className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--eh-border)]"
+                >
+                  <div
+                    className="h-full rounded-full bg-[var(--eh-salmon)] transition-all"
+                    style={{ width: `${(checklistDone / checklistSteps.length) * 100}%` }}
+                  />
+                </div>
+                <ul className="mt-3 space-y-2">
+                  {checklistSteps.map(step => (
+                    <li key={step.key} className="flex items-start gap-2 text-sm leading-snug">
+                      <span
+                        aria-label={step.done ? t("today.checklistDone") : t("today.checklistTodo")}
+                        className={step.done ? "mt-0.5 text-[var(--eh-salmon)]" : "mt-0.5 text-[var(--eh-ink-3)]"}
+                      >
+                        {step.done ? "✓" : "○"}
+                      </span>
+                      {step.to ? (
+                        <Link
+                          to={step.to}
+                          className={step.done ? "text-[var(--eh-ink-3)] line-through" : "text-[var(--eh-ink)] underline underline-offset-4"}
+                        >
+                          {step.label}
+                        </Link>
+                      ) : (
+                        <span className={step.done ? "text-[var(--eh-ink-3)] line-through" : "text-[var(--eh-ink)]"}>
+                          {step.label}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {firstStep && (
+              <section className="today-first-card" aria-label={t("today.firstStepTitle")}>
+                <h3>{t("today.firstStepTitle")}</h3>
+                <p className="mt-1 text-sm text-[var(--eh-ink-2)]">{t("today.firstStepBody")}</p>
+                <Link className="journal-action mt-3" to="/settings#device-files">
+                  {t("today.firstStepAction")}
+                </Link>
+              </section>
+            )}
+            {windowData && !demo && <TodayChallenges key={"goals-" + owner} />}
+            {windowData && !demo && <WeightJournal key={owner} revision={weightRevision} />}
+          </aside>
+        )}
+          </div>
+        )}
       </div>
 
       {error ? (
@@ -904,9 +1221,11 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
           {!windowData && <button className={SECONDARY_BUTTON + " ml-2"} onClick={() => void load()}>{t("morning.refresh")}</button>}
         </div>
       ) : null}
-      {shareOpen && shareActivities.length > 0 && (
+      {shareOpen && (
         <ShareCardModal
           activities={shareActivities}
+          initialMode={shareActivities.length > 0 ? "workout" : "week"}
+          initialDate={day}
           onClose={() => setShareOpen(false)}
         />
       )}

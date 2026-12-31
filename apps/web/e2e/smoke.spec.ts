@@ -1,3 +1,5 @@
+import ru from "../src/locales/ru.json" with { type: "json" };
+import en from "../src/locales/en.json" with { type: "json" };
 import { expect, test, type Page } from "@playwright/test";
 
 type Locale = "ru" | "en";
@@ -22,7 +24,6 @@ const COPY: Record<Locale, {
   pick: string;
   wearables: string;
   garmin: string;
-  advanced: string;
   signOut: string;
   guestSignIn: string;
   loginRequired: string;
@@ -47,7 +48,6 @@ const COPY: Record<Locale, {
     pick: "Выбрать файлы",
     wearables: "Устройства и Apple Health",
     garmin: "Garmin Connect",
-    advanced: "Дополнительно",
     signOut: "Выйти",
     guestSignIn: "Войти",
     loginRequired: "Войдите, чтобы управлять настройками.",
@@ -72,7 +72,6 @@ const COPY: Record<Locale, {
     pick: "Choose files",
     wearables: "Devices and Apple Health",
     garmin: "Garmin Connect",
-    advanced: "More options",
     signOut: "Sign out",
     guestSignIn: "Sign in",
     loginRequired: "Sign in to manage settings.",
@@ -342,6 +341,7 @@ async function prepareGuest(page: Page, locale: Locale) {
 
 async function openDemo(page: Page, locale: Locale) {
   await page.getByRole("button", { name: COPY[locale].demo, exact: true }).click();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await expect(page.getByText(COPY[locale].readOnly, { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: COPY[locale].morning, level: 2 })).toBeVisible();
   await expect(page.getByRole("heading", { name: COPY[locale].stateTitle, exact: true })).toBeVisible();
@@ -385,18 +385,101 @@ test.describe("smoke", () => {
     await mockApi(page);
   });
 
+  test("race examples preserve the goal and prepare a local CSV", async ({ page }) => {
+    await page.goto("/en/tools/race-plan#bike");
+    await expect(page.locator("main tbody tr")).toHaveCount(5);
+    await expect(page.locator("main tbody tr").last()).toContainText("4:00:00");
+    const csv = await page.locator("main a[download]").getAttribute("href");
+    expect(decodeURIComponent(csv!)).toContain("100,04:00:00,04:00:00,13:00:00,0");
+    await expectNoHorizontalOverflow(page, "Race plan");
+    await page.goto("/tools/triathlon#half");
+    await expect(page.locator("#tri [role=status] dd").last()).toHaveText("5:00:00");
+    await expectNoHorizontalOverflow(page, "Half-distance triathlon");
+  });
+
+  test("club embeds calculate offline and never require a backlink", async ({ page, context }) => {
+    await page.goto("/en/widgets");
+    const select = page.locator("main select");
+    await expect(select.locator("option")).toHaveCount(8);
+    const embed = page.frameLocator("main iframe");
+    await context.setOffline(true);
+    const examples = {
+      pace: "5:00", power: "3.2", speed: "30", finish: "3:30:59", ftp: "200",
+      tri: "2:45:00", countdown: "30", pulse: "126–144",
+    };
+    for (const [kind, expected] of Object.entries(examples)) {
+      await select.selectOption(kind);
+      await expect(embed.locator("main")).toHaveAttribute("data-kind", kind);
+      await expect(embed.locator("output")).toContainText(expected);
+      expect(await page.locator("main textarea").inputValue()).not.toContain("https://");
+    }
+    await embed.locator("input").first().fill("200");
+    await expect(embed.locator("output")).toContainText("140–160");
+    await page.locator("main input[type=checkbox]").check();
+    expect(await page.locator("main textarea").inputValue()).toContain('rel="nofollow noreferrer"');
+    const download = page.waitForEvent("download");
+    await page.locator("main a[download]").click();
+    expect((await download).suggestedFilename()).toBe("pulse-en.html");
+    await expectNoHorizontalOverflow(page, "Club widgets");
+  });
+
+  test("guest tools and downloadable rides work without a diary", async ({ page }) => {
+    await page.goto("/en/");
+    await page.getByRole("link", { name: en.tools.heading }).click();
+    await expect(page).toHaveURL(/\/en\/tools$/);
+    await page.getByLabel(en.tools.distance, { exact: true }).fill("5");
+    await expect(page.locator("#run [role=status]")).toContainText("10:00");
+    await expect(page.locator("#power [role=status]")).toContainText("3.2");
+    expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+    await page.goto("/");
+    await page.getByRole("link", { name: ru.workouts.heading }).click();
+    await expect(page).toHaveURL(/\/workouts$/);
+    await expect(page.locator("main a[download]")).toHaveCount(24);
+    const download = page.waitForEvent("download");
+    await page.locator('a[download="canal.zwo"]').click();
+    expect((await download).suggestedFilename()).toBe("canal.zwo");
+    expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test("public URLs set the language across reloads and history", async ({ page }) => {
+    await page.goto("/en/privacy");
+    await expect(page.getByRole("heading", { name: en.privacy.title })).toBeVisible();
+    await expect(page.getByRole("link", { name: en.privacy.back })).toHaveAttribute("href", "/en/");
+    await page.getByRole("button", { name: "RU", exact: true }).click();
+    await expect(page).toHaveURL(/\/privacy$/);
+    await expect(page.getByRole("heading", { name: ru.privacy.title })).toBeVisible();
+    await page.goBack();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.reload();
+    await expect(page.getByRole("heading", { name: en.privacy.title })).toBeVisible();
+    await page.goto("/library");
+    await expect(page.getByRole("heading", { name: ru.publicPage.guide })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+  });
+
+  test("an English diary at the root keeps English links and removes public metadata", async ({ page }) => {
+    await prepareGuest(page, "en");
+    await openDemo(page, "en");
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: COPY.en.morning, level: 2 })).toBeVisible();
+    await expect(page.locator('a[data-nav-key="library"]').first()).toHaveAttribute("href", "/en/library");
+    await expect(page.locator('link[rel=canonical],script[type="application/ld+json"]')).toHaveCount(0);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  });
+
   test("guest screen in ru switches to en without console errors", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     await prepareGuest(page, "ru");
     await expect(page.getByRole("heading", { name: "Endurance Hunters", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: COPY.ru.morning, level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: ru.publicPage.headline, level: 2 })).toBeVisible();
     await expect(page.getByRole("button", { name: COPY.ru.signIn, exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: COPY.ru.demo, exact: true })).toBeVisible();
     await expect(page.getByText(COPY.ru.demoHint, { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "EN", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(page.getByRole("heading", { name: COPY.en.morning, level: 2 })).toBeVisible();
+    await expect(page).toHaveURL(/\/en\/$/);
+    await expect(page.getByRole("heading", { name: en.publicPage.headline, level: 2 })).toBeVisible();
     await expect(page.getByRole("button", { name: COPY.en.signIn, exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: COPY.en.demo, exact: true })).toBeVisible();
     await expect(page.getByText(COPY.en.demoHint, { exact: true })).toBeVisible();
@@ -431,17 +514,21 @@ test.describe("smoke", () => {
       await expect(page).toHaveURL(/\/settings$/);
       await expect(page.getByRole("heading", { name: COPY[locale].settings, level: 2 })).toBeVisible();
       await expect(page.getByText(COPY[locale].quickStart, { exact: true })).toBeVisible();
+      const settings = (locale === "ru" ? ru : en).settings;
+      await expect(page.getByRole("heading", { name: COPY[locale].garmin, exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: settings.sourceFilesTitle }).click();
       await expect(page.getByRole("heading", { name: COPY[locale].uploadTitle, exact: true })).toBeVisible();
       await expect(page.getByText(COPY[locale].uploadHint, { exact: true })).toBeVisible();
       await expect(page.getByText(COPY[locale].pick, { exact: true })).toBeVisible();
       const fileInput = page.locator('input[type="file"][accept=".fit,.gpx,.tcx"]');
       await expect(fileInput).toBeAttached();
       await expect(fileInput).toBeEnabled();
+      await page.getByRole("tab", { name: settings.sourceCloudTitle }).click();
       await expect(page.getByText(COPY[locale].wearables, { exact: true })).toBeVisible();
-      await expect(page.getByRole("heading", { name: COPY[locale].garmin, exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: COPY[locale].advanced, exact: true })).toBeVisible();
+      await expect(page.getByRole("tab", { name: settings.navSystem, exact: true })).toBeVisible();
 
       await page.getByRole("button", { name: COPY[locale].signOut, exact: true }).click();
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
       await expect(page.getByText(COPY[locale].readOnly, { exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: COPY[locale].guestSignIn, exact: true })).toBeVisible();
       await expect(page.getByText(COPY[locale].loginRequired, { exact: true })).toBeVisible();
@@ -465,9 +552,24 @@ test.describe("smoke", () => {
 
       await openMenuAndNavigate(page, COPY[locale].settings);
       await expect(page.getByRole("heading", { name: COPY[locale].settings, level: 2 })).toBeVisible();
+      const settings = (locale === "ru" ? ru : en).settings;
+      await expect(page.getByRole("heading", { name: COPY[locale].garmin, exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: settings.sourceFilesTitle }).click();
       await expect(page.getByRole("heading", { name: COPY[locale].uploadTitle, exact: true })).toBeVisible();
       await expectNoHorizontalOverflow(page, `${locale} Settings`);
       expect(errors).toEqual([]);
     });
   }
+
+  test("calendar shows GitHub stars without loading unopened tools", async ({ page }) => {
+    const tools: string[] = [];
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (/\/(AiCoachChat|FeedbackModal|ShareCardModal|shareCardCanvas)\.[tj]sx?$/.test(path)) tools.push(path);
+    });
+    await page.goto("/calendar");
+    await expect(page.getByRole("heading", { name: COPY.ru.calendar, level: 2 })).toBeVisible();
+    expect(tools).toEqual([]);
+    await expect(page.locator(".github-pill-stars").first()).toHaveText("42");
+  });
 });

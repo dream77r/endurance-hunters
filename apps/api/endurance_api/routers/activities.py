@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import endurance_core
 from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from endurance_api.core.db import DB
@@ -60,6 +60,8 @@ class ActivityOut(BaseModel):
     interval_rpe: list[dict[str, object]] | None
     auto_share_blocked: bool
     auto_share_reason: str | None
+    exclude_from_analytics: bool
+    analytics_threshold_date: date | None
     has_relative_stream: bool
     merged_into_id: UUID | None
     merged_activity_ids: list[UUID]
@@ -95,6 +97,16 @@ class ActivityContextIn(BaseModel):
     @classmethod
     def _tags(cls, value: list[str] | None) -> list[str] | None:
         return None if value is None else normalize_tags(value)
+
+
+class ActivityAnalyticsIn(BaseModel):
+    exclude_from_analytics: bool | None = None
+    analytics_threshold_date: date | None = None
+
+
+class ActivityRecalculateIn(BaseModel):
+    threshold_date: date | None = None
+    reset: bool = False
 
 
 class WeekSportOut(BaseModel):
@@ -152,6 +164,8 @@ def serialize_activity(db: Session, activity: Activity) -> ActivityOut:
         interval_rpe=activity.interval_rpe,
         auto_share_blocked=activity.auto_share_blocked,
         auto_share_reason=ingestion.share_reason(db, activity),
+        exclude_from_analytics=bool(activity.exclude_from_analytics),
+        analytics_threshold_date=activity.analytics_threshold_date,
         has_relative_stream=activity.relative_stream is not None,
         merged_into_id=activity.merged_into_id,
         merged_activity_ids=list(merged),
@@ -377,6 +391,45 @@ def weekly_volume(
     )
 
 
+class HistoryFact(BaseModel):
+    id: UUID
+    day: date
+    sport: str
+    meters: float | None
+    seconds: float | None
+    share: bool
+
+
+@router.get("/summary/history")
+def read_history(actor: Actor, db: DB, timezone: str = "UTC") -> list[HistoryFact]:
+    """Compact private diary for annual reviews and lifetime milestones."""
+    try:
+        zone = ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise HTTPException(422, "Invalid time zone") from None
+    rows = db.execute(
+        select(
+            Activity.start_at, Activity.sport, Activity.distance_m, Activity.duration_sec,
+            ingestion.eligible_for_groups(actor), Activity.id,
+        )
+        .where(
+            Activity.owner_id == actor,
+            Activity.merged_into_id.is_(None),
+            Activity.exclude_from_analytics.is_(False),
+            Activity.start_at <= func.now(),
+        )
+        .order_by(Activity.start_at, Activity.id)
+    )
+    return [
+        HistoryFact(
+            id=activity_id, day=start.astimezone(zone).date(), sport=sport, meters=meters,
+            seconds=seconds, share=share,
+        )
+        for start, sport, meters, seconds, share, activity_id in rows
+        if start is not None
+    ]
+
+
 @router.get("/summary/recorded-volume")
 def read_recorded_volume(
     actor: Actor, db: DB, end: date, timezone: str = "UTC",
@@ -394,15 +447,55 @@ def read_power_peaks(
     db: DB,
     days: Annotated[int, Query(ge=1, le=365)] = 90,
 ) -> dict[str, object]:
-    """Peak mean power per standard window, aggregated over measured samples."""
+    """Peak mean power per standard and extended window, aggregated over included samples."""
     return power_peaks.power_peaks(db, actor, days)
+
+
+@router.get("/summary/zones")
+def read_weekly_zones(
+    actor: Actor,
+    db: DB,
+    end: date | None = None,
+    timezone: str = "UTC",
+    days: Annotated[int, Query(ge=7, le=365)] = 84,
+) -> dict[str, object]:
+    """Weekly time in 7 cycling power zones and 5 HR zones over included activities."""
+    anchor = end or datetime.now(UTC).date()
+    try:
+        return performance.weekly_zones(db, actor, anchor, ZoneInfo(timezone), days)
+    except (OverflowError, ZoneInfoNotFoundError, ValueError):
+        raise HTTPException(422, "Invalid period or time zone") from None
+
+
+@router.get("/summary/ef-trend")
+def read_ef_trend(
+    actor: Actor,
+    db: DB,
+    end: date | None = None,
+    days: Annotated[int, Query(ge=28, le=365)] = 84,
+) -> dict[str, object]:
+    """4-week vs 12-week Efficiency Factor trend, personal IQR band and verdict."""
+    anchor = end or datetime.now(UTC).date()
+    return performance.ef_trend(db, actor, anchor, days)
+
+
+@router.get("/summary/ftp-estimate")
+def read_ftp_estimate(
+    actor: Actor,
+    db: DB,
+    end: date | None = None,
+    days: Annotated[int, Query(ge=28, le=365)] = 84,
+) -> dict[str, object]:
+    """Current confirmed FTP/TTE, 12-week history and deterministic MMP-based estimate."""
+    anchor = end or datetime.now(UTC).date()
+    return performance.ftp_tte_summary(db, actor, anchor, days)
 
 
 @router.get("")
 def list_activities(
     actor: Actor,
     db: DB,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ActivityListOut:
     activities = db.scalars(
@@ -457,6 +550,43 @@ def unmerge_activity(activity_id: UUID, actor: Actor, db: DB) -> UnmergeOut:
         unmerged=restored,
         activities=[serialize_activity(db, activity) for activity in activities],
     )
+
+
+@router.patch("/{activity_id}/analytics")
+def update_activity_analytics(
+    activity_id: UUID,
+    body: ActivityAnalyticsIn,
+    actor: Actor,
+    db: DB,
+) -> ActivityOut:
+    """Toggle analytics exclusion or pin a threshold recalculation date for one activity."""
+    activity = owned_activity(db, actor, activity_id)
+    provided = body.model_fields_set
+    if "exclude_from_analytics" in provided and body.exclude_from_analytics is not None:
+        activity.exclude_from_analytics = body.exclude_from_analytics
+    if "analytics_threshold_date" in provided:
+        activity.analytics_threshold_date = body.analytics_threshold_date
+    db.flush()
+    return serialize_activity(db, activity)
+
+
+@router.post("/{activity_id}/recalculate")
+def recalculate_activity(
+    activity_id: UUID,
+    actor: Actor,
+    db: DB,
+    body: ActivityRecalculateIn | None = None,
+) -> dict[str, object]:
+    """Recalculate one activity against current or supplied thresholds without mutating history."""
+    activity = owned_activity(db, actor, activity_id)
+    if body is not None and body.reset:
+        activity.analytics_threshold_date = None
+    else:
+        activity.analytics_threshold_date = (
+            body.threshold_date if body and body.threshold_date else datetime.now(UTC).date()
+        )
+    db.flush()
+    return performance.workout_metrics(db, activity)
 
 
 @router.get("/{activity_id}/performance")

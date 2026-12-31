@@ -16,7 +16,8 @@ Contract pinned to upstream commit ``99ee4e25572983a84455b962a33abf04d000b4fb``:
   ``garmin_stress_level`` is a 1–100 ``score``.
 
 Accept sleep, recovery with explicit per-metric sources, Garmin stress health
-scores, and source-specific daily timeseries for steps, Garmin stress and RHR.
+scores, and source-specific daily series for steps, stress, RHR, SpO2 and respiration.
+Weight goes to dated athlete thresholds, preserving manual entries.
 Open Wearables may fill recovery and activity metrics from other sources while
 keeping the summary's original source label. Unattributed recovery metrics and
 activity summaries are skipped. ``TimeSeriesSample`` also accepts flat local aliases.
@@ -42,10 +43,13 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from endurance_api.models.planning import ThresholdVersion
 from endurance_api.models.wellness import DailyWellnessLog
+from endurance_api.services.planning import lock_athlete
 from endurance_api.services.state_window import (
     METRIC_UNITS,
     ZERO_ALLOWED_METRICS,
+    get_priority,
     local_date_for,
     resolve_zone,
 )
@@ -54,7 +58,12 @@ PROVIDER_PATTERN = r"^[a-z0-9][a-z0-9_]{0,31}$"
 GARMIN_STRESS_MIN = 1
 GARMIN_STRESS_MAX = 100
 MAX_DAY_MINUTES = 1440
-SUPPORTED_SERIES = frozenset({"steps", "garmin_stress_level", "resting_heart_rate"})
+DAILY_SERIES = {
+    "resting_heart_rate": ("resting_heart_rate_bpm", "bpm"),
+    "oxygen_saturation": ("avg_spo2_pct", "percent"),
+    "respiratory_rate": ("awake_respiration_rate", "brpm"),
+}
+SUPPORTED_SERIES = frozenset({"steps", "garmin_stress_level", *DAILY_SERIES})
 type RecoveryField = Literal[
     "sleep_duration_seconds", "resting_heart_rate_bpm", "avg_hrv_rmssd_ms", "avg_hrv_sdnn_ms"
 ]
@@ -157,9 +166,14 @@ class ImportPayload(BaseModel):
     timeseries: list[TimeSeriesIn] | Envelope[TimeSeriesIn] | None = None
 
 
-class GarminSummaryPayload(ImportPayload):
-    # Only the Garmin file and Personal API adapters build these normalized summaries.
+class DailySummaryPayload(ImportPayload):
+    # Only internal adapters build normalized daily summaries.
     daily_values: dict[date, dict[str, float]]
+    daily_source: SourceIn
+
+
+class GarminSummaryPayload(DailySummaryPayload):
+    daily_source: SourceIn = SourceIn(provider="garmin", source="Garmin Connect")
 
 
 @dataclass(frozen=True)
@@ -441,8 +455,8 @@ def _ingest_timeseries(
         counts.skipped += 1
         return
     source = item.source if isinstance(item.source, SourceIn) else None
-    if item.series_type == "resting_heart_rate":
-        # Unlike steps, RHR is not a daily total. A one-day bucket names its
+    if item.series_type in DAILY_SERIES:
+        # These readings are not daily totals. A one-day bucket names its
         # source and carries a period end. Leave raw and multi-day samples out.
         if source is None or source.provider == "unknown" or item.period_end is None:
             counts.skipped += 1
@@ -456,18 +470,21 @@ def _ingest_timeseries(
         ):
             counts.skipped += 1
             return
-        unit = METRIC_UNITS["resting_heart_rate_bpm"]
-        if item.unit != unit:
+        metric, input_unit = DAILY_SERIES[item.series_type]
+        if item.unit != input_unit:
             raise ValueError("invalid unit")
+        if metric == "avg_spo2_pct" and item.value > 100:
+            counts.skipped += 1
+            return
         _write(
             db,
             owner_id,
             counts,
             day=day,
-            metric="resting_heart_rate_bpm",
+            metric=metric,
             provider=source.provider,
             value=item.value,
-            unit=unit,
+            unit=METRIC_UNITS[metric],
             origin="timeseries",
             overwrite=True,
             source_app=source.source,
@@ -540,6 +557,42 @@ def _ingest_timeseries(
     )
 
 
+def _sync_weights(
+    db: Session, owner: UUID, counts: _Counts, weights: dict[date, dict[str, float]]
+) -> None:
+    """Select one provider per date. Manual and legacy entries always win."""
+    if not weights:
+        return
+    lock_athlete(db, owner)
+    priority = {name: i for i, name in enumerate(get_priority(db, owner))}
+
+    def rank(provider: str) -> tuple[int, str]:
+        return priority.get(provider, len(priority)), provider
+
+    existing = db.scalars(select(ThresholdVersion).where(
+        ThresholdVersion.owner_id == owner,
+        ThresholdVersion.metric == "weight_kg",
+        ThresholdVersion.effective_from.in_(weights.keys()),
+    )).all()
+    by_date = {row.effective_from: row for row in existing}
+    for day, readings in weights.items():
+        provider = min(readings, key=rank)
+        kg = readings[provider]
+        row = by_date.get(day)
+        if row is None:
+            db.add(ThresholdVersion(owner_id=owner, metric="weight_kg", effective_from=day,
+                                    value=kg, source=provider))
+            counts.created += 1
+        elif (row.source not in ("garmin", "intervals_icu")
+              or rank(row.source) < rank(provider)):
+            counts.skipped += 1
+        elif row.value == kg and row.source == provider:
+            counts.unchanged += 1
+        else:
+            row.source, row.value = provider, kg
+            counts.updated += 1
+
+
 def ingest(db: Session, owner_id: UUID, payload: ImportPayload) -> ImportResult:
     """Store the accepted subset for the authenticated owner, idempotently."""
     # Batches can overlap in any order. Lock the owner before taking row locks.
@@ -554,14 +607,32 @@ def ingest(db: Session, owner_id: UUID, payload: ImportPayload) -> ImportResult:
         _ingest_recovery(db, owner_id, item, counts)
     for item in _items(payload.health_scores):
         _ingest_health_score(db, owner_id, item, counts)
-    for item in _items(payload.timeseries):
-        _ingest_timeseries(db, owner_id, item, counts)
-    if isinstance(payload, GarminSummaryPayload):
+    weights: dict[date, dict[str, float]] = {}
+    samples = _items(payload.timeseries)
+    for sample in sorted((s for s in samples if s.series_type == "weight"),
+                         key=lambda s: _utc(s.recorded_at)):
+        source = sample.source
+        provider = source.provider if isinstance(source, SourceIn) else sample.provider
+        if (provider not in ("garmin", "intervals_icu") or sample.unit != "kg"
+                or sample.value is None or not 1 <= sample.value <= 700):
+            counts.skipped += 1
+            continue
+        day = local_date_for(sample.recorded_at, sample.zone_offset)
+        weights.setdefault(day, {})[provider] = sample.value
+    for item in samples:
+        if item.series_type != "weight":
+            _ingest_timeseries(db, owner_id, item, counts)
+    if isinstance(payload, DailySummaryPayload):
+        source = payload.daily_source
         for day, readings in payload.daily_values.items():
             for metric, value in readings.items():
-                _write(db, owner_id, counts, day=day, metric=metric, provider="garmin",
+                if metric == "weight_kg":
+                    weights.setdefault(day, {})[source.provider] = value
+                    continue
+                _write(db, owner_id, counts, day=day, metric=metric, provider=source.provider,
                        value=value, unit=METRIC_UNITS[metric], origin="health_score",
-                       overwrite=True, source_app="Garmin Connect")
+                       overwrite=True, source_app=source.source)
+    _sync_weights(db, owner_id, counts, weights)
     db.flush()
     return ImportResult(
         created=counts.created,

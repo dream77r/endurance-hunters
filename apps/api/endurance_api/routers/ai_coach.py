@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -17,6 +18,7 @@ from fastapi import (
     File,
     Form,
     HTTPException,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -24,22 +26,27 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from endurance_api.core.db import DB
+from endurance_api.core.extensions import daily_limit as effective_limit
 from endurance_api.core.security import DEMO_IDS, Actor, decode_bearer_token
 from endurance_api.models.ai_coach import (
     AiCoachConfig,
     AiCoachMessage,
     AiCoachModelUsage,
     AiCoachServerSettings,
+    AiCoachThread,
     AiCoachTokenUsage,
 )
 from endurance_api.models.api_tokens import PlanProposal
 from endurance_api.models.user import User
 from endurance_api.services import ai_coach_llm as llm
+from endurance_api.services import voice_polish, weight_preview
 from endurance_api.services.methodology_catalog import Locale
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ai/coach", tags=["ai-coach"])
 
@@ -74,6 +81,13 @@ class ChatPayload(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=30)
     locale: Locale = "ru"
     week_context: str | None = Field(default=None, max_length=1500)
+    thread_id: UUID | None = None
+
+
+class CreateThreadPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, max_length=120)
 
 
 class AdminServerConfigPayload(BaseModel):
@@ -96,6 +110,8 @@ def _config_response(db: DB, request: Request, owner_id):
     settings = request.app.state.settings
     row = db.get(AiCoachConfig, owner_id)
     default_ready, limit = llm.server_default_status(db, settings)
+    if default_ready and row is None:
+        limit = effective_limit(db, owner_id, limit)
     usage = llm.get_daily_usage(db, owner_id) if default_ready else None
     used_today = usage.total_tokens if usage is not None else 0
     remaining = max(0, limit - used_today) if (default_ready and limit > 0) else None
@@ -274,18 +290,195 @@ def openrouter_exchange(
 
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
+_THREAD_TITLE_MAX = 120
+_THREAD_LIST_LIMIT = 100
+
+
+def _derive_thread_title(raw: str, max_len: int = _THREAD_TITLE_MAX) -> str:
+    collapsed = " ".join(raw.split())
+    if len(collapsed) <= max_len:
+        return collapsed
+    return collapsed[: max_len - 1].rstrip() + "…"
+
+
+def _thread_out(
+    row: AiCoachThread,
+    *,
+    message_count: int = 0,
+    last_message_preview: str = "",
+) -> dict[str, object]:
+    return {
+        "id": str(row.id),
+        "title": row.title,
+        "created_at": row.created_at.isoformat(),
+        "updated_at": row.updated_at.isoformat(),
+        "message_count": message_count,
+        "last_message_preview": last_message_preview,
+    }
+
+
+def _archive_thread(db: DB, actor: Actor, thread_id: UUID) -> AiCoachThread:
+    row = db.scalar(
+        select(AiCoachThread).where(
+            AiCoachThread.id == thread_id,
+            AiCoachThread.owner_id == actor,
+        )
+    )
+    if row is None:
+        raise HTTPException(404, "Thread not found")
+    if row.archived_at is None:
+        row.archived_at = datetime.now(UTC)
+        db.flush()
+    return row
+
+
+@router.get("/threads")
+def list_threads(db: DB, actor: Actor):
+    threads = list(
+        db.scalars(
+            select(AiCoachThread)
+            .where(
+                AiCoachThread.owner_id == actor,
+                AiCoachThread.archived_at.is_(None),
+            )
+            .order_by(AiCoachThread.updated_at.desc(), AiCoachThread.id.desc())
+            .limit(_THREAD_LIST_LIMIT)
+        )
+    )
+    if not threads:
+        return {"threads": []}
+
+    thread_ids = [t.id for t in threads]
+    counts: dict[UUID, int] = {
+        tid: int(cnt)
+        for tid, cnt in db.execute(
+            select(AiCoachMessage.thread_id, func.count(AiCoachMessage.id))
+            .where(
+                AiCoachMessage.owner_id == actor,
+                AiCoachMessage.thread_id.in_(thread_ids),
+            )
+            .group_by(AiCoachMessage.thread_id)
+        )
+    }
+    previews: dict[UUID, str] = {}
+    for tid, content in db.execute(
+        select(AiCoachMessage.thread_id, AiCoachMessage.content)
+        .distinct(AiCoachMessage.thread_id)
+        .where(
+            AiCoachMessage.owner_id == actor,
+            AiCoachMessage.thread_id.in_(thread_ids),
+        )
+        .order_by(
+            AiCoachMessage.thread_id,
+            AiCoachMessage.created_at.desc(),
+            AiCoachMessage.id.desc(),
+        )
+    ):
+        previews[tid] = _derive_thread_title(content or "")
+
+    return {
+        "threads": [
+            _thread_out(
+                row,
+                message_count=counts.get(row.id, 0),
+                last_message_preview=previews.get(row.id, ""),
+            )
+            for row in threads
+        ]
+    }
+
+
+@router.post("/threads", status_code=201)
+def create_thread(payload: CreateThreadPayload, db: DB, actor: Actor):
+    now = datetime.now(UTC)
+    row = AiCoachThread(
+        owner_id=actor,
+        title=_derive_thread_title(payload.title or ""),
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(row)
+    db.flush()
+    return _thread_out(row)
+
+
+@router.post("/threads/{thread_id}/archive")
+def archive_thread(thread_id: UUID, db: DB, actor: Actor):
+    row = _archive_thread(db, actor, thread_id)
+    assert row.archived_at is not None
+    return {"id": str(row.id), "archived_at": row.archived_at.isoformat()}
+
+
+@router.delete("/threads/{thread_id}", status_code=204)
+def delete_thread(thread_id: UUID, db: DB, actor: Actor):
+    """Soft-archive the thread for the user while retaining messages on the server."""
+    _archive_thread(db, actor, thread_id)
+    return Response(status_code=204)
 
 
 @router.get("/messages")
-def list_messages(db: DB, actor: Actor):
+def list_messages(
+    db: DB,
+    actor: Actor,
+    thread_id: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    before_id: UUID | None = None,
+):
+    if thread_id is not None:
+        thread = db.scalar(
+            select(AiCoachThread).where(
+                AiCoachThread.id == thread_id,
+                AiCoachThread.owner_id == actor,
+                AiCoachThread.archived_at.is_(None),
+            )
+        )
+        if thread is None:
+            raise HTTPException(404, "Thread not found")
+    else:
+        thread = db.scalar(
+            select(AiCoachThread)
+            .where(
+                AiCoachThread.owner_id == actor,
+                AiCoachThread.archived_at.is_(None),
+            )
+            .order_by(AiCoachThread.updated_at.desc(), AiCoachThread.id.desc())
+            .limit(1)
+        )
+        if thread is None:
+            return {"thread_id": None, "messages": [], "has_more": False}
+
+    stmt = select(AiCoachMessage).where(
+        AiCoachMessage.owner_id == actor,
+        AiCoachMessage.thread_id == thread.id,
+    )
+    if before_id is not None:
+        cursor = db.scalar(
+            select(AiCoachMessage).where(
+                AiCoachMessage.id == before_id,
+                AiCoachMessage.owner_id == actor,
+                AiCoachMessage.thread_id == thread.id,
+            )
+        )
+        if cursor is None:
+            raise HTTPException(404, "Message cursor not found")
+        stmt = stmt.where(
+            or_(
+                AiCoachMessage.created_at < cursor.created_at,
+                (AiCoachMessage.created_at == cursor.created_at)
+                & (AiCoachMessage.id < cursor.id),
+            )
+        )
+
     rows = list(
         db.scalars(
-            select(AiCoachMessage)
-            .where(AiCoachMessage.owner_id == actor)
-            .order_by(AiCoachMessage.created_at.desc(), AiCoachMessage.id.desc())
-            .limit(50)
+            stmt.order_by(AiCoachMessage.created_at.desc(), AiCoachMessage.id.desc()).limit(
+                limit + 1
+            )
         )
     )
+    has_more = len(rows) > limit
+    if has_more:
+        rows = rows[:limit]
     rows.reverse()
 
     proposal_ids: list[UUID] = []
@@ -318,18 +511,27 @@ def list_messages(db: DB, actor: Actor):
         items.append(
             {
                 "id": str(row.id),
+                "thread_id": str(row.thread_id),
                 "role": row.role,
                 "content": row.content,
                 "proposals": proposals,
                 "created_at": row.created_at.isoformat(),
             }
         )
-    return {"messages": items}
+    return {"thread_id": str(thread.id), "messages": items, "has_more": has_more}
 
 
 @router.delete("/messages", status_code=204)
 def clear_messages(db: DB, actor: Actor):
-    db.execute(delete(AiCoachMessage).where(AiCoachMessage.owner_id == actor))
+    """Archive all active threads instead of physically deleting chat history."""
+    db.execute(
+        update(AiCoachThread)
+        .where(
+            AiCoachThread.owner_id == actor,
+            AiCoachThread.archived_at.is_(None),
+        )
+        .values(archived_at=datetime.now(UTC))
+    )
     db.flush()
     return Response(status_code=204)
 
@@ -399,14 +601,20 @@ async def transcribe_voice_stream(websocket: WebSocket):
             upstream_url,
             max_size=4 * 1024 * 1024,
             open_timeout=10,
+            ping_interval=20,
+            ping_timeout=45,
         ) as upstream:
+            eof_sent = False
 
             async def client_to_upstream() -> None:
+                nonlocal eof_sent
                 while True:
                     msg = await websocket.receive()
                     if msg.get("type") == "websocket.disconnect":
-                        with contextlib.suppress(Exception):
-                            await upstream.send(b"")
+                        if not eof_sent:
+                            eof_sent = True
+                            with contextlib.suppress(Exception):
+                                await upstream.send(b"")
                         return
                     data = msg.get("bytes")
                     if data is not None:
@@ -415,6 +623,8 @@ async def transcribe_voice_stream(websocket: WebSocket):
                                 json.dumps({"type": "error", "error": "Audio chunk too large"})
                             )
                             return
+                        if len(data) == 0:
+                            eof_sent = True
                         await upstream.send(data)
                         continue
                     text = msg.get("text")
@@ -422,11 +632,67 @@ async def transcribe_voice_stream(websocket: WebSocket):
                         await upstream.send(text)
 
             async def upstream_to_client() -> None:
+                committed_parts: list[str] = []
+                polish_enabled = settings.voice_polish_enabled
                 async for reply in upstream:
-                    if isinstance(reply, str):
-                        await websocket.send_text(reply)
-                    else:
+                    if not isinstance(reply, str):
                         await websocket.send_bytes(reply)
+                        continue
+                    try:
+                        payload = json.loads(reply)
+                    except json.JSONDecodeError:
+                        await websocket.send_text(reply)
+                        continue
+                    if not isinstance(payload, dict):
+                        await websocket.send_text(reply)
+                        continue
+                    msg_type = payload.get("type")
+                    if msg_type == "partial" and polish_enabled:
+                        open_txt = str(payload.get("open") or "")
+                        tail_txt = str(payload.get("tail") or "")
+                        combined = voice_polish.join_transcript_parts([open_txt, tail_txt])
+                        if combined and voice_polish.is_silence_hallucination(
+                            combined, locale=locale
+                        ):
+                            continue
+                        payload["open"] = voice_polish.strip_dashes(open_txt)
+                        payload["tail"] = voice_polish.strip_dashes(tail_txt)
+                        await websocket.send_text(json.dumps(payload, ensure_ascii=False))
+                        continue
+                    if msg_type == "commit":
+                        raw_txt = str(payload.get("text") or "")
+                        cleaned = voice_polish.clean_utterance(
+                            raw_txt, locale=locale, enabled=polish_enabled
+                        )
+                        if not cleaned:
+                            continue
+                        committed_parts.append(cleaned)
+                        payload["text"] = cleaned
+                        await websocket.send_text(json.dumps(payload, ensure_ascii=False))
+                        continue
+                    if msg_type == "replace":
+                        raw_txt = str(payload.get("text") or "")
+                        cleaned = voice_polish.clean_utterance(
+                            raw_txt, locale=locale, enabled=polish_enabled
+                        )
+                        committed_parts = [cleaned] if cleaned else []
+                        payload["text"] = cleaned
+                        await websocket.send_text(json.dumps(payload, ensure_ascii=False))
+                        continue
+                    if msg_type == "done":
+                        raw_full = voice_polish.join_transcript_parts(committed_parts)
+                        if raw_full and polish_enabled and settings.voice_polish_url:
+                            polished = await voice_polish.polish_transcript_async(
+                                raw_full, locale=locale, settings=settings
+                            )
+                            if polished and polished != raw_full:
+                                replace_msg = json.dumps(
+                                    {"type": "replace", "text": polished}, ensure_ascii=False
+                                )
+                                await websocket.send_text(replace_msg)
+                        await websocket.send_text(reply)
+                        continue
+                    await websocket.send_text(reply)
 
             tasks = [
                 asyncio.create_task(client_to_upstream()),
@@ -444,6 +710,7 @@ async def transcribe_voice_stream(websocket: WebSocket):
     except WebSocketDisconnect:
         return
     except Exception as exc:
+        logger.warning("Voice stream error: %s", exc)
         with contextlib.suppress(Exception):
             await websocket.send_text(
                 json.dumps({"type": "error", "error": f"Voice stream error: {exc}"})
@@ -481,8 +748,20 @@ def transcribe_voice(
     if resp.status_code >= 400:
         raise HTTPException(502, f"Voice transcription failed ({resp.status_code})")
     payload = resp.json() if resp.content else {}
-    text = str(payload.get("text") or "").strip()
+    text = voice_polish.polish_transcript(
+        str(payload.get("text") or ""),
+        locale=locale,
+        settings=request.app.state.settings,
+    )
     return {"text": text}
+
+
+@router.post("/weight-preview")
+def preview_weight(
+    request: Request, db: DB, actor: Actor, image: Annotated[UploadFile, File()]
+) -> weight_preview.Reading | None:
+    raw = image.file.read(weight_preview.MAX_BYTES + 1)
+    return weight_preview.recognize(db, request.app.state.settings, actor, raw)
 
 
 @router.post("/chat")
@@ -490,16 +769,41 @@ def chat(payload: ChatPayload, request: Request, db: DB, actor: Actor):
     settings = request.app.state.settings
     user_ts = datetime.now(UTC)
     last_msg = payload.messages[-1]
+    if payload.thread_id is not None:
+        thread = db.scalar(
+            select(AiCoachThread).where(
+                AiCoachThread.id == payload.thread_id,
+                AiCoachThread.owner_id == actor,
+                AiCoachThread.archived_at.is_(None),
+            )
+        )
+        if thread is None:
+            raise HTTPException(404, "Thread not found")
+        if not thread.title and last_msg.role == "user":
+            thread.title = _derive_thread_title(last_msg.content)
+    else:
+        initial_title = _derive_thread_title(last_msg.content) if last_msg.role == "user" else ""
+        thread = AiCoachThread(
+            owner_id=actor,
+            title=initial_title,
+            created_at=user_ts,
+            updated_at=user_ts,
+        )
+        db.add(thread)
+        db.flush()
+
     if last_msg.role == "user":
         db.add(
             AiCoachMessage(
                 owner_id=actor,
+                thread_id=thread.id,
                 role="user",
                 content=last_msg.content,
                 proposals_json=[],
                 created_at=user_ts,
             )
         )
+        thread.updated_at = user_ts
         db.flush()
     result, using_server_key, remaining, model = llm.chat_with_coach(
         db,
@@ -513,14 +817,18 @@ def chat(payload: ChatPayload, request: Request, db: DB, actor: Actor):
     db.add(
         AiCoachMessage(
             owner_id=actor,
+            thread_id=thread.id,
             role="assistant",
             content=result.reply,
             proposals_json=result.proposals,
             created_at=reply_ts,
         )
     )
+    thread.updated_at = reply_ts
     db.flush()
     return {
+        "thread_id": str(thread.id),
+        "thread_title": thread.title,
         "reply": result.reply,
         "proposals": result.proposals,
         "model": "Endurance Hunters" if using_server_key else model,
@@ -635,6 +943,12 @@ def admin_overview(request: Request, db: DB, actor: Actor):
         else (settings.ai_coach_default_model or None)
     )
 
+    ready, _ = llm.server_default_status(db, settings)
+    if not ready:
+        server_model = None
+    elif not server_model and server_provider:
+        server_model = llm.PROVIDERS[server_provider].default_model  # type: ignore[index]
+
     users = db.scalars(select(User)).all()
     configs = {cfg.owner_id: cfg for cfg in db.scalars(select(AiCoachConfig)).all()}
 
@@ -714,7 +1028,7 @@ def admin_overview(request: Request, db: DB, actor: Actor):
         else:
             provider = server_provider
             model = server_model
-            daily_limit = default_limit
+            daily_limit = effective_limit(db, user.id, default_limit) if ready else default_limit
             t_today, r_today = server_today_by_user.get(user.id, (0, 0))
             t_total, r_total = server_total_by_user.get(user.id, (0, 0))
         if not is_demo and daily_limit and daily_limit > 0:

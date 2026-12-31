@@ -4,6 +4,10 @@ import { useTranslation } from "react-i18next";
 export const GITHUB_REPO = "dream77r/endurance-hunters";
 export const GITHUB_URL = `https://github.com/${GITHUB_REPO}`;
 const STARS_API_URL = `https://api.github.com/repos/${GITHUB_REPO}`;
+// Self-hosted diaries do not contact GitHub by default.
+const SHOW_STARS = import.meta.env.MODE !== "test" &&
+  (import.meta.env.DEV || ["https://endurance-hunters.org", "https://endurance-hunters.ru"].includes(import.meta.env.VITE_PUBLIC_ORIGIN));
+
 const CACHE_KEY = "eh.github.stars";
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -43,9 +47,32 @@ function writeCachedStars(count: number): void {
   }
 }
 
+// Both header layouts may mount together, including during a route change.
+let pending: Promise<number | null> | undefined;
+
+function loadStars() {
+  pending ??= fetch(STARS_API_URL, {
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout?.(5000),
+    priority: "low",
+    headers: { Accept: "application/vnd.github+json" },
+  })
+    .then(async response => {
+      if (!response.ok) return null;
+      const count: unknown = (await response.json()).stargazers_count;
+      if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) return null;
+      writeCachedStars(count);
+      return count;
+    })
+    .catch(() => null)
+    .finally(() => { pending = undefined; });
+  return pending;
+}
+
 export function GitHubLink({
   className = "",
-  fetchStars = import.meta.env.MODE !== "test",
+  fetchStars = SHOW_STARS,
 }: {
   className?: string;
   fetchStars?: boolean;
@@ -54,25 +81,17 @@ export function GitHubLink({
   const [stars, setStars] = useState<number | null>(() => (fetchStars ? readCachedStars() : null));
 
   useEffect(() => {
-    if (!fetchStars || readCachedStars() !== null) return;
-    const abort = new AbortController();
-    void fetch(STARS_API_URL, {
-      signal: abort.signal,
-      headers: { Accept: "application/vnd.github+json" },
-    })
-      .then((res) => (res.ok ? (res.json() as Promise<{ stargazers_count?: unknown }>) : null))
-      .then((data) => {
-        if (abort.signal.aborted || !data) return;
-        const count = data.stargazers_count;
-        if (typeof count === "number" && Number.isFinite(count) && count >= 0) {
-          writeCachedStars(count);
-          setStars(count);
-        }
-      })
-      .catch(() => {
-        /* Repo may be private or GitHub API rate-limited; fall back to plain label. */
-      });
-    return () => abort.abort();
+    if (!fetchStars) return;
+    const cached = readCachedStars();
+    if (cached !== null) {
+      setStars(cached);
+      return;
+    }
+    let active = true;
+    void loadStars().then(count => {
+      if (active && count !== null) setStars(count);
+    });
+    return () => { active = false; };
   }, [fetchStars]);
 
   const ariaLabel =

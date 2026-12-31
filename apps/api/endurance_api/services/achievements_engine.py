@@ -22,6 +22,8 @@ from endurance_api.models.activity import Activity
 from endurance_api.models.planning import PlannedWorkout, WorkoutMatch
 from endurance_api.models.social import ChallengeEntry, UserAchievement
 from endurance_api.models.wellness import SubjectiveCheckin
+from endurance_api.services.challenges import public_finishes
+from endurance_api.services.ingestion import shareable
 from endurance_api.services.workout_matching import (
     activity_query,
     completed_ids,
@@ -188,7 +190,7 @@ def evaluate(
         select(Activity).where(
             Activity.owner_id == owner_id,
             Activity.merged_into_id.is_(None),
-            Activity.start_at.is_not(None),
+            Activity.start_at <= datetime.now(UTC),
         )
     ).all()
     centuries = [
@@ -246,13 +248,26 @@ def evaluate(
     return awarded
 
 
-def catalog_for(earned: set[str]) -> list[dict[str, object]]:
+def catalog_for(db: Session, owner_id: UUID, earned: set[str]) -> list[dict[str, object]]:
+    # Private workouts still count in the diary. Require current public
+    # eligibility for a distance poster, including historical awards.
+    allowed = set(earned)
+    if "challenge_finisher" in earned and not any(public_finishes(db, owner_id)):
+        allowed.discard("challenge_finisher")
+    for key, sport, target in (
+        ("first_century_ride", "bike", 100_000), ("marathon_finisher", "run", 42_195)
+    ):
+        if key in allowed and not db.scalar(shareable(owner_id).where(
+            Activity.sport == sport, Activity.distance_m >= target
+        ).exists().select()):
+            allowed.remove(key)
     return [
         {
             "key": item.key,
             "category": item.category,
             "title": {"ru": item.title_ru, "en": item.title_en},
             "earned": item.key in earned,
+            "can_share": item.key in allowed,
         }
         for item in CATALOG
     ]

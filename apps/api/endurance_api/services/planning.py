@@ -24,6 +24,7 @@ from endurance_api.models.planning import (
     PlanRevisionSnapshot,
     ThresholdVersion,
 )
+from endurance_api.models.user import User
 from endurance_api.services import device_compatibility, guardrails, workout_dsl
 from endurance_api.services.methodology_catalog import (
     Experience,
@@ -134,6 +135,32 @@ def create_plan(
     return plan
 
 
+def update_plan(
+    db: Session,
+    owner_id: UUID,
+    plan_id: UUID,
+    *,
+    experience: Experience,
+) -> MacroCycle:
+    """Update a season plan's experience level in place, preserving id and dates."""
+    lock_athlete(db, owner_id)
+    plan = get_plan(db, owner_id, plan_id)
+    if plan is None:
+        raise LookupError("Plan not found")
+    violations = guardrails.authoring_violations(
+        experience,
+        cast(SeasonStructure, plan.season_structure),
+        cast(IntensityDistribution, plan.intensity_distribution),
+    )
+    if violations:
+        raise GuardrailBlocked(violations)
+    if plan.experience != experience:
+        plan.experience = experience
+        plan.updated_at = datetime.now(UTC)
+        db.flush()
+    return plan
+
+
 def _threshold_rows(
     db: Session, owner_id: UUID, on_date: date
 ) -> dict[str, ThresholdVersion]:
@@ -155,20 +182,46 @@ def thresholds_on(
     db: Session, owner_id: UUID, on_date: date
 ) -> workout_dsl.Thresholds:
     rows = _threshold_rows(db, owner_id, on_date)
-    return workout_dsl.Thresholds(
-        running_cp_watts=rows["running_cp_watts"].value if "running_cp_watts" in rows else None,
-        cycling_cp_watts=rows["cycling_cp_watts"].value if "cycling_cp_watts" in rows else None,
-        ftp_watts=None if "ftp_watts" not in rows else rows["ftp_watts"].value,
-        threshold_hr_bpm=(
-            None if "threshold_hr_bpm" not in rows else rows["threshold_hr_bpm"].value
-        ),
-        css_mps=None if "css_mps" not in rows else rows["css_mps"].value,
-        threshold_pace_sec_km=(
-            None
-            if "threshold_pace_sec_km" not in rows
-            else rows["threshold_pace_sec_km"].value
-        ),
+    raw_prefs = db.scalar(
+        select(User.target_preferences).where(User.id == owner_id)
     )
+
+    def _val(key: str) -> float | None:
+        return None if key not in rows else rows[key].value
+
+    return workout_dsl.Thresholds(
+        running_cp_watts=_val("running_cp_watts"),
+        cycling_cp_watts=_val("cycling_cp_watts"),
+        ftp_watts=_val("ftp_watts"),
+        threshold_hr_bpm=_val("threshold_hr_bpm"),
+        max_hr_bpm=_val("max_hr_bpm"),
+        running_threshold_hr_bpm=_val("running_threshold_hr_bpm"),
+        running_max_hr_bpm=_val("running_max_hr_bpm"),
+        cycling_threshold_hr_bpm=_val("cycling_threshold_hr_bpm"),
+        cycling_max_hr_bpm=_val("cycling_max_hr_bpm"),
+        swimming_threshold_hr_bpm=_val("swimming_threshold_hr_bpm"),
+        swimming_max_hr_bpm=_val("swimming_max_hr_bpm"),
+        css_mps=_val("css_mps"),
+        threshold_pace_sec_km=_val("threshold_pace_sec_km"),
+        tte_sec=_val("tte_sec"),
+        weight_kg=_val("weight_kg"),
+        target_preferences=workout_dsl.normalize_target_preferences(raw_prefs),
+    )
+
+
+def recalculate_planned_workouts(db: Session, owner_id: UUID) -> int:
+    """Recompute targets for all uncompleted planned workouts of one owner."""
+    workouts = db.scalars(
+        select(PlannedWorkout).where(
+            PlannedWorkout.owner_id == owner_id,
+            PlannedWorkout.status == "planned",
+        )
+    ).all()
+    recalculated = 0
+    for workout in workouts:
+        if _recalculate_workout(db, owner_id, workout):
+            recalculated += 1
+    return recalculated
 
 
 def _planned_seconds(
@@ -699,35 +752,63 @@ def create_threshold(
     value: float,
     effective_from: date,
     recalculate_future: bool = True,
+    source: str | None = None,
+    basis: str | None = None,
+    upsert: bool = False,
 ) -> tuple[ThresholdVersion, int]:
     lock_athlete(db, owner_id)
     existing = db.scalar(
-        select(ThresholdVersion.id).where(
+        select(ThresholdVersion).where(
             ThresholdVersion.owner_id == owner_id,
             ThresholdVersion.metric == metric,
             ThresholdVersion.effective_from == effective_from,
         )
     )
     if existing is not None:
-        raise ThresholdConflict()
-    row = ThresholdVersion(
-        owner_id=owner_id,
-        metric=metric,
-        value=value,
-        effective_from=effective_from,
-    )
-    db.add(row)
+        if not upsert:
+            raise ThresholdConflict()
+        existing.value = value
+        existing.source = source
+        existing.basis = basis
+        row = existing
+    else:
+        row = ThresholdVersion(
+            owner_id=owner_id,
+            metric=metric,
+            value=value,
+            effective_from=effective_from,
+            source=source,
+            basis=basis,
+        )
+        db.add(row)
     db.flush()
     recalculated = 0
     if recalculate_future:
-        workouts = db.scalars(
-            select(PlannedWorkout).where(
-                PlannedWorkout.owner_id == owner_id,
-                PlannedWorkout.scheduled_date >= effective_from,
-                PlannedWorkout.status == "planned",
+        query = select(PlannedWorkout).where(
+            PlannedWorkout.owner_id == owner_id,
+            PlannedWorkout.scheduled_date >= effective_from,
+            PlannedWorkout.status == "planned",
+        )
+        # Recalculation advances updated_at, which triggers a new Garmin delivery.
+        if metric in ("threshold_pace_sec_km", "css_mps"):
+            next_date = db.scalar(
+                select(func.min(ThresholdVersion.effective_from)).where(
+                    ThresholdVersion.owner_id == owner_id,
+                    ThresholdVersion.metric == metric,
+                    ThresholdVersion.effective_from > effective_from,
+                )
             )
-        ).all()
-        for workout in workouts:
+            if next_date is not None:
+                query = query.where(PlannedWorkout.scheduled_date < next_date)
+            if metric == "threshold_pace_sec_km":
+                query = query.where(PlannedWorkout.sport == "running")
+            else:
+                # An explicit CSS target is also valid outside swim workouts.
+                query = query.where(
+                    (PlannedWorkout.sport == "swimming")
+                    | PlannedWorkout.workout_dsl.ilike("%css%")
+                )
+        for workout in db.scalars(query).all():
             if _recalculate_workout(db, owner_id, workout):
                 recalculated += 1
     return row, recalculated
@@ -838,6 +919,8 @@ def threshold_dict(row: ThresholdVersion) -> dict[str, object]:
         "metric": row.metric,
         "value": row.value,
         "effective_from": row.effective_from.isoformat(),
+        "source": row.source,
+        "basis": row.basis,
         "created_at": row.created_at.isoformat(),
     }
 

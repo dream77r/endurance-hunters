@@ -588,3 +588,33 @@ it("waits for plans before choosing between the week and the empty season", asyn
     vi.unstubAllGlobals();
   }
 });
+
+it("filters plan settings to one tool at a time and restores all tools", async () => {
+  await i18n.changeLanguage("ru");
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.endsWith("/plans")) return Response.json({ plans: [] });
+    if (path.endsWith("/calendar/athletes")) return Response.json([]);
+    if (path.includes("/methodology/navigator")) return Response.json({ recommended: {}, cautions: [], science_cards: [], collections: [] });
+    if (path.includes("/methodology/availability")) return Response.json({ availability: {} });
+    if (path.includes("/methodology")) return Response.json({
+      locale: "ru", axes: { season_structure: [], intensity_distribution: [], workout_focus: [] },
+      science: [], collections: [],
+    });
+    if (path.includes("/thresholds")) return Response.json({ thresholds: [] });
+    return Response.json({ workouts: [], proposals: [] });
+  }));
+  try {
+    render(<CalendarAndNavigatorPage hasSession />);
+    fireEvent.click(await screen.findByText(i18n.t("planner.planSettings")));
+    expect(screen.getByText(i18n.t("workout.title"))).toBeVisible();
+    expect(screen.getByText(i18n.t("thresholds.title"))).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("planner.tool_thresholds") }));
+    expect(screen.getByText(i18n.t("thresholds.title"))).toBeVisible();
+    expect(screen.getByText(i18n.t("workout.title"))).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("planner.toolAll") }));
+    expect(screen.getByText(i18n.t("workout.title"))).toBeVisible();
+  } finally {
+    await i18n.changeLanguage("ru");
+    vi.unstubAllGlobals();
+  }
+});

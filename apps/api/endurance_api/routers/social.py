@@ -16,8 +16,17 @@ from uuid import UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import endurance_core
-from fastapi import APIRouter, HTTPException, Query, Response
-from pydantic import BaseModel, Field, field_validator, model_validator
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -28,7 +37,10 @@ from endurance_api.models.activity import Activity, ActivitySample
 from endurance_api.models.coaching import CoachAthleteLink
 from endurance_api.models.social import (
     Challenge,
+    ChallengeAward,
     ChallengeEntry,
+    ChallengeLevel,
+    ChallengeMark,
     Club,
     ClubMembership,
     PostWorkoutSurvey,
@@ -37,7 +49,13 @@ from endurance_api.models.social import (
     WorkoutFeedbackMessage,
 )
 from endurance_api.models.user import User
-from endurance_api.services import achievements_engine, coach_showcase, ingestion
+from endurance_api.services import (
+    achievements_engine,
+    challenge_invites,
+    coach_showcase,
+    ingestion,
+    rhythm_pilot,
+)
 from endurance_api.services import challenges as challenge_service
 
 if TYPE_CHECKING:
@@ -48,7 +66,7 @@ router = APIRouter()
 
 SkillMode = Literal[
     "moving_time", "normalized_load", "plan_adherence", "mono_sport_distance",
-    "mono_sport_elevation",
+    "mono_sport_elevation", "workouts", "active_days", "steps", "step_days", "sleep", "habit",
 ]
 SportFilter = Literal["running", "cycling", "swimming"]
 RewardType = Literal["promo_code", "certificate"]
@@ -246,7 +264,15 @@ def _activity_points(db: Session, activity: Activity) -> list[CoreTrackPoint]:
     return points
 
 
-def _card_out(card: PublicActivityCard, activity: Activity) -> PublicCardOut:
+def _card_out(
+    card: PublicActivityCard, activity: Activity, zones: list[CorePrivacyZone] | None = None,
+) -> PublicCardOut:
+    # Recheck existing cards too. Only remove points, never reconstruct the
+    # original track when a zone is subsequently narrowed or deleted.
+    track = card.clipped_track
+    if zones and track:
+        clipped = endurance_core.clip_track_points([_point(p) for p in track], zones)
+        track = [_published_point(p) for p in clipped]
     return PublicCardOut(
         id=card.id,
         activity_id=card.activity_id,
@@ -255,7 +281,7 @@ def _card_out(card: PublicActivityCard, activity: Activity) -> PublicCardOut:
         start_at=activity.start_at,
         duration_sec=activity.duration_sec,
         distance_m=activity.distance_m,
-        clipped_track=card.clipped_track,
+        clipped_track=track,
         published_at=card.published_at,
     )
 
@@ -337,7 +363,15 @@ def list_cards(actor: Actor, db: DB) -> list[PublicCardOut]:
         )
         .order_by(PublicActivityCard.published_at.desc())
     ).all()
-    return [_card_out(card, activity) for card, activity in cards]
+    if not cards:
+        return []
+    owners = {card.owner_id for card, _ in cards}
+    zones: dict[UUID, list[CorePrivacyZone]] = {}
+    for zone in db.scalars(select(PrivacyZone).where(PrivacyZone.owner_id.in_(owners))):
+        zones.setdefault(zone.owner_id, []).append({
+            "lat": zone.lat, "lon": zone.lon, "radius_m": zone.radius_m,
+        })
+    return [_card_out(card, activity, zones.get(card.owner_id)) for card, activity in cards]
 
 
 # --- Clubs ------------------------------------------------------------------
@@ -365,9 +399,10 @@ class ClubOut(BaseModel):
     timezone: str
     description: str | None
     members: int
+    owner: bool
 
 
-def _club_out(db: Session, club: Club) -> ClubOut:
+def _club_out(db: Session, club: Club, actor: UUID) -> ClubOut:
     members = len(
         db.scalars(
             select(ClubMembership.id).where(ClubMembership.club_id == club.id)
@@ -380,6 +415,7 @@ def _club_out(db: Session, club: Club) -> ClubOut:
         timezone=club.timezone,
         description=club.description,
         members=members,
+        owner=club.owner_id == actor,
     )
 
 
@@ -405,7 +441,7 @@ def create_club(body: ClubIn, actor: Actor, db: DB) -> ClubOut:
         )
     )
     db.flush()
-    return _club_out(db, club)
+    return _club_out(db, club, actor)
 
 
 @router.get("/clubs")
@@ -416,7 +452,7 @@ def list_clubs(actor: Actor, db: DB) -> list[ClubOut]:
         .where(ClubMembership.member_id == actor)
         .order_by(Club.created_at, Club.id)
     ).all()
-    return [_club_out(db, club) for club in clubs]
+    return [_club_out(db, club, actor) for club in clubs]
 
 
 def _member_club(db: Session, club_id: UUID, actor: UUID) -> Club:
@@ -432,7 +468,7 @@ def _member_club(db: Session, club_id: UUID, actor: UUID) -> Club:
 
 @router.get("/clubs/current-challenges")
 def current_club_challenges(actor: Actor, db: DB) -> list[dict[str, object]]:
-    local_day = func.date(func.timezone(Club.timezone, func.now()))
+    local_day = func.date(func.timezone(Challenge.timezone, func.now()))
     rows = db.scalars(
         select(Challenge)
         .join(Club, Club.id == Challenge.club_id)
@@ -448,7 +484,7 @@ def current_club_challenges(actor: Actor, db: DB) -> list[dict[str, object]]:
 
 @router.get("/clubs/{club_id}")
 def get_club(club_id: UUID, actor: Actor, db: DB) -> ClubOut:
-    return _club_out(db, _member_club(db, club_id, actor))
+    return _club_out(db, _member_club(db, club_id, actor), actor)
 
 
 @router.post("/clubs/{club_id}/join", status_code=201)
@@ -468,10 +504,13 @@ def join_club(club_id: UUID, actor: Actor, db: DB) -> ClubOut:
         .on_conflict_do_nothing(index_elements=["club_id", "member_id"])
     )
     db.flush()
-    return _club_out(db, club)
+    return _club_out(db, club, actor)
 
 
 # --- Challenges -------------------------------------------------------------
+
+
+Scoring = Literal["individual", "team"]
 
 
 class ChallengeIn(BaseModel):
@@ -488,6 +527,27 @@ class ChallengeIn(BaseModel):
     draw_date: datetime | None = None
     starts_on: date
     ends_on: date
+    scope: Literal["personal", "group", "club"] = "club"
+    scoring: Scoring = "individual"
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+    club_id: UUID | None = None
+    daily_target: float | None = Field(default=None, gt=0, le=10_000_000)
+    levels: list[int] | None = Field(default=None, max_length=5)
+
+    @field_validator("levels", mode="before")
+    @classmethod
+    def _levels_shape(cls, value: object) -> object:
+        if value is None:
+            return None
+        if not isinstance(value, list) or any(type(item) is not int for item in value):
+            raise ValueError("levels must be integers")
+        if not value:
+            return None
+        if len(set(value)) != len(value):
+            raise ValueError("duplicate level")
+        if any(item < 1 or item > 3660 for item in value):
+            raise ValueError("invalid level")
+        return sorted(value)
 
     @field_validator("slug")
     @classmethod
@@ -498,6 +558,27 @@ class ChallengeIn(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self) -> ChallengeIn:
+        if self.timezone is not None:
+            ClubIn._known_timezone(self.timezone)
+        if self.scope != "club" and self.club_id is not None:
+            raise ValueError("only club goals have a club")
+        if self.scoring == "team" and (
+            self.scope == "personal" or self.mode == "plan_adherence"
+        ):
+            raise ValueError("incompatible team mode")
+        if (self.scope != "club" or self.scoring == "team") and any(
+            field is not None
+            for field in (self.reward_type, self.reward_code_template, self.draw_date)
+        ):
+            raise ValueError("prizes require individual club scoring")
+        if self.mode in challenge_service.DAILY_MODES and (
+            self.scope == "club" or self.sport_filter is not None or self.require_device_file
+        ):
+            raise ValueError("invalid daily goal")
+        if (self.mode in ("sleep", "step_days")) != (self.daily_target is not None):
+            raise ValueError("invalid daily threshold")
+        if self.mode == "sleep" and self.daily_target is not None and self.daily_target > 1440:
+            raise ValueError("invalid sleep minutes")
         if self.ends_on < self.starts_on:
             raise ValueError("end before start")
         if self.sport_filter is None and self.mode in (
@@ -506,17 +587,73 @@ class ChallengeIn(BaseModel):
             raise ValueError("mono sport needs a sport filter")
         if self.reward_type == "promo_code" and not self.reward_code_template:
             raise ValueError("promo code needs a template")
+        if self.levels and self.mode != "active_days":
+            raise ValueError("levels require active_days")
+        if self.levels and self.scoring != "individual":
+            raise ValueError("levels require individual scoring")
+        if self.levels and max(self.levels) > self.target_value:
+            raise ValueError("level exceeds target")
         return self
+
+
+def _iso_day(value: object) -> str:
+    # Pydantic's date also accepts Unix timestamps and midnight datetimes.
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("Expected YYYY-MM-DD")
+    return value
+
+
+GoalDay = Annotated[date, BeforeValidator(_iso_day)]
+
+
+class ChallengePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=120, pattern=r"^[^\x00]+$")
+    ] | None = None
+    target_value: float | None = Field(default=None, strict=True)
+    starts_on: GoalDay | None = None
+    ends_on: GoalDay | None = None
+    daily_target: float | None = Field(default=None, strict=True)
+    timezone: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=64, pattern=r"^[^\x00]+$"
+        ),
+    ] | None = None
+
+
+class NicknameIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nickname: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=32, pattern=r"^[^\x00]+$")
+    ] | None
+
+
+class InviteIn(BaseModel):
+    scoring: Scoring
+
+
+class MarkIn(BaseModel):
+    value: float | None = Field(strict=True, ge=0, le=10_000_000)
 
 
 class JoinIn(BaseModel):
     sponsor_consent: bool = False
 
 
-def _challenge_fields(challenge: Challenge) -> dict[str, object]:
-    return {
+def _challenge_fields(
+    challenge: Challenge, *, levels: list[int] | None = None,
+) -> dict[str, object]:
+    fields: dict[str, object] = {
         "id": challenge.id,
         "club_id": challenge.club_id,
+        "scope": challenge.scope,
+        "scoring": challenge.scoring,
+        "timezone": challenge.timezone,
+        "daily_target": challenge.daily_target,
         "slug": challenge.slug,
         "name": challenge.name,
         "description": challenge.description,
@@ -530,54 +667,310 @@ def _challenge_fields(challenge: Challenge) -> dict[str, object]:
         "starts_on": challenge.starts_on,
         "ends_on": challenge.ends_on,
     }
+    if levels:
+        fields["levels"] = [{"days": days} for days in levels]
+    if challenge.pilot_key is not None:
+        fields["pilot_key"] = challenge.pilot_key
+    return fields
+
+
+def _create_goal(
+    db: Session, actor: UUID, body: ChallengeIn, club_id: UUID | None,
+) -> Challenge:
+    zone = body.timezone
+    if club_id is not None:
+        club = _member_club(db, club_id, actor)
+        if club.owner_id != actor:
+            raise _social_error(403, "Only the club owner can create challenges")
+        zone = body.timezone or club.timezone
+        slug = body.slug or _slug(body.name, "challenge")[:57] + "-" + uuid4().hex[:6]
+    else:
+        if not zone:
+            owner_zone = db.scalar(select(User.timezone).where(User.id == actor))
+            zone = owner_zone or "UTC"
+        # Private names must not be discoverable through public slug collisions.
+        slug = uuid4().hex
+    _lock(db, f"challenge-slug:{slug}")
+    if db.scalar(select(Challenge.id).where(Challenge.slug == slug)) is not None:
+        raise _social_error(409, "Challenge slug is already used")
+    challenge = Challenge(
+        **body.model_dump(exclude={"club_id", "slug", "timezone", "levels"}),
+        owner_id=actor, club_id=club_id, timezone=zone, slug=slug,
+    )
+    if club_id is None:
+        challenge.id = uuid4()
+    db.add(challenge)
+    db.flush()
+    for days in body.levels or []:
+        db.add(ChallengeLevel(owner_id=challenge.owner_id, challenge_id=challenge.id, days=days))
+    db.flush()
+    return challenge
 
 
 @router.post("/clubs/{club_id}/challenges", status_code=201)
 def create_challenge(
     club_id: UUID, body: ChallengeIn, actor: Actor, db: DB
 ) -> dict[str, object]:
-    club = _member_club(db, club_id, actor)
-    if club.owner_id != actor:
-        raise _social_error(403, "Only the club owner can create challenges")
-    _lock(db, f"club:{club.id}")
-    slug = body.slug or _slug(body.name, "challenge") + "-" + uuid4().hex[:6]
-    if db.scalar(select(Challenge.id).where(Challenge.slug == slug)) is not None:
-        raise _social_error(409, "Challenge slug is already used")
-    challenge = Challenge(
-        owner_id=club.owner_id,
-        club_id=club.id,
-        slug=slug,
-        name=body.name,
-        description=body.description,
-        mode=body.mode,
-        sport_filter=body.sport_filter,
-        indoor_allowed=body.indoor_allowed,
-        target_value=body.target_value,
-        require_device_file=body.require_device_file,
-        reward_type=body.reward_type,
-        reward_code_template=body.reward_code_template,
-        draw_date=body.draw_date,
-        starts_on=body.starts_on,
-        ends_on=body.ends_on,
+    if body.scope != "club" or body.club_id not in (None, club_id):
+        raise _social_error(422, "Invalid club challenge")
+    challenge = _create_goal(db, actor, body, club_id)
+    return _challenge_fields(challenge, levels=challenge_service.level_days(db, challenge))
+
+
+def _visible_goal(db: Session, challenge_id: UUID, actor: UUID) -> Challenge:
+    challenge = db.get(Challenge, challenge_id)
+    if challenge is None or (challenge.scope == "personal" and challenge.owner_id != actor):
+        raise _social_error(404, "Challenge not found")
+    return challenge
+
+
+def _locked_goal(db: Session, challenge_id: UUID, actor: UUID) -> Challenge:
+    # Read only after any concurrent edit, join, deletion or reward has committed.
+    challenge_service.lock(db, f"challenge:{challenge_id}")
+    return _visible_goal(db, challenge_id, actor)
+
+
+def _goal_controls(db: Session, challenge: Challenge, actor: UUID) -> tuple[bool, bool]:
+    """Return can_edit_rules and can_delete, including prizes no longer displayed."""
+    if challenge.owner_id != actor:
+        return False, False
+    entries = select(ChallengeEntry.id).where(ChallengeEntry.challenge_id == challenge.id)
+    others, awarded = db.execute(select(
+        entries.where(ChallengeEntry.athlete_id != actor).exists(),
+        entries.where(or_(
+            ChallengeEntry.unlocked_promo_code.is_not(None),
+            ChallengeEntry.unlocked_certificate_id.is_not(None),
+        )).exists(),
+    )).one()
+    if not awarded:
+        awarded = db.scalar(
+            select(ChallengeAward.challenge_id)
+            .where(ChallengeAward.challenge_id == challenge.id)
+            .limit(1)
+        ) is not None
+    return not (others or awarded), not awarded
+
+
+def _my_entry(db: Session, challenge: Challenge, actor: UUID) -> ChallengeEntry | None:
+    return db.scalar(select(ChallengeEntry).where(
+        ChallengeEntry.challenge_id == challenge.id, ChallengeEntry.athlete_id == actor,
+    ))
+
+
+def _goal_view(
+    db: Session, challenge: Challenge, actor: UUID, *, detail: bool = False,
+) -> dict[str, object]:
+    athletes = challenge_service.participants(db, challenge)
+    joined = actor in athletes
+    levels = challenge_service.level_days(db, challenge)
+    # A link is sufficient to preview a group, never to read its scores.
+    visible = joined or (detail and challenge.scope == "club")
+    scores = challenge_service.current_scores(db, challenge, athletes) if visible else {}
+    mine = scores.get(actor)
+    my_value = mine.value if mine else None
+    if levels and joined and mine is not None and challenge.scoring == "individual":
+        # A read is enough to trigger the idempotent award for an already
+        # eligible athlete; the unique key makes retries harmless.
+        challenge_service.issue_level_awards(db, challenge, actor, mine.value)
+    awards = (
+        challenge_service.awards_for_athletes(db, challenge, [actor])[actor]
+        if levels and joined else {}
     )
-    db.add(challenge)
-    db.flush()
-    return _challenge_fields(challenge)
+    progress = my_value
+    rank = None
+    if mine and challenge.scoring == "team":
+        progress = sum(score.value for score in scores.values())
+    elif mine and challenge.scope != "personal":
+        rank = 1 + sum(score.value > mine.value for score in scores.values())
+    fields = {
+        **_challenge_fields(challenge),
+        "owner": challenge.owner_id == actor, "joined": joined,
+        "participant_count": len(athletes), "rank": rank,
+        "progress_value": round(progress, 2) if progress is not None else None,
+        "my_value": round(my_value, 2) if my_value is not None else None,
+        "today_value": mine.day_value if mine else None,
+        "marked_today": mine.marked if mine else False,
+    }
+    if levels:
+        fields["levels"] = [
+            {
+                "days": days,
+                "awarded": days in awards,
+                "awarded_at": awards[days].isoformat() if days in awards else None,
+            }
+            for days in levels
+        ]
+    if not detail:
+        return fields
+    fields["can_edit_rules"], fields["can_delete"] = _goal_controls(db, challenge, actor)
+    entry = _my_entry(db, challenge, actor) if joined else None
+    return {
+        "challenge": fields,
+        "entry": (
+            challenge_service.entry_out(
+                challenge, entry, my_value, levels=levels, awards=list(awards)
+            )
+            if entry else None
+        ),
+        "participant_count": len(athletes),
+        "leaderboard": challenge_service.leaderboard(challenge, scores, levels=levels),
+    }
+
+
+@router.get("/challenges")
+def list_challenges(actor: Actor, db: DB) -> list[dict[str, object]]:
+    joined = select(ChallengeEntry.challenge_id).where(ChallengeEntry.athlete_id == actor)
+    clubs = select(ClubMembership.club_id).where(ClubMembership.member_id == actor)
+    local_day = func.date(func.timezone(Challenge.timezone, func.now()))
+    goals = db.scalars(
+        select(Challenge).where(or_(
+            Challenge.owner_id == actor,
+            Challenge.id.in_(joined),
+            Challenge.club_id.in_(clubs)
+            & local_day.between(Challenge.starts_on, Challenge.ends_on),
+        )).order_by(Challenge.ends_on, Challenge.name, Challenge.id)
+    )
+    return [_goal_view(db, goal, actor) for goal in goals]
+
+
+@router.post("/challenges", status_code=201)
+def create_diary_challenge(body: ChallengeIn, actor: Actor, db: DB) -> dict[str, object]:
+    if body.scope == "club" and body.club_id is None:
+        raise _social_error(422, "Club required")
+    challenge = _create_goal(db, actor, body, body.club_id)
+    challenge_service.join(db, challenge, actor, sponsor_consent=False)
+    return _goal_view(db, challenge, actor)
+
+
+@router.patch("/challenges/{challenge_id}", status_code=204)
+def edit_challenge(challenge_id: UUID, body: ChallengePatch, actor: Actor, db: DB) -> None:
+    challenge = _locked_goal(db, challenge_id, actor)
+    if challenge.owner_id != actor:
+        raise _social_error(403, "Only the owner can edit this challenge")
+    changes = body.model_dump(exclude_unset=True)
+    if "timezone" in changes and changes["timezone"] is None:
+        raise _social_error(422, "Invalid challenge settings")
+    current = {
+        key: getattr(challenge, key)
+        for key in ChallengeIn.model_fields
+        if key != "levels"
+    }
+    current["levels"] = challenge_service.level_days(db, challenge) or None
+    try:
+        updated = ChallengeIn.model_validate({**current, **changes})
+    except ValidationError as exc:
+        raise _social_error(422, "Invalid challenge settings") from exc
+    rules_changed = any(
+        key != "name" and value != current[key] for key, value in changes.items()
+    )
+    if rules_changed:
+        can_edit_rules, _ = _goal_controls(db, challenge, actor)
+        if not can_edit_rules:
+            raise _social_error(409, "Challenge rules are locked")
+    for key in changes:
+        setattr(challenge, key, getattr(updated, key))
+    if rules_changed:
+        entry = _my_entry(db, challenge, actor)
+        if entry is not None:
+            challenge_service.recompute(db, challenge, entry)
+
+
+@router.delete("/challenges/{challenge_id}", status_code=204)
+def delete_challenge(challenge_id: UUID, actor: Actor, db: DB) -> None:
+    challenge = _locked_goal(db, challenge_id, actor)
+    if challenge.owner_id != actor:
+        raise _social_error(403, "Only the owner can delete this challenge")
+    _, can_delete = _goal_controls(db, challenge, actor)
+    if not can_delete:
+        raise _social_error(409, "A challenge reward has already been issued")
+    db.delete(challenge)
+
+
+@router.get("/challenges/{challenge_id}/contributions")
+def challenge_contributions(
+    challenge_id: UUID, day: GoalDay, actor: Actor, db: DB,
+) -> dict[str, object]:
+    challenge = _visible_goal(db, challenge_id, actor)
+    if challenge.scope == "personal" or _my_entry(db, challenge, actor) is None:
+        raise _social_error(404, "Challenge not found")
+    if not challenge.starts_on <= day <= challenge.ends_on:
+        raise _social_error(422, "Outside challenge dates")
+    return {"day": day, "rows": challenge_service.contributions(db, challenge, actor, day)}
+
+
+@router.patch("/challenges/{challenge_id}/nickname", status_code=204)
+def challenge_nickname(challenge_id: UUID, body: NicknameIn, actor: Actor, db: DB) -> None:
+    challenge = _locked_goal(db, challenge_id, actor)
+    entry = _my_entry(db, challenge, actor)
+    if challenge.scope == "personal" or entry is None:
+        raise _social_error(404, "Challenge not found")
+    entry.nickname = body.nickname
+
+
+@router.post("/challenges/{challenge_id}/invite")
+def invite_challenge(
+    challenge_id: UUID, body: InviteIn, actor: Actor, db: DB,
+) -> dict[str, object]:
+    challenge = _locked_goal(db, challenge_id, actor)
+    if challenge.owner_id != actor or challenge.scope != "personal":
+        raise _social_error(403, "Only your personal challenge can be opened")
+    if body.scoring == "team" and challenge.mode == "plan_adherence":
+        raise _social_error(422, "Incompatible team mode")
+    challenge.scope = "group"
+    challenge.scoring = body.scoring
+    entry = _my_entry(db, challenge, actor)
+    if entry is not None:
+        challenge_service.recompute(db, challenge, entry)
+    return _goal_view(db, challenge, actor)
+
+
+@router.post("/challenges/{challenge_id}/mark")
+def mark_challenge(challenge_id: UUID, body: MarkIn, actor: Actor, db: DB) -> dict[str, object]:
+    challenge = _locked_goal(db, challenge_id, actor)
+    entry = _my_entry(db, challenge, actor)
+    if entry is None:
+        raise _social_error(404, "Join the challenge first")
+    today = datetime.now(ZoneInfo(challenge.timezone)).date()
+    if not challenge.starts_on <= today <= challenge.ends_on:
+        raise _social_error(422, "Outside challenge dates")
+    if challenge.mode not in challenge_service.DAILY_MODES:
+        raise _social_error(422, "This mode does not support marks")
+    value = body.value
+    if value is not None and (
+        (challenge.mode == "habit" and value != 1)
+        or (challenge.mode == "sleep" and value > 1440)
+    ):
+        raise _social_error(422, "Invalid daily value")
+    mark = db.get(ChallengeMark, (challenge.id, actor, today))
+    if value is None:
+        if mark is not None:
+            db.delete(mark)
+    elif mark is None:
+        db.add(ChallengeMark(challenge_id=challenge.id, athlete_id=actor, day=today, value=value))
+    else:
+        mark.value = value
+    challenge_service.recompute(db, challenge, entry)
+    return _goal_view(db, challenge, actor)
 
 
 @router.post("/challenges/{challenge_id}/join")
 def join_challenge(
     challenge_id: UUID, body: JoinIn, actor: Actor, db: DB
 ) -> dict[str, object]:
-    challenge = db.get(Challenge, challenge_id)
-    if challenge is None:
-        raise _social_error(404, "Challenge not found")
+    challenge = _locked_goal(db, challenge_id, actor)
     entry, created = challenge_service.join(
         db, challenge, actor, sponsor_consent=body.sponsor_consent
     )
+    levels = challenge_service.level_days(db, challenge)
+    awards = (
+        challenge_service.awards_for_athletes(db, challenge, [actor])[actor]
+        if levels else {}
+    )
     return {
         "created": created,
-        "entry": challenge_service.entry_out(challenge, entry),
+        "entry": challenge_service.entry_out(
+            challenge, entry, levels=levels, awards=list(awards)
+        ),
     }
 
 
@@ -585,10 +978,7 @@ def join_challenge(
 def recompute_challenge(
     challenge_id: UUID, actor: Actor, db: DB
 ) -> dict[str, object]:
-    challenge = db.get(Challenge, challenge_id)
-    if challenge is None:
-        raise _social_error(404, "Challenge not found")
-    challenge_service.lock(db, f"challenge:{challenge.id}")
+    challenge = _locked_goal(db, challenge_id, actor)
     entry = db.scalar(
         select(ChallengeEntry)
         .where(
@@ -600,28 +990,62 @@ def recompute_challenge(
     if entry is None:
         raise _social_error(404, "Join the challenge first")
     challenge_service.recompute(db, challenge, entry)
-    return challenge_service.entry_out(challenge, entry)
+    levels = challenge_service.level_days(db, challenge)
+    awards = (
+        challenge_service.awards_for_athletes(db, challenge, [actor])[actor]
+        if levels else {}
+    )
+    return challenge_service.entry_out(challenge, entry, levels=levels, awards=list(awards))
+
+
+@router.get("/challenges/{challenge_id}/invite-preview")
+def challenge_invite_preview(
+    challenge_id: UUID,
+    actor: Actor,
+    db: DB,
+    request: Request,
+    locale: Literal["ru", "en"] = "ru",
+    url: str | None = Query(default=None, min_length=1, max_length=500),
+) -> dict[str, object]:
+    """Render email, Telegram and in-app invitations from one data structure.
+
+    This endpoint is read-only and never sends or schedules a message.  The
+    caller may pass an explicit URL for local/synthetic previews.
+    """
+    challenge = _visible_goal(db, challenge_id, actor)
+    levels = challenge_service.level_days(db, challenge)
+    default_path = (
+        f"/c/{challenge.slug}" if challenge.scope == "club"
+        else f"/community?goal={challenge.id}"
+    )
+    link = url or str(request.base_url).rstrip("/") + default_path
+    pilot = rhythm_pilot.is_pilot_shape(challenge.mode, levels, challenge.pilot_key)
+    data = challenge_invites.build_invite_data(
+        locale=locale,
+        title=rhythm_pilot.pilot_title(locale) if pilot else challenge.name,
+        starts_on=challenge.starts_on,
+        ends_on=challenge.ends_on,
+        timezone=challenge.timezone,
+        levels=levels,
+        url=link,
+        pilot=pilot,
+    )
+    return challenge_invites.render_invitation(data)
+
+
+@router.get("/challenges/{challenge_id}/metrics")
+def challenge_metrics(
+    challenge_id: UUID, actor: Actor, db: DB,
+) -> dict[str, object]:
+    challenge = _visible_goal(db, challenge_id, actor)
+    if challenge.owner_id != actor:
+        raise _social_error(403, "Only the owner can read challenge metrics")
+    return rhythm_pilot.challenge_metrics(db, challenge)
 
 
 @router.get("/challenges/{challenge_id}")
 def get_challenge(challenge_id: UUID, actor: Actor, db: DB) -> dict[str, object]:
-    challenge = db.get(Challenge, challenge_id)
-    if challenge is None:
-        raise _social_error(404, "Challenge not found")
-    entry = db.scalar(
-        select(ChallengeEntry).where(
-            ChallengeEntry.challenge_id == challenge.id,
-            ChallengeEntry.athlete_id == actor,
-        )
-    )
-    return {
-        "challenge": _challenge_fields(challenge),
-        "entry": None
-        if entry is None
-        else challenge_service.entry_out(challenge, entry),
-        "participant_count": challenge_service.participant_count(db, challenge),
-        "leaderboard": challenge_service.leaderboard(db, challenge),
-    }
+    return _goal_view(db, _visible_goal(db, challenge_id, actor), actor, detail=True)
 
 
 @router.get("/c/{slug}")
@@ -641,7 +1065,7 @@ def list_achievements(actor: Actor, db: DB) -> dict[str, object]:
     history = achievements_engine.earned(db, actor)
     keys = {str(item["achievement_key"]) for item in history}
     return {
-        "catalog": achievements_engine.catalog_for(keys),
+        "catalog": achievements_engine.catalog_for(db, actor, keys),
         "earned": history,
     }
 

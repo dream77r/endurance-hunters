@@ -990,3 +990,103 @@ def test_cp_uses_dated_sport_threshold_and_exports_relative_to_ftp(client, signu
     assert b'Power="1.575' in zwo.content and b'Power="0.55' in zwo.content
     fit = client.post(export, headers=headers, params={"format": "fit"})
     assert fit.status_code == 200 and b"315W (105% CP)" in fit.content
+
+
+def test_patch_plan_updates_experience_and_enforces_guardrails(client: TestClient, signup):
+    _, owner_headers = signup("plan-exp-owner")
+    _, other_headers = signup("plan-exp-other")
+    plan = make_plan(
+        client,
+        owner_headers,
+        experience="beginner_lt_1y",
+        season_structure="linear",
+        intensity_distribution="polarized_80_20",
+    )
+
+    updated = client.patch(
+        f"{PLANS}/{plan['id']}",
+        headers=owner_headers,
+        json={"experience": "experienced_5y_plus"},
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert body["id"] == plan["id"]
+    assert body["start_date"] == plan["start_date"]
+    assert body["experience"] == "experienced_5y_plus"
+
+    fetched = client.get(f"{PLANS}/{plan['id']}", headers=owner_headers)
+    assert fetched.status_code == 200
+    assert fetched.json()["experience"] == "experienced_5y_plus"
+
+    foreign = client.patch(
+        f"{PLANS}/{plan['id']}",
+        headers=other_headers,
+        json={"experience": "amateur_1_3y"},
+    )
+    assert foreign.status_code == 404
+
+    invalid = client.patch(
+        f"{PLANS}/{plan['id']}",
+        headers=owner_headers,
+        json={"experience": "experienced_5y_plus", "extra_field": "nope"},
+    )
+    assert invalid.status_code == 422
+
+    advanced = make_plan(
+        client,
+        owner_headers,
+        experience="experienced_5y_plus",
+        season_structure="block",
+        intensity_distribution="norwegian_threshold",
+    )
+    blocked = client.patch(
+        f"{PLANS}/{advanced['id']}",
+        headers=owner_headers,
+        json={"experience": "beginner_lt_1y"},
+    )
+    assert blocked.status_code == 409
+    assert {
+        violation["code"]
+        for violation in blocked.json()["detail"]["violations"]
+    } == {
+        "norwegian_threshold_requires_experience",
+        "block_periodization_requires_experience",
+    }
+    assert (
+        client.get(f"{PLANS}/{advanced['id']}", headers=owner_headers).json()["experience"]
+        == "experienced_5y_plus"
+    )
+
+
+def test_pace_changes_leave_unrelated_garmin_versions_untouched(
+    client: TestClient, signup, database: Engine
+):
+    _, headers = signup("pace-versions")
+    plan = make_plan(client, headers)
+    for i, sport in enumerate(("cycling", "running", "swimming", "running"), 1):
+        response = add_workout(
+            client, headers, plan["id"], day=f"2026-12-0{i}", sport=sport, name=str(i)
+        )
+        assert response.status_code == 201, response.text
+
+    def versions():
+        with database.connect() as db:
+            rows = db.execute(
+                text("SELECT name, updated_at FROM planned_workouts WHERE plan_id = :id"),
+                {"id": plan["id"]},
+            )
+            return {name: version for name, version in rows}
+
+    for metric, value, day, changed in (
+        ("threshold_pace_sec_km", 300, 4, "4"),
+        ("threshold_pace_sec_km", 345, 1, "2"),
+        ("css_mps", 1, 1, "3"),
+    ):
+        before = versions()
+        saved = client.post(
+            f"{API}/thresholds", headers=headers,
+            json={"metric": metric, "value": value, "effective_from": f"2026-12-0{day}"},
+        )
+        assert saved.status_code == 201, saved.text
+        assert saved.json()["recalculated_workouts"] == 1
+        assert {k for k, v in versions().items() if before[k] != v} == {changed}

@@ -2,10 +2,16 @@ import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library
 import { afterEach, expect, it, vi } from "vitest";
 
 import i18n from "../i18n";
+import { extensions } from "../extensions";
 import { AdminPage } from "../pages/AdminPage";
 import { parseRoute, useRoute } from "../router";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete extensions.Admin;
+  delete extensions.AdminTabs;
+  history.replaceState({}, "", "/");
+});
 
 it("lets the server owner save a shared AI key and daily token limit", async () => {
   let savedBody: Record<string, unknown> | undefined;
@@ -74,6 +80,7 @@ it("lets the server owner save a shared AI key and daily token limit", async () 
             },
           ],
           users: [
+            { id: "new", contact: "new@example.org", key_mode: "server", model: "new-default", models_used: [], tokens_today: 0, tokens_total: 0, requests_total: 0, requests_today: 0, daily_limit: 500000 },
             {
               id: "01940000-0000-7000-8000-000000000001",
               contact: "athlete@example.org",
@@ -142,14 +149,11 @@ it("lets the server owner save a shared AI key and daily token limit", async () 
   );
 
   render(<AdminPage hasSession />);
-  expect(await screen.findByText("athlete@example.org")).toBeInTheDocument();
+  expect(await screen.findByRole("tab", { name: i18n.t("admin.tabAi") })).toHaveAttribute("aria-selected", "true");
   for (const [key, count] of [["nearLimit", 2], ["limitReached", 1], ["subscriptions", 4]] as const) {
     expect(screen.getByText(i18n.t(`admin.${key}`)).parentElement).toHaveTextContent(String(count));
   }
-  expect(screen.getByText("Telegram · 019400")).toBeInTheDocument();
-  expect(screen.getByText(i18n.t("admin.keyByok"))).toBeInTheDocument();
   expect(screen.getAllByText("deepseek-chat").length).toBeGreaterThanOrEqual(1);
-  expect(screen.getByText("anthropic/claude-sonnet-4")).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "DeepSeek" }));
   fireEvent.change(screen.getByLabelText(i18n.t("admin.dailyLimitLabel")), {
@@ -164,6 +168,61 @@ it("lets the server owner save a shared AI key and daily token limit", async () 
   expect(savedBody?.daily_token_limit).toBe(30000);
   expect(savedBody?.api_key).toBe("sk-deepseek-secret-4321");
   expect(await screen.findByText(i18n.t("admin.saved"))).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("tab", { name: i18n.t("admin.tabUsers") }));
+  expect(await screen.findByText("athlete@example.org")).toBeInTheDocument();
+  expect(screen.getByText("new-default")).toBeInTheDocument();
+  expect(screen.getByText("Telegram · 019400")).toBeInTheDocument();
+  expect(screen.getByText(i18n.t("admin.keyByok"))).toBeInTheDocument();
+  expect(screen.getByText("anthropic/claude-sonnet-4")).toBeInTheDocument();
+});
+
+it("splits cloud admin sections across tabs and opens #telegram directly when AdminTabs is enabled", async () => {
+  extensions.AdminTabs = true;
+  extensions.Admin = ({ section, profileTimezone }) => (
+    <div data-testid={`ee-${section}`}>{`${section}:${profileTimezone ?? ""}`}</div>
+  );
+  history.replaceState({}, "", "/dream#telegram");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path.endsWith("/ai/coach/admin/config")) {
+        return Response.json({
+          providers: [],
+          source: "none",
+          enabled: false,
+          provider: null,
+          base_url: null,
+          model: null,
+          key_hint: null,
+          daily_token_limit: 50000,
+          today_total_tokens: 0,
+          today_active_users: 0,
+        });
+      }
+      return Response.json({
+        today: "2026-12-28",
+        summary: {
+          users_total: 1,
+          users_active_today: 0,
+          server_tokens_today: 0,
+          server_tokens_total: 0,
+          server_requests_today: 0,
+          server_requests_total: 0,
+          default_daily_limit: 50000,
+        },
+        models: [],
+        users: [],
+      });
+    }),
+  );
+
+  render(<AdminPage hasSession profileTimezone="Europe/Moscow" />);
+  expect(await screen.findByTestId("ee-telegram")).toHaveTextContent("telegram:Europe/Moscow");
+  fireEvent.click(screen.getByRole("tab", { name: i18n.t("admin.tabAi") }));
+  expect(await screen.findByTestId("ee-ai")).toHaveTextContent("ai:Europe/Moscow");
+  fireEvent.click(screen.getByRole("tab", { name: i18n.t("admin.tabUsers") }));
+  expect(await screen.findByTestId("ee-activity")).toHaveTextContent("activity:Europe/Moscow");
 });
 
 it("blocks non-admin users with a clear forbidden message", async () => {

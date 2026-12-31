@@ -181,26 +181,37 @@ export function IntervalsPanel({
       : t("settings.intervalsVaultConnected", { hint: cfg?.key_hint ?? "" });
 
   return (
-    <details id="intervals" className="journal-fold">
-      <summary>{t("settings.intervalsTitle")}</summary>
+    <section id="intervals" className="settings-card" aria-labelledby="intervals-title">
+      <div className="settings-card-head">
+        <div className="min-w-0">
+          <h4 id="intervals-title" className="settings-card-title">{t("settings.intervalsTitle")}</h4>
+          <p className={`mt-1 ${MUTED}`}>{t("settings.intervalsVaultHint")}</p>
+        </div>
+        {hasSession && cfg ? (
+          <span className={cfg.configured ? "settings-pill settings-pill-ok" : "settings-pill"}>
+            {cfg.configured ? t("settings.cloudLinked") : t("settings.statusNotConnected")}
+          </span>
+        ) : null}
+      </div>
       {!hasSession ? (
         <p className={`mt-2 ${MUTED}`}>{t("settings.loginRequired")}</p>
       ) : (
         <>
-          <div className="mt-3 rounded-xl border border-[var(--eh-border)] bg-[var(--eh-subtle)] p-3 space-y-2">
+          <div className="mt-3 rounded-xl border border-[var(--eh-border)] bg-[var(--eh-subtle)] p-3.5 space-y-2.5">
             <p className="text-sm font-semibold text-[var(--eh-ink)]">
               {t("settings.intervalsVaultTitle")}
             </p>
-            <p className={MUTED}>{t("settings.intervalsVaultHint")}</p>
             {cfg?.configured ? (
-              <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--eh-ink)]">
-                <span>{connectedLabel}</span>
-                {cfg.athlete_id ? (
-                  <span>{t("settings.intervalsAthleteSaved", { athlete: cfg.athlete_id })}</span>
-                ) : null}
+              <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--eh-ink)]">
+                <div className="basis-full flex flex-wrap items-center gap-x-2 text-xs text-[var(--eh-ink-2)]">
+                  <span>{connectedLabel}</span>
+                  {cfg.athlete_id ? (
+                    <span>{t("settings.intervalsAthleteSaved", { athlete: cfg.athlete_id })}</span>
+                  ) : null}
+                </div>
                 <button
                   type="button"
-                  className={SECONDARY_BUTTON}
+                  className={`${SECONDARY_BUTTON} !border !border-[var(--eh-border)] !bg-[var(--eh-bg)] !min-h-[36px] !px-3 text-xs`}
                   disabled={busy}
                   onClick={() =>
                     void runImport({
@@ -214,7 +225,7 @@ export function IntervalsPanel({
                 {oauthAvailable ? (
                   <button
                     type="button"
-                    className={SECONDARY_BUTTON}
+                    className={`${SECONDARY_BUTTON} !border !border-[var(--eh-border)] !bg-[var(--eh-bg)] !min-h-[36px] !px-3 text-xs`}
                     disabled={busy}
                     onClick={() => void startOAuth()}
                   >
@@ -223,7 +234,7 @@ export function IntervalsPanel({
                 ) : null}
                 <button
                   type="button"
-                  className={SECONDARY_BUTTON}
+                  className={`${SECONDARY_BUTTON} !border !border-[var(--eh-border)] !bg-[var(--eh-bg)] !min-h-[36px] !px-3 text-xs`}
                   disabled={busy}
                   onClick={() => setShowKeyForm((open) => !open)}
                 >
@@ -233,7 +244,7 @@ export function IntervalsPanel({
                 </button>
                 <button
                   type="button"
-                  className={SECONDARY_BUTTON}
+                  className={`${SECONDARY_BUTTON} !border !border-[var(--eh-border)] !bg-[var(--eh-bg)] !min-h-[36px] !px-3 text-xs`}
                   disabled={busy}
                   onClick={() => void disconnect()}
                 >
@@ -395,6 +406,6 @@ export function IntervalsPanel({
           ) : null}
         </>
       )}
-    </details>
+    </section>
   );
 }

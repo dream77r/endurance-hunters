@@ -190,6 +190,9 @@ def guide(
         topic=topic,
         axes=tuple(axes.values()),
     )
+    thresholds_obj = planning.thresholds_on(db, owner, today)
+    thresholds_dict = asdict(thresholds_obj)
+    target_prefs = thresholds_dict.pop("target_preferences")
     return {
         "has_active_plan": plan is not None,
         "reference_date": today.isoformat(),
@@ -209,8 +212,10 @@ def guide(
             for b in meso_blocks
         ],
         "axes": axes,
-        "thresholds": asdict(planning.thresholds_on(db, owner, today)),
+        "thresholds": thresholds_dict,
+        "target_preferences": target_prefs,
         "methodology": navigation,
+        "templates": catalog.template_catalog(locale),
         "weekly_load_jump_limit": guardrails.WEEKLY_LOAD_JUMP_LIMIT,
         "upcoming": [planning.workout_dict(w) for w in workouts],
         "planned_workouts": [planning.workout_dict(w) for w in planned_in_range],
@@ -228,10 +233,11 @@ def starter_kit(db: Session, owner: UUID, locale: catalog.Locale, origin: str):
             "Ты тренер по выносливости. Профиль атлета: "
             + facts
             + ". При отсутствии плана уточни стаж и цель. Уточняй неизвестные пороги. "
-            "Новичкам запрещены норвежский двойной порог и блоковая периодизация. "
+            "Новичкам запрещены норвежский двойной порог и блоковая периодизация; "
+            "не предлагай новичку шаблоны с min_level выше его опыта без явного предупреждения. "
             "Рост недельной нагрузки более 12% требует явного обоснования. "
             "Точный диапазон мощности (например, 150–170 Вт) сохраняй в workout_dsl "
-            "как '150-170W', а зону (Z2) — как 'Z2' с зависимостью от FTP. "
+            "как '150-170W', а зону (Z2) — как 'Z2' с расчётом от порогов атлета. "
             "Предлагай правки только через propose_plan_diff для подтверждения владельцем."
         )
         heading = "Работа с планом атлета"
@@ -240,10 +246,12 @@ def starter_kit(db: Session, owner: UUID, locale: catalog.Locale, origin: str):
             "You are an endurance coach. Athlete profile: "
             + facts
             + ". If there is no plan, confirm experience and goal. Ask for missing thresholds. "
-            "Beginners may not use Norwegian double threshold or block periodization. "
+            "Beginners may not use Norwegian double threshold or block periodization; "
+            "do not propose templates whose min_level exceeds the athlete's experience "
+            "without a clear warning. "
             "A weekly load increase above 12% requires an explicit override reason. "
             "Keep an exact power range (e.g. 150-170 W) as '150-170W' in workout_dsl, "
-            "and a requested zone (Z2) as 'Z2' tied to FTP. "
+            "and a requested zone (Z2) as 'Z2' resolved from the athlete's thresholds. "
             "Suggest edits only through propose_plan_diff for owner approval."
         )
         heading = "Working with the athlete’s plan"

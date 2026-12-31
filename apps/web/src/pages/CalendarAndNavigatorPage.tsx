@@ -11,13 +11,16 @@ import {
   type Plan,
   type PreviewDevice,
   type Proposal,
+  type TargetPreferences,
   type ThresholdVersion,
+  type UserProfile,
   type Workout,
 } from "../api";
-import { readSessionToken } from "../authSession";
+import { isDemoSession, readSessionToken } from "../authSession";
 import { formatDuration, formatPace, isoDayOffset, journalDate, todayIso } from "../format";
 import { Link } from "../router";
 import { TrainingWeek } from "../components/TrainingWeek";
+import { ThresholdsGuide } from "../components/ThresholdsGuide";
 import { HelpTip } from "../components/HelpTip";
 import { MethodologyCatalogue } from "./MethodologyPage";
 import {
@@ -37,6 +40,16 @@ const SPORTS = ["running", "cycling", "swimming", "strength"] as const;
 const DEVICES = ["garmin", "wahoo", "coros", "suunto", "apple_watch"] as const;
 const FORMATS = ["fit", "zwo", "erg", "mrc", "ics"] as const;
 const GOALS = ["endurance", "speed", "strength_power"] as const;
+type SeasonPreset = {
+  slug: string;
+  sport: string;
+  weeks: number;
+  sessions_per_week: number;
+  experience: string;
+  title: string;
+  summary: string;
+};
+
 const EXPERIENCES = ["beginner_lt_1y", "amateur_1_3y", "experienced_5y_plus"] as const;
 const SEASONS = ["linear", "block", "reverse", "pyramid"] as const;
 const DISTRIBUTIONS = ["polarized_80_20", "pyramidal", "sweet_spot", "norwegian_threshold"] as const;
@@ -61,14 +74,48 @@ function autoMethodology(goal: string, experience: string) {
     workout_focus: (GOALS as readonly string[]).includes(goal) ? goal : "endurance",
   };
 }
-const METRICS = [
-  "ftp_watts",
-  "running_cp_watts",
-  "cycling_cp_watts",
-  "threshold_hr_bpm",
-  "css_mps",
-  "threshold_pace_sec_km",
+const METRIC_GROUPS = [
+  {
+    groupKey: "sport.running",
+    items: [
+      "threshold_pace_sec_km",
+      "running_cp_watts",
+      "running_threshold_hr_bpm",
+      "running_max_hr_bpm",
+    ],
+  },
+  {
+    groupKey: "sport.cycling",
+    items: [
+      "cycling_cp_watts",
+      "ftp_watts",
+      "cycling_threshold_hr_bpm",
+      "cycling_max_hr_bpm",
+    ],
+  },
+  {
+    groupKey: "sport.swimming",
+    items: [
+      "swim_pace",
+      "css_mps",
+      "swimming_threshold_hr_bpm",
+      "swimming_max_hr_bpm",
+    ],
+  },
+  {
+    groupKey: "thresholds.groupGeneral",
+    items: [
+      "threshold_hr_bpm",
+      "max_hr_bpm",
+    ],
+  },
 ] as const;
+
+const DEFAULT_TARGET_PREFS: TargetPreferences = {
+  running: "auto",
+  cycling: "auto",
+  swimming: "auto",
+};
 
 const QUICK_BLOCKS = [
   { key: "workout.quickZ2", dsl: "15m Z2" },
@@ -104,12 +151,17 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
   const [athletes, setAthletes] = useState<Athlete[]>([]);
   const [rosterError, setRosterError] = useState(false);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [presets, setPresets] = useState<SeasonPreset[]>([]);
+  const [presetBusy, setPresetBusy] = useState<string | null>(null);
   const [plansStatus, setPlansStatus] = useState<"loading" | "loaded" | "error">("loading");
   const [creatingFirst, setCreatingFirst] = useState(false);
   const [planId, setPlanId] = useState("");
+  const [updatingExperience, setUpdatingExperience] = useState(false);
   const [methodologyManual, setMethodologyManual] = useState(false);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [thresholds, setThresholds] = useState<ThresholdVersion[]>([]);
+  const [targetPrefs, setTargetPrefs] = useState<TargetPreferences>(DEFAULT_TARGET_PREFS);
+  const [savingPrefs, setSavingPrefs] = useState(false);
   const [confirmedProposal, setConfirmedProposal] = useState<Proposal | null>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -174,6 +226,18 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
     value: "",
     effective_from: todayIso(),
   });
+  const [savingThreshold, setSavingThreshold] = useState(false);
+  const [thresholdResult, setThresholdResult] = useState<{
+    role: "status" | "alert";
+    message: string;
+  } | null>(null);
+  const swimPace = thresholdForm.metric === "swim_pace";
+  const paceInput = swimPace || thresholdForm.metric === "threshold_pace_sec_km";
+  type PlanTool = "all" | "workout" | "thresholds" | "shift" | "proposals";
+  const [activeTool, setActiveTool] = useState<PlanTool>(() =>
+    new URLSearchParams(location.search).get("tool") === "thresholds" ? "thresholds" : "all",
+  );
+  const planSettingsRef = useRef<HTMLDetailsElement>(null);
 
   const locale = i18n.language.startsWith("en") ? "en" : "ru";
   const withLocale = (path: string) =>
@@ -191,19 +255,25 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
     return () => exportRequest.current?.abort();
   }, [planId, workoutForm.device, exportFormat, workouts, locale, hasSession]);
 
-  function openTool(id: string) {
+  function openTool(id: Exclude<PlanTool, "all">) {
+    setActiveTool(id);
+    const tools = planSettingsRef.current ?? document.getElementById("tool-" + id)?.closest("details");
+    if (tools) tools.open = true;
     const heading = document.getElementById("tool-" + id);
-    const tools = heading?.closest("details");
-    if (tools && heading) {
-      tools.open = true;
+    if (heading) {
       heading.focus();
       heading.scrollIntoView?.({ block: "start" });
     }
   }
   useEffect(() => {
-    if (hasSession && new URLSearchParams(location.search).get("tool") === "thresholds") {
-      openTool("thresholds");
-    }
+    const syncTool = () => {
+      if (hasSession && new URLSearchParams(window.location.search).get("tool") === "thresholds") {
+        openTool("thresholds");
+      }
+    };
+    syncTool();
+    window.addEventListener("popstate", syncTool);
+    return () => window.removeEventListener("popstate", syncTool);
   }, [hasSession]);
 
   function fail(caught: unknown) {
@@ -226,7 +296,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
       }
       try {
         const data = await apiRequest<{ workouts: Workout[] }>(`/plans/${id}/workouts`);
-        setWorkouts(data.workouts);
+        setWorkouts(Array.isArray(data?.workouts) ? data.workouts : []);
       } catch (caught) {
         fail(caught);
       }
@@ -264,10 +334,23 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
       .then((data) => { if (!abort.signal.aborted) setAthletes(Array.isArray(data) ? data : []); })
       .catch(() => { if (!abort.signal.aborted) setRosterError(true); });
     void apiRequest<{ thresholds: ThresholdVersion[] }>("/thresholds", { signal: abort.signal })
-      .then((data) => { if (!abort.signal.aborted) setThresholds(data.thresholds); })
+      .then((data) => { if (!abort.signal.aborted && Array.isArray(data?.thresholds)) setThresholds(data.thresholds); })
       .catch((caught) => { if (!abort.signal.aborted) fail(caught); });
+    if (!isDemoSession()) {
+      void apiRequest<UserProfile>("/profile", { signal: abort.signal })
+        .then((data) => {
+          if (!abort.signal.aborted && data?.target_preferences) {
+            setTargetPrefs({ ...DEFAULT_TARGET_PREFS, ...data.target_preferences });
+          }
+        })
+        .catch(() => { /* optional profile preference fetch */ });
+    }
     void apiRequest<{ proposals: Proposal[] }>("/ai/proposals", { signal: abort.signal })
-      .then((data) => { if (!abort.signal.aborted) setProposals(current => current.length ? current : data.proposals); })
+      .then((data) => {
+        if (!abort.signal.aborted && Array.isArray(data?.proposals)) {
+          setProposals(current => current.length ? current : data.proposals);
+        }
+      })
       .catch((caught) => { if (!abort.signal.aborted) fail(caught); });
     return () => abort.abort();
   }, [hasSession]);
@@ -275,6 +358,36 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
   useEffect(() => {
     void loadWorkouts(planId);
   }, [planId, loadWorkouts]);
+
+  async function updateTargetPref<K extends keyof TargetPreferences>(
+    sport: K,
+    value: TargetPreferences[K],
+  ) {
+    if (!hasSession || isDemoSession() || savingPrefs) return;
+    const prev = targetPrefs;
+    const next = { ...targetPrefs, [sport]: value };
+    setTargetPrefs(next);
+    setSavingPrefs(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await apiRequest<UserProfile>("/profile", {
+        method: "PATCH",
+        body: { target_preferences: { [sport]: value } },
+      });
+      if (updated?.target_preferences) {
+        setTargetPrefs({ ...DEFAULT_TARGET_PREFS, ...updated.target_preferences });
+      }
+      setNotice(t("thresholds.prefsSaved"));
+      setWeekRevision((r) => r + 1);
+      await loadWorkouts(planId);
+    } catch (caught) {
+      setTargetPrefs(prev);
+      fail(caught);
+    } finally {
+      setSavingPrefs(false);
+    }
+  }
 
   function updateGoal(goal: string) {
     setPlanForm((current) =>
@@ -297,6 +410,48 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
     setPlanForm((current) => ({ ...current, [field]: value }));
   }
 
+  useEffect(() => {
+    const abort = new AbortController();
+    void apiRequest<{ presets: SeasonPreset[] }>(withLocale("/methodology/presets"), { signal: abort.signal })
+      .then((data) => {
+        if (!abort.signal.aborted && Array.isArray(data?.presets)) setPresets(data.presets);
+      })
+      .catch(() => undefined);
+    return () => abort.abort();
+  }, [withLocale]);
+
+  async function applyPreset(preset: SeasonPreset) {
+    setError(null);
+    setNotice(null);
+    setPresetBusy(preset.slug);
+    try {
+      const created = await apiRequest<{ plan: Plan; workouts_created: number }>(
+        withLocale("/plans/from-preset"),
+        {
+          body: {
+            preset_slug: preset.slug,
+            start_date: planForm.start_date,
+          },
+        },
+      );
+      setPlans((current) => [...current, created.plan]);
+      setInitialDate(created.plan.start_date);
+      setPlanId(created.plan.id);
+      setCreatingFirst(false);
+      if (seasonForm.current) seasonForm.current.open = false;
+      setNotice(
+        t("calendar.presetApplied", {
+          title: preset.title,
+          count: created.workouts_created,
+        }),
+      );
+    } catch (caught) {
+      fail(caught);
+    } finally {
+      setPresetBusy(null);
+    }
+  }
+
   async function createPlan(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -311,6 +466,28 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
       setNotice(t("calendar.created"));
     } catch (caught) {
       fail(caught);
+    }
+  }
+
+  async function updatePlanExperience(experience: string) {
+    if (!planId || updatingExperience) return;
+    setUpdatingExperience(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await apiRequest<Plan>(withLocale(`/plans/${planId}`), {
+        method: "PATCH",
+        body: { experience },
+      });
+      setPlans((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setWeekRevision((n) => n + 1);
+      setNotice(t("calendar.experienceUpdated"));
+    } catch (caught) {
+      fail(caught);
+    } finally {
+      setUpdatingExperience(false);
     }
   }
 
@@ -503,20 +680,41 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
 
   async function addThreshold(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (savingThreshold) return;
+    setSavingThreshold(true);
+    setThresholdResult(null);
     setError(null);
     try {
+      let value = Number(thresholdForm.value);
+      if (paceInput) {
+        const [minutes, seconds] = thresholdForm.value.split(":").map(Number);
+        const total = minutes * 60 + seconds;
+        value = swimPace ? 100 / total : total;
+      }
       const row = await apiRequest<ThresholdVersion>("/thresholds", {
         body: {
-          metric: thresholdForm.metric,
-          value: Number(thresholdForm.value),
+          metric: swimPace ? "css_mps" : thresholdForm.metric,
+          value,
           effective_from: thresholdForm.effective_from,
           recalculate_future: true,
         },
       });
       setThresholds((current) => [row, ...current]);
-      setNotice(t("thresholds.recalculated", { count: row.recalculated_workouts ?? 0 }));
+      setThresholdResult({
+        role: "status",
+        message: t("thresholds.recalculated", { count: row.recalculated_workouts ?? 0 }),
+      });
     } catch (caught) {
-      fail(caught);
+      setThresholdResult({
+        role: "alert",
+        message: caught instanceof ApiError && caught.status === 409
+          ? t("thresholds.duplicate")
+          : caught instanceof ApiError && caught.status < 500
+            ? t(`errors.${caught.status}`, { defaultValue: t("errors.default") })
+            : t("thresholds.unconfirmed"),
+      });
+    } finally {
+      setSavingThreshold(false);
     }
   }
 
@@ -540,6 +738,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
   }
 
   const emptyProfile = hasSession && !athlete && plansStatus === "loaded" && plans.length === 0;
+  const activePlan = plans.find((p) => p.id === planId) ?? null;
   const showSeasonForm = plans.length > 0 || Boolean(suggestion) || creatingFirst;
   const beginnerSelected = planForm.experience === "beginner_lt_1y";
 
@@ -560,6 +759,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
           <Link to="/settings#garmin" className="underline">
             {t("calendar.garminPlanHintLink")}
           </Link>
+          <Link to="/library" className="ml-3 underline">{t("calendar.browse")}</Link>
         </p>
       ) : null}
 
@@ -586,7 +786,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
       ) : null}
 
       {hasSession && !athlete && showSeasonForm && <div className="calendar-plan-bar mt-4 flex flex-wrap items-center gap-2">
-        {plans.length > 0 && <select className={INPUT + " max-w-full sm:max-w-[18rem]"} aria-label={t("calendar.select")} value={planId}
+        {plans.length > 0 && <label className="flex flex-wrap items-center gap-2"><span className={LABEL}>{t("calendar.select")}</span><select className={INPUT + " max-w-full sm:max-w-[18rem]"} aria-label={t("calendar.select")} value={planId}
           onChange={e => {
             const selected = plans.find(p => p.id === e.target.value);
             if (selected) {
@@ -597,9 +797,56 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
           }}>
           <option value="">{t("common.none")}</option>
           {plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>}
+        </select></label>}
+        {activePlan && (
+          <label className="flex items-center gap-2 text-sm">
+            <span className={LABEL}>{t("calendar.experience")}</span>
+            <select
+              className={INPUT + " w-auto max-w-[14rem]"}
+              aria-label={t("calendar.planExperience")}
+              value={activePlan.experience}
+              disabled={updatingExperience}
+              onChange={(event) => void updatePlanExperience(event.target.value)}
+            >
+              {EXPERIENCES.map((item) => (
+                <option key={item} value={item}>
+                  {t(`experience.${item}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <details ref={seasonForm} className="calendar-season group min-w-0">
           <summary className="cursor-pointer text-sm">{t("calendar.createTitle")}</summary>
+          {presets.length > 0 && (
+            <div className="mb-4 space-y-2 rounded-[14px] border border-[var(--eh-border)] bg-[var(--eh-subtle)]/35 p-3">
+              <div className="text-xs font-semibold text-[var(--eh-ink)]">
+                {t("calendar.presetsTitle")}
+              </div>
+              <p className="text-xs text-[var(--eh-ink-2)]">{t("calendar.presetsHint")}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {presets.map((preset) => (
+                  <div
+                    key={preset.slug}
+                    className="flex flex-col justify-between gap-2 rounded-[12px] border border-[var(--eh-border)] bg-[var(--eh-surface)] p-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="text-xs font-semibold text-[var(--eh-ink)]">{preset.title}</div>
+                      <p className="text-[11px] leading-relaxed text-[var(--eh-ink-2)]">{preset.summary}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className={SECONDARY_BUTTON + " self-start text-xs"}
+                      disabled={isDemoSession() || presetBusy !== null}
+                      onClick={() => void applyPreset(preset)}
+                    >
+                      {presetBusy === preset.slug ? t("common.saving") : t("calendar.presetApply")}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <form className="season-draft" onSubmit={createPlan}>
           <p className={MUTED}>{t(suggestion ? "methodology.review" : "planner.seasonFirst")}</p>
           <div className="mt-3 grid gap-3">
@@ -768,16 +1015,31 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
           setCreatingFirst(true);
           if (seasonForm.current) { seasonForm.current.open = true; seasonForm.current.querySelector("input")?.focus(); }
         }} onChanged={() => { if (!athlete) void loadWorkouts(planId); }} />}
-      {hasSession && !athlete && <details className="journal-fold calendar-plan-settings mt-8">
-      <summary>{t("planner.planSettings")}</summary>
+      {hasSession && !athlete && <details ref={planSettingsRef} className="journal-fold calendar-plan-settings mt-8">
+      <summary>
+        <span>{t("planner.planSettings")}</span>
+        {proposals.length > 0 && <span className="calendar-tools-badge">{proposals.length}</span>}
+      </summary>
       <div className="calendar-plan-panel">
       <nav className="season-tools" aria-label={t("planner.tools")}>
+        {(["all", "workout", "thresholds", "shift", "proposals"] as const).map((tool) => (
+          <button
+            key={tool}
+            type="button"
+            aria-pressed={activeTool === tool}
+            className={activeTool === tool ? "season-tool-pill is-active" : "season-tool-pill"}
+            onClick={() => setActiveTool(tool)}
+          >
+            {tool === "all" ? t("planner.toolAll") : t(`planner.tool_${tool}`)}
+            {tool === "proposals" && proposals.length > 0 ? ` (${proposals.length})` : ""}
+          </button>
+        ))}
         <Link to="/library">{t("planner.chooseSeason")}</Link>
       </nav>
       {planId && workouts.length > 0 && <details className="mt-4"><summary>{t("calendar.workoutsTitle")}</summary>
         <ul>{workouts.map(w => <li key={w.id}>{w.scheduled_date} · {w.name}</li>)}</ul></details>}
 
-      <section className={`mt-6 ${CARD}`}>
+      <section className={`mt-6 ${CARD}`} hidden={activeTool !== "all" && activeTool !== "workout"}>
         <h3 id="tool-workout" tabIndex={-1} className={SECTION_TITLE}>{t("workout.title")}</h3>
         <form className="mt-4 grid gap-3" onSubmit={previewDevice}>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -964,8 +1226,11 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
         ) : null}
       </section>
 
-      <section className="mt-6 grid gap-4 sm:grid-cols-2 season-settings">
-        <div className={CARD}>
+      <section
+        className={`mt-6 grid gap-4 season-settings${activeTool === "all" ? " sm:grid-cols-2" : ""}`}
+        hidden={activeTool !== "all" && activeTool !== "thresholds" && activeTool !== "shift"}
+      >
+        <div className={CARD} hidden={activeTool !== "all" && activeTool !== "thresholds"}>
           <h3 id="tool-thresholds" tabIndex={-1} className={SECTION_TITLE}>{t("thresholds.title")}</h3>
           <p className={`mt-1 text-xs ${MUTED}`}>{t("thresholds.hint")}</p>
           {thresholds.length === 0 ? (
@@ -974,38 +1239,54 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
             <ul className="mt-3 space-y-1 text-sm">
               {thresholds.map((row) => (
                 <li key={row.id} className="flex justify-between gap-2">
-                  <span>{t(`metric.${row.metric}`)}</span>
+                  <span>{t(`metric.${row.metric === "css_mps" ? "swim_pace" : row.metric}`)}</span>
                   <span className="text-[var(--eh-ink-3)]">
-                    {row.value} · {row.effective_from}
+                    {row.metric === "css_mps"
+                      ? formatPace(100 / row.value, t("common.noData"), t("thresholds.cssSpeed", { speed: Number(row.value.toFixed(3)) }))
+                      : row.metric === "threshold_pace_sec_km"
+                        ? formatPace(row.value, t("common.noData"), "").trim()
+                        : row.value} · {row.effective_from}
                   </span>
                 </li>
               ))}
             </ul>
           )}
-          <form className="mt-4 grid gap-2" onSubmit={addThreshold}>
+          <form className="mt-4 grid gap-2" onSubmit={addThreshold}
+            onChange={() => setThresholdResult(null)}>
             <label>{t("thresholds.metric")}
             <select
               className={INPUT}
               aria-label={t("thresholds.metric")}
+              disabled={savingThreshold}
               value={thresholdForm.metric}
               onChange={(event) =>
-                setThresholdForm({ ...thresholdForm, metric: event.target.value })
+                setThresholdForm({ ...thresholdForm, metric: event.target.value, value: "" })
               }
             >
-              {METRICS.map((item) => (
-                <option key={item} value={item}>
-                  {t(`metric.${item}`)}
-                </option>
+              {METRIC_GROUPS.map((group) => (
+                <optgroup key={group.groupKey} label={t(group.groupKey)}>
+                  {group.items.map((item) => (
+                    <option key={item} value={item}>
+                      {t(`metric.${item}`)}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select></label>
             <label>{t("thresholds.value")}
             <input
               className={INPUT}
               aria-label={t("thresholds.value")}
-              type="number"
-              step="0.01"
-              min="0"
+              {...(paceInput
+                ? {
+                    type: "text",
+                    pattern: "(?!0+:00)[0-9]+:[0-5][0-9]",
+                    placeholder: swimPace ? "1:45" : "4:30",
+                    title: t("thresholds.paceFormat"),
+                  }
+                : { type: "number", step: "0.01", min: "0" })}
               required
+              disabled={savingThreshold}
               value={thresholdForm.value}
               onChange={(event) => setThresholdForm({ ...thresholdForm, value: event.target.value })}
             /></label>
@@ -1014,18 +1295,81 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
               className={INPUT}
               type="date"
               aria-label={t("thresholds.effective")}
+              disabled={savingThreshold}
               value={thresholdForm.effective_from}
               onChange={(event) =>
                 setThresholdForm({ ...thresholdForm, effective_from: event.target.value })
               }
             /></label>
-            <button type="submit" className={PRIMARY_BUTTON} disabled={!hasSession}>
-              {t("thresholds.add")}
+            <button type="submit" className={PRIMARY_BUTTON} disabled={!hasSession || savingThreshold} aria-busy={savingThreshold}>
+              {savingThreshold ? t("thresholds.saving") : t("thresholds.add")}
             </button>
+            {thresholdResult && (
+              <p role={thresholdResult.role} className="text-sm">{thresholdResult.message}</p>
+            )}
           </form>
+          {hasSession && !isDemoSession() ? (
+            <div className="mt-4 border-t border-[var(--eh-border)] pt-3">
+              <p className={LABEL}>{t("thresholds.targetPrefsTitle")}</p>
+              <p className={`mt-1 text-xs ${MUTED}`}>{t("thresholds.targetPrefsHint")}</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <label className="text-xs">
+                  {t("sport.running")}
+                  <select
+                    className={INPUT}
+                    aria-label={`${t("thresholds.targetPrefsTitle")} · ${t("sport.running")}`}
+                    disabled={savingPrefs}
+                    value={targetPrefs.running}
+                    onChange={(event) =>
+                      void updateTargetPref("running", event.target.value as TargetPreferences["running"])
+                    }
+                  >
+                    <option value="auto">{t("targetChannel.auto")}</option>
+                    <option value="pace">{t("targetChannel.pace")}</option>
+                    <option value="cp">{t("targetChannel.cp")}</option>
+                    <option value="hr">{t("targetChannel.hr")}</option>
+                  </select>
+                </label>
+                <label className="text-xs">
+                  {t("sport.cycling")}
+                  <select
+                    className={INPUT}
+                    aria-label={`${t("thresholds.targetPrefsTitle")} · ${t("sport.cycling")}`}
+                    disabled={savingPrefs}
+                    value={targetPrefs.cycling}
+                    onChange={(event) =>
+                      void updateTargetPref("cycling", event.target.value as TargetPreferences["cycling"])
+                    }
+                  >
+                    <option value="auto">{t("targetChannel.auto")}</option>
+                    <option value="cp">{t("targetChannel.cp")}</option>
+                    <option value="ftp">{t("targetChannel.ftp")}</option>
+                    <option value="hr">{t("targetChannel.hr")}</option>
+                  </select>
+                </label>
+                <label className="text-xs">
+                  {t("sport.swimming")}
+                  <select
+                    className={INPUT}
+                    aria-label={`${t("thresholds.targetPrefsTitle")} · ${t("sport.swimming")}`}
+                    disabled={savingPrefs}
+                    value={targetPrefs.swimming}
+                    onChange={(event) =>
+                      void updateTargetPref("swimming", event.target.value as TargetPreferences["swimming"])
+                    }
+                  >
+                    <option value="auto">{t("targetChannel.auto")}</option>
+                    <option value="css">{t("targetChannel.css")}</option>
+                    <option value="hr">{t("targetChannel.hr")}</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          ) : null}
+          <ThresholdsGuide />
         </div>
 
-        <div className={CARD}>
+        <div className={CARD} hidden={activeTool !== "all" && activeTool !== "shift"}>
           <h3 id="tool-shift" tabIndex={-1} className={SECTION_TITLE}>{t("shift.title")}</h3>
           <p className={MUTED}>{t(planId ? "shift.hint" : "shift.choose")}</p>
           <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -1065,7 +1409,7 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
         </div>
       </section>
 
-      <section className={`mt-6 ${CARD}`}>
+      <section className={`mt-6 ${CARD}`} hidden={activeTool !== "all" && activeTool !== "proposals"}>
         <h3 id="tool-proposals" tabIndex={-1} className={SECTION_TITLE}>{t("proposals.title")}</h3>
         {proposals.length === 0 ? (
           <p className={`mt-2 ${MUTED}`}>{t("proposals.empty")}</p>
@@ -1243,7 +1587,10 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
       </section>
 
       <section className="mt-10">
-        <MethodologyCatalogue compact initialExperience={planForm.experience} />
+        <MethodologyCatalogue
+          compact
+          initialExperience={plans.find((p) => p.id === planId)?.experience ?? planForm.experience}
+        />
       </section>
       </div>
       </details>}

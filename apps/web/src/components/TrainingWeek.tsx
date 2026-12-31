@@ -1,17 +1,72 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ShareCardModal } from "./LazyShareCardModal";
 import { WeekPlanner, type UndoAction } from "./WeekPlanner";
 import { apiRequest, type Proposal } from "../api";
+import { isDemoSession } from "../authSession";
 import { isoDayOffset, todayIso } from "../format";
 import { INPUT, LABEL, MUTED, SECONDARY_BUTTON, SECTION_TITLE } from "../styles";
 
-type Session = { time?: string; id: string; name: string | null; sport: string; duration_sec: number | null };
+export type StepComplianceStatus = "hit" | "partial" | "missed" | "no_data";
+export type ComplianceBand = "on_plan" | "partial" | "off_plan";
+export type ComplianceChannel = "power" | "hr" | "pace" | "duration_only";
+
+export type StepCompliance = {
+  index: number;
+  duration_sec: number;
+  measured_sec: number;
+  in_target_sec: number;
+  in_target_pct: number | null;
+  step_score_pct: number | null;
+  mean_value: number | null;
+  zone: number | null;
+  is_work: boolean;
+  status: StepComplianceStatus;
+};
+
+export type WorkoutCompliance = {
+  overall_pct: number | null;
+  duration_pct: number | null;
+  target_pct: number | null;
+  planned_duration_sec: number | null;
+  actual_duration_sec: number | null;
+  duration_delta_sec: number | null;
+  work_intervals_total: number;
+  work_intervals_hit: number | null;
+  work_intervals_partial: number | null;
+  alignment_shift_sec: number;
+  band: ComplianceBand | null;
+  channel: ComplianceChannel;
+  steps: StepCompliance[];
+};
+
+export type CalendarActivity = {
+  time?: string;
+  id: string;
+  name: string | null;
+  sport: string;
+  duration_sec: number | null;
+  distance_m?: number | null;
+};
+type Session = CalendarActivity;
 export type ScheduledSession = Session & {
   choice?: { mode: "auto" | "manual" | "unlinked"; revision: string | null; sport: string };
   status: string; dsl: string; version: string };
-type Day = { date: string; garmin_events?: string[]; actual: Session[]; planned: ScheduledSession[]; matches?: { workout_id: string; activity_id: string; manual?: boolean }[] };
-export type Week = { owner: string; role: string; days: Day[]; plan: { id: string; name: string; start?: string; end?: string } | null; blocks: { name: string; start: string; end: string }[] };
+type Day = {
+  date: string;
+  garmin_events?: string[];
+  actual: Session[];
+  planned: ScheduledSession[];
+  matches?: { workout_id: string; activity_id: string; manual?: boolean; compliance?: WorkoutCompliance }[];
+};
+export type Week = {
+  owner: string;
+  role: string;
+  days: Day[];
+  plan: { id: string; name: string; start?: string; end?: string; experience?: string } | null;
+  blocks: { name: string; start: string; end: string }[];
+};
 type Athlete = { id: string; label: string; role: string };
 
 export function TrainingWeek({ athlete, selectAthlete, planId, onChanged, createSeason, initialDate, review, revision = 0, hideRoster = false }: {
@@ -28,6 +83,8 @@ export function TrainingWeek({ athlete, selectAthlete, planId, onChanged, create
   const [pending, setPending] = useState(false);
   const [athletes, setAthletes] = useState<Athlete[]>([]);
   const [rosterError, setRosterError] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const demo = isDemoSession();
   useEffect(() => {
     if (hideRoster) return;
     const abort = new AbortController();
@@ -63,7 +120,12 @@ export function TrainingWeek({ athlete, selectAthlete, planId, onChanged, create
       </label>}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className={SECTION_TITLE}>{week ? dateLabel(week.days[0].date)+" – "+dateLabel(week.days[6].date) : t("calendar.week")}</h3>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
+          {!athlete && !demo && (
+            <button type="button" disabled={pending} className={SECONDARY_BUTTON} onClick={() => setShareOpen(true)}>
+              {t("stats.shareWeek")}
+            </button>
+          )}
           <button type="button" disabled={pending} className={SECONDARY_BUTTON} aria-label={t("calendar.prevWeek")} onClick={() => setDay(isoDayOffset(day, -7))}>←</button>
           <button type="button" disabled={pending} className={SECONDARY_BUTTON} onClick={() => setDay(todayIso())}>{t("calendar.thisWeek")}</button>
           <button type="button" disabled={pending} className={SECONDARY_BUTTON} aria-label={t("calendar.nextWeek")} onClick={() => setDay(isoDayOffset(day, 7))}>→</button>
@@ -73,6 +135,14 @@ export function TrainingWeek({ athlete, selectAthlete, planId, onChanged, create
         : week ? <WeekPlanner review={athlete ? undefined : review} key={week.owner + (week.plan?.id ?? "") + week.days[0].date} week={week} refresh={() => { setRefresh(n => n+1); onChanged(); }}
           navigate={setDay} createSeason={createSeason} undo={undo?.path.startsWith(`/calendar/${week.owner}/plans/${week.plan?.id}/`) ? undo : null}
           setUndo={setUndo} pending={pending} setPending={setPending} /> : <p className={MUTED}>{t("common.loading")}</p>}
+      {shareOpen && (
+        <ShareCardModal
+          activities={[]}
+          initialMode="week"
+          initialDate={day}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
     </section>
   );
 }

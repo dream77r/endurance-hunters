@@ -347,6 +347,12 @@ def capture_plan(
     return {"state": state, "receipts": receipts}
 
 
+def load_optional_client(
+    request: Request, db: Session, owner: UUID
+) -> garmin_connect.GarminConnectClient | None:
+    return _optional_client(request, db, owner)
+
+
 def _optional_client(
     request: Request, db: Session, owner: UUID
 ) -> garmin_connect.GarminConnectClient | None:

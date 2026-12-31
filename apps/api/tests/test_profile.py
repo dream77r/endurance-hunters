@@ -93,3 +93,27 @@ def test_profile_telegram_identity(client, database, test_app):
     assert body["telegram_subject"] == "123456789"
     assert body["telegram_username"] == "runner_tg"
     assert body["display_name"] == "Иван"
+    assert body["timezone"] is None
+
+
+def test_profile_timezone_validation_and_persistence(client, signup):
+    _, headers = signup("profile-tz")
+    assert client.get(PROFILE, headers=headers).json()["timezone"] is None
+
+    saved = client.patch(PROFILE, headers=headers, json={"timezone": "  Europe/Moscow  "})
+    assert saved.status_code == 200
+    assert saved.json()["timezone"] == "Europe/Moscow"
+    assert client.get(PROFILE, headers=headers).json()["timezone"] == "Europe/Moscow"
+
+    for invalid in ("Mars/Olympus", "not-a-zone", "Europe/Moscow\x00", "x" * 65):
+        assert client.patch(PROFILE, headers=headers, json={"timezone": invalid}).status_code == 422
+
+    # Unrelated patch preserves timezone.
+    renamed = client.patch(PROFILE, headers=headers, json={"display_name": "Игорь"})
+    assert renamed.status_code == 200
+    assert renamed.json()["timezone"] == "Europe/Moscow"
+
+    # Empty string or None clears timezone.
+    cleared = client.patch(PROFILE, headers=headers, json={"timezone": "   "})
+    assert cleared.status_code == 200
+    assert cleared.json()["timezone"] is None

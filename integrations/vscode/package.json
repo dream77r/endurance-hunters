@@ -1,0 +1,37 @@
+{
+  "name": "endurance-hunters-workouts",
+  "displayName": "Endurance Hunters · ZWO",
+  "description": "%description%",
+  "version": "1.0.0",
+  "publisher": "endurance-hunters",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dream77r/endurance-hunters.git",
+    "directory": "integrations/vscode"
+  },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Visualization", "Other"],
+  "main": "./extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": { "supported": true }
+  },
+  "contributes": {
+    "commands": [{
+      "command": "enduranceHunters.previewZwo",
+      "title": "%preview%",
+      "category": "Endurance Hunters",
+      "icon": "$(graph)"
+    }],
+    "menus": {
+      "editor/title": [{
+        "command": "enduranceHunters.previewZwo",
+        "when": "resourceExtname == .zwo",
+        "group": "navigation"
+      }]
+    }
+  },
+  "scripts": { "test": "node --test test.cjs" },
+  "dependencies": { "saxes": "6.0.0" }
+}

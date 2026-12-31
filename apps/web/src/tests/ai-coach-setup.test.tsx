@@ -59,8 +59,8 @@ it("shows a plain-language one-link AI coach setup without raw developer JSON", 
   vi.stubGlobal("fetch", mockSettingsFetch());
 
   render(<SettingsIntegrationsPage hasSession />);
-  fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.advancedTitle") }));
-  fireEvent.click(screen.getByText(i18n.t("settings.starterTitle")));
+  fireEvent.click(screen.getByRole("tab", { name: i18n.t("settings.navAi") }));
+  fireEvent.click(screen.getByRole("tab", { name: i18n.t("settings.aiSubTabExternal") }));
 
   const urlField = await screen.findByDisplayValue("https://diary.example.org/api/mcp");
   expect(urlField).toBeInTheDocument();

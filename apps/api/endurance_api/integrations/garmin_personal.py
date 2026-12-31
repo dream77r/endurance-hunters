@@ -18,6 +18,7 @@ import httpx
 from pydantic import BaseModel, Field, FiniteFloat, ValidationError
 from sqlalchemy.orm import Session
 
+from endurance_api.integrations import garmin_files
 from endurance_api.integrations.garmin_reports import HealthReports, retry_after_seconds
 from endurance_api.integrations.open_wearables_sync import WorkoutReport
 from endurance_api.services import ingestion
@@ -336,7 +337,79 @@ def fetch(
         hrv_unavailable = True
     if reports is not None:
         reports.collect(oldest, read)
+        weights = reports.data.get("weight")
+    else:
+        weights = _read_weights(read, oldest, newest, prefer_range=False)
+    wellness.extend(garmin_files.extract_weight_rows(weights, oldest, newest))
     return wellness, activities, hrv_unavailable
+
+
+def _read_weights(
+    read: Callable[[str, dict], object],
+    oldest: date,
+    newest: date,
+    *,
+    prefer_range: bool,
+) -> object:
+    paths = (
+        (
+            f"/weight-service/weight/range/{oldest}/{newest}",
+            f"/weight-service/weight/all/{oldest}/{newest}",
+        )
+        if prefer_range
+        else (
+            f"/weight-service/weight/all/{oldest}/{newest}",
+            f"/weight-service/weight/range/{oldest}/{newest}",
+        )
+    )
+    for index, path in enumerate(paths):
+        try:
+            return read(path, {})
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in (401, 429):
+                raise
+            if exc.response.status_code in (400, 404) and index == 0:
+                continue
+            return None
+        except (httpx.RequestError, ValueError):
+            return None
+    return None
+
+
+def fetch_weights(
+    client: httpx.Client,
+    key: str,
+    oldest: date,
+    newest: date,
+    *,
+    token_cache: dict[str, tuple[str, float]] | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    pause_check: Callable[[], int | None] | None = None,
+    stop_check: Callable[[], bool] | None = None,
+    on_rate_limit: Callable[[int | None], None] | None = None,
+) -> list[dict[str, object]]:
+    """Fetch only weight measurements over [oldest, newest], chunked by 30 days."""
+    if oldest > newest:
+        return []
+    get = _authorized_get(
+        client, key, token_cache, pause_check, stop_check, on_rate_limit, sleep_fn=sleep_fn
+    )
+
+    def read(path: str, params: dict) -> object:
+        reply = get(path, params)
+        if reply.status_code == 204:
+            return None
+        reply.raise_for_status()
+        return reply.json()
+
+    rows: list[dict[str, object]] = []
+    cursor = oldest
+    while cursor <= newest:
+        chunk_end = min(newest, cursor + timedelta(days=29))
+        payload = _read_weights(read, cursor, chunk_end, prefer_range=True)
+        rows.extend(garmin_files.extract_weight_rows(payload, cursor, chunk_end))
+        cursor = chunk_end + timedelta(days=1)
+    return rows
 
 
 class ActivityType(BaseModel):
@@ -359,6 +432,22 @@ _METRICS = (
     "trainingStressScore",
     "intensityFactor",
     "activityTrainingLoad",
+    "averageHR",
+    "maxHR",
+    "averageSpeed",
+    "maxSpeed",
+    "elevationGain",
+    "elevationLoss",
+    "calories",
+    "averageRunningCadenceInStepsPerMinute",
+    "averageBikingCadenceInRevPerMinute",
+    "averageSwimCadenceInStrokesPerMinute",
+    "aerobicTrainingEffect",
+    "anaerobicTrainingEffect",
+    "vO2MaxValue",
+    "avgVerticalOscillation",
+    "avgGroundContactTime",
+    "avgStrideLength",
 )
 
 

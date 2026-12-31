@@ -11,7 +11,18 @@ from typing import Literal
 
 from endurance_api.services.knowledge import Locale as Locale
 from endurance_api.services.knowledge import load_cards
-
+from endurance_api.services.workout_templates import (
+    WORKOUT_TEMPLATES as WORKOUT_TEMPLATES,
+)
+from endurance_api.services.workout_templates import (
+    WorkoutTemplate as WorkoutTemplate,
+)
+from endurance_api.services.workout_templates import (
+    get_template as get_template,
+)
+from endurance_api.services.workout_templates import (
+    template_catalog as template_catalog,
+)
 Experience = Literal["beginner_lt_1y", "amateur_1_3y", "experienced_5y_plus"]
 Goal = Literal["endurance", "speed", "strength_power"]
 SeasonStructure = Literal["linear", "block", "reverse", "pyramid"]
@@ -214,7 +225,7 @@ COLLECTIONS: tuple[TrainingCollection, ...] = (
             "Низкокаденсные усилия и базовая силовая работа без потери аэробности.",
             "Low-cadence efforts and basic strength without losing aerobic fitness.",
         ),
-        workouts=("low_cadence_5x5", "hill_sprints_8x20", "gym_base_a"),
+        workouts=("low_cadence_5x5", "hill_sprints_8x20"),
         related_axes=("strength_power", "endurance"),
     ),
 )

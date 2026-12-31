@@ -9,6 +9,7 @@ use pyo3::prelude::*;
 use pyo3::{exceptions::PyValueError, types::PyBytes};
 use pythonize::{depythonize, pythonize};
 use serde::Serialize;
+pub mod compliance;
 pub mod exporters;
 pub mod fit_codec;
 pub mod physiology;
@@ -144,6 +145,84 @@ fn detect_intervals(
 ) -> PyResult<Bound<'_, PyAny>> {
     output(py, physiology::detect_intervals(&samples, threshold))
 }
+/// Compute peak mean values across caller-supplied contiguous 1 Hz windows in seconds.
+#[pyfunction]
+fn compute_mmp_curve(
+    py: Python<'_>,
+    samples: Vec<Option<f64>>,
+    windows_sec: Vec<usize>,
+) -> PyResult<Bound<'_, PyAny>> {
+    output(py, physiology::compute_mmp_curve(&samples, &windows_sec))
+}
+/// Compute seconds spent in 7 Coggan cycling power zones relative to FTP.
+#[pyfunction]
+fn compute_power_zones_7(
+    py: Python<'_>,
+    power_watts: Vec<Option<f64>>,
+    ftp_watts: Option<f64>,
+) -> PyResult<Bound<'_, PyAny>> {
+    output(
+        py,
+        physiology::compute_power_zones_7(&power_watts, ftp_watts),
+    )
+}
+/// Compute seconds spent in 5 heart-rate zones from LTHR or HRmax.
+#[pyfunction]
+fn compute_hr_zones_5(
+    py: Python<'_>,
+    heart_rate_bpm: Vec<Option<f64>>,
+    max_hr_bpm: Option<f64>,
+    threshold_hr_bpm: Option<f64>,
+) -> PyResult<Bound<'_, PyAny>> {
+    output(
+        py,
+        physiology::compute_hr_zones_5(&heart_rate_bpm, max_hr_bpm, threshold_hr_bpm),
+    )
+}
+/// Compute 4-week vs 12-week Efficiency Factor trend, personal band and verdict.
+#[pyfunction]
+fn compute_ef_trend<'py>(
+    py: Python<'py>,
+    points: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let points: Vec<physiology::EfPoint> = depythonize(points)?;
+    output(py, physiology::compute_ef_trend(&points))
+}
+/// Deterministic open-model estimate of FTP and Time-to-Exhaustion from MMP peaks.
+#[pyfunction(signature=(windows_sec,mmp_watts,confirmed_ftp_watts=None))]
+fn estimate_ftp_tte(
+    py: Python<'_>,
+    windows_sec: Vec<usize>,
+    mmp_watts: Vec<Option<f64>>,
+    confirmed_ftp_watts: Option<f64>,
+) -> PyResult<Bound<'_, PyAny>> {
+    output(
+        py,
+        physiology::estimate_ftp_tte(&windows_sec, &mmp_watts, confirmed_ftp_watts),
+    )
+}
+/// Evaluate step-by-step and overall compliance of a recorded workout against a planned profile.
+#[pyfunction(signature=(steps,samples,*,planned_duration_sec=None,actual_duration_sec=None,tolerance_pct=compliance::DEFAULT_TOLERANCE_PCT))]
+fn evaluate_workout_compliance<'py>(
+    py: Python<'py>,
+    steps: &Bound<'py, PyAny>,
+    samples: Vec<Option<f64>>,
+    planned_duration_sec: Option<u32>,
+    actual_duration_sec: Option<u32>,
+    tolerance_pct: f64,
+) -> PyResult<Bound<'py, PyAny>> {
+    let steps: Vec<compliance::PlannedComplianceStep> = depythonize(steps)?;
+    output(
+        py,
+        compliance::evaluate_workout_compliance(
+            &steps,
+            &samples,
+            planned_duration_sec,
+            actual_duration_sec,
+            tolerance_pct,
+        ),
+    )
+}
 
 /// Python-модуль `endurance_core`.
 #[pymodule]
@@ -161,6 +240,12 @@ fn endurance_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(compute_activity_metrics, m)?)?;
     m.add_function(wrap_pyfunction!(compute_pmc_series, m)?)?;
     m.add_function(wrap_pyfunction!(detect_intervals, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_mmp_curve, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_power_zones_7, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_hr_zones_5, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_ef_trend, m)?)?;
+    m.add_function(wrap_pyfunction!(estimate_ftp_tte, m)?)?;
+    m.add_function(wrap_pyfunction!(evaluate_workout_compliance, m)?)?;
     m.add("__version__", CORE_VERSION)?;
     Ok(())
 }

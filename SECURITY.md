@@ -2,7 +2,7 @@
 
 Private vulnerability reports — [security@endurance-hunters.org](mailto:security@endurance-hunters.org).
 
-[Русская версия](SECURITY.ru.md)
+[Русская версия](docs/ru/SECURITY.md)
 
 ## Supported versions
 

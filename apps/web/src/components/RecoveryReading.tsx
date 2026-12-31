@@ -19,6 +19,26 @@ function RangeScale({ low, high, today, description }: {
   </div>;
 }
 
+function InlineRangeBar({ low, high, today, warn }: {
+  low: number; high: number; today: number; warn: boolean;
+}) {
+  const start = Math.min(today, low);
+  const end = Math.max(today, high);
+  const position = (value: number) => start === end ? 50 : 8 + 84 * (value - start) / (end - start);
+  return (
+    <span aria-hidden="true" className="today-metric-spark">
+      <span
+        className="today-metric-spark-norm"
+        style={{ left: position(low) + "%", width: Math.max(4, position(high) - position(low)) + "%" }}
+      />
+      <span
+        className={warn ? "today-metric-spark-dot is-warn" : "today-metric-spark-dot"}
+        style={{ left: position(today) + "%" }}
+      />
+    </span>
+  );
+}
+
 export function RecoveryReading({ label, value, display, range, formatBound, minDays, variant = "tile" }: {
   label: string; value: number; display: string; range?: PersonalRange;
   formatBound: (value: number) => string; minDays?: number; variant?: "tile" | "row";
@@ -68,30 +88,31 @@ export function RecoveryReading({ label, value, display, range, formatBound, min
         <span aria-hidden="true">{above ? "↑ " : "↓ "}</span>
         <span>{t(above ? "morning.rangeAbove" : "morning.rangeBelow")}</span>
       </span>
-    : ready
-      ? <span className="today-metric-badge today-metric-badge-ok">{t("morning.rangeNormal")}</span>
-      : null;
+    : null;
 
   if (!range) {
     return <li className="today-metric-tile">
-      <div className="today-metric-top">
+      <div className="today-metric-main">
         <span className="today-metric-label">{label}</span>
+        <span className="today-metric-value">{display}</span>
       </div>
-      <div className="today-metric-value">{display}</div>
     </li>;
   }
 
   return <li className="today-metric-tile today-metric-tile-interactive">
     <details className="group/reading">
       <summary className="today-metric-summary">
-        <div className="today-metric-top">
+        <div className="today-metric-main">
           <span className="today-metric-label">{label}</span>
-          {badge}
+          <span className="today-metric-right">
+            <span className="today-metric-value">{display}</span>
+            {ready && <InlineRangeBar low={low} high={high} today={value} warn={above || below} />}
+            <span aria-hidden="true" className="today-metric-chevron transition-transform group-open/reading:rotate-90">›</span>
+          </span>
         </div>
-        <div className="today-metric-value">{display}</div>
         <div className="today-metric-foot">
           <span>{ready ? typical : t("morning.rangeForming")}</span>
-          <span aria-hidden="true" className="today-metric-chevron transition-transform group-open/reading:rotate-90">›</span>
+          {badge}
         </div>
       </summary>
       <div className="today-metric-scale">

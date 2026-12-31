@@ -1,0 +1,52 @@
+{
+  "name": "bb-plugin-endurance-hunters",
+  "version": "0.3.0",
+  "type": "module",
+  "keywords": [
+    "bb-plugin",
+    "running",
+    "cycling",
+    "triathlon",
+    "pace",
+    "watts-per-kg",
+    "race-planning",
+    "swimming",
+    "intervals",
+    "ftp"
+  ],
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "Endurance Hunters",
+    "description": "Plan race splits, calculate swim pace and cycling power, and build interval workouts in chat with 23 local calculators.",
+    "branding": {
+      "icon": "Timer"
+    },
+    "server": "./server.ts"
+  },
+  "bbMarketplace": {
+    "category": "utilities"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.3.4",
+    "better-sqlite3": "^13.0.3",
+    "cron-parser": "^5.5.0",
+    "hono": "^4.11.9",
+    "typescript": "^5.7.0"
+  },
+  "license": "AGPL-3.0-only",
+  "repository": "github:dream77r/endurance-hunters-tools",
+  "scripts": {
+    "build": "bb plugin build",
+    "test": "node --experimental-strip-types --test server.test.ts local.test.ts",
+    "typecheck": "tsc --noEmit"
+  }
+}

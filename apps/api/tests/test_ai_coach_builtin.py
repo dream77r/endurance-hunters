@@ -261,10 +261,16 @@ class _FakeDb:
 def test_builtin_tool_schemas_include_season_and_fact_tools_only_for_builtin_coach():
     openai_names = {tool["function"]["name"] for tool in llm._openai_tools()}
     anthropic_names = {tool["name"] for tool in llm._anthropic_tools()}
-    expected = {"create_season_plan", "save_athlete_fact", "update_athlete_fact"}
+    expected = {
+        "create_season_plan",
+        "update_season_plan",
+        "save_athlete_fact",
+        "update_athlete_fact",
+    }
     assert expected <= openai_names
     assert expected <= anthropic_names
     assert "create_season_plan" not in llm.TOOLS
+    assert "update_season_plan" not in llm.TOOLS
     assert "save_athlete_fact" not in llm.TOOLS
     assert "update_athlete_fact" not in llm.TOOLS
 
@@ -374,6 +380,100 @@ def test_create_season_plan_enforces_beginner_guardrails():
     assert db.flushed == 0
 
 
+def test_update_season_plan_updates_active_plan_in_place(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    owner = uuid4()
+    plan_id = uuid4()
+    captured: dict[str, Any] = {}
+    monkeypatch.setattr(llm, "today_utc", lambda: date(2026, 12, 18))
+    monkeypatch.setattr(
+        llm.ai_starter_kit,
+        "guide",
+        lambda *_a, **_kw: {"plan": {"id": str(plan_id)}},
+    )
+
+    def fake_update_plan(
+        db: Any, owner_id: UUID, pid: UUID, **kwargs: Any
+    ) -> MacroCycle:
+        captured.update({"db": db, "owner_id": owner_id, "plan_id": pid, **kwargs})
+        now = datetime.now(UTC)
+        return MacroCycle(
+            id=pid,
+            owner_id=owner_id,
+            name="Base",
+            goal="endurance",
+            experience=kwargs["experience"],
+            season_structure="linear",
+            intensity_distribution="polarized_80_20",
+            workout_focus="endurance",
+            start_date=date(2026, 6, 22),
+            end_date=date(2027, 1, 10),
+            created_at=now,
+            updated_at=now,
+        )
+
+    monkeypatch.setattr(llm.planning, "update_plan", fake_update_plan)
+    db = _FakeDb()
+    result = llm.run_coach_tool(
+        db,  # type: ignore[arg-type]
+        owner,
+        "update_season_plan",
+        {"experience": "experienced_5y_plus"},
+        [],
+    )
+    assert result["id"] == str(plan_id)
+    assert result["experience"] == "experienced_5y_plus"
+    assert captured["owner_id"] == owner
+    assert captured["plan_id"] == plan_id
+    assert captured["experience"] == "experienced_5y_plus"
+    assert db.flushed == 1
+
+
+def test_update_season_plan_handles_missing_and_guardrail_block(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    owner = uuid4()
+    db = _FakeDb()
+    monkeypatch.setattr(
+        llm.ai_starter_kit,
+        "guide",
+        lambda *_a, **_kw: {"plan": None},
+    )
+    missing = llm.run_coach_tool(
+        db,  # type: ignore[arg-type]
+        owner,
+        "update_season_plan",
+        {"experience": "experienced_5y_plus"},
+        [],
+    )
+    assert "error" in missing
+    assert db.flushed == 0
+
+    def fake_blocked(*_a: Any, **_kw: Any) -> MacroCycle:
+        from endurance_api.services import guardrails
+
+        violations = guardrails.authoring_violations(
+            "beginner_lt_1y", "block", "norwegian_threshold"
+        )
+        raise llm.planning.GuardrailBlocked(violations)
+
+    monkeypatch.setattr(llm.planning, "update_plan", fake_blocked)
+    blocked = llm.run_coach_tool(
+        db,  # type: ignore[arg-type]
+        owner,
+        "update_season_plan",
+        {"plan_id": str(uuid4()), "experience": "beginner_lt_1y"},
+        [],
+    )
+    assert blocked["error"] == "Guardrail blocked"
+    assert {item["code"] for item in blocked["violations"]} == {
+        "block_periodization_requires_experience",
+        "norwegian_threshold_requires_experience",
+    }
+    assert db.flushed == 0
+
+
 def test_save_athlete_fact_stores_trimmed_answer(monkeypatch: pytest.MonkeyPatch):
     owner = uuid4()
     fact_id = uuid4()
@@ -449,8 +549,10 @@ def test_system_prompt_adds_onboarding_only_without_active_plan(
         assert "propose_plan_diff" in prompt
         assert "3–4" in prompt
     assert "онбординг" in ru_prompt
+    assert "стаж" in ru_prompt.lower()
     assert "не называй и не намекай" in ru_prompt
     assert "onboarding" in en_prompt
+    assert "experience" in en_prompt.lower()
     assert "STRICT CONFIDENTIALITY RULE" in en_prompt
 
     monkeypatch.setattr(
@@ -464,6 +566,9 @@ def test_system_prompt_adds_onboarding_only_without_active_plan(
         assert "save_athlete_fact" not in prompt
         assert "create_season_plan" not in prompt
         assert "3–4" not in prompt
+        assert "update_season_plan" in prompt
+    assert "Календарь → Стаж" in ru_active
+    assert "Calendar → Experience" in en_active
 
 
 def test_openai_loop_sends_provider_headers(monkeypatch: pytest.MonkeyPatch):
@@ -1066,3 +1171,164 @@ def test_system_prompt_requires_text_agreement_before_propose_plan_diff(
     assert "ONLY after the athlete explicitly confirms" in en_prompt
     assert "immediately propose the first week" not in en_prompt
     assert "immediately propose" not in llm.BUILTIN_COACH_TOOLS["create_season_plan"][0]
+
+
+def test_run_coach_tool_catches_guardrail_blocked_for_propose_plan_diff(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from endurance_api.services import guardrails
+
+    owner = uuid4()
+    db = _FakeDb()
+    monkeypatch.setattr(llm.ai_proposals.PROPOSAL, "validate_python", lambda args: args)
+
+    def _load_jump(*_a: Any, **_kw: Any):
+        violation = guardrails.weekly_load_violation(105.0, 490.0)
+        assert violation is not None
+        raise llm.planning.GuardrailBlocked([violation])
+
+    monkeypatch.setattr(llm.ai_proposals, "propose_for_owner", _load_jump)
+    blocked = llm.run_coach_tool(db, owner, "propose_plan_diff", {}, [])  # type: ignore[arg-type]
+    assert "Guardrail blocked" in blocked["error"]
+    assert "override=true" in blocked["error"]
+    assert "override_reason" in blocked["error"]
+    assert blocked["violations"][0]["code"] == "weekly_load_jump_over_12_percent"
+
+    def _beginner(*_a: Any, **_kw: Any):
+        violations = guardrails.authoring_violations(
+            "beginner_lt_1y", "block", "norwegian_threshold"
+        )
+        raise llm.planning.GuardrailBlocked(violations)
+
+    monkeypatch.setattr(llm.ai_proposals, "propose_for_owner", _beginner)
+    blocked_exp = llm.run_coach_tool(db, owner, "propose_plan_diff", {}, [])  # type: ignore[arg-type]
+    assert "Guardrail blocked" in blocked_exp["error"]
+    assert "update_season_plan" in blocked_exp["error"]
+    assert {item["code"] for item in blocked_exp["violations"]} == {
+        "block_periodization_requires_experience",
+        "norwegian_threshold_requires_experience",
+    }
+
+
+def test_run_openai_loop_localizes_step_exhaustion_reply(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    import httpx
+
+    owner = uuid4()
+    step = 0
+
+    class FakeClient:
+        def __init__(self, **_kw: Any) -> None:
+            pass
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *_a: Any) -> None:
+            pass
+
+        def post(self, *_args: Any, **_kwargs: Any) -> httpx.Response:
+            nonlocal step
+            step += 1
+            return httpx.Response(
+                200,
+                json={
+                    "usage": {"prompt_tokens": 20, "completion_tokens": 10},
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": "",
+                                "tool_calls": [
+                                    {
+                                        "id": f"call-{step}",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "propose_plan_diff",
+                                            "arguments": "{}",
+                                        },
+                                    }
+                                ],
+                            }
+                        }
+                    ],
+                },
+            )
+
+    def fake_tool(
+        _db: Any,
+        _owner: UUID,
+        _name: str,
+        _args: dict[str, Any],
+        created: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        proposal = {"id": "p-1", "summary": "plan_week", "status": "pending"}
+        created.append(proposal)
+        return proposal
+
+    monkeypatch.setattr(llm.httpx, "Client", FakeClient)
+    monkeypatch.setattr(llm, "run_coach_tool", fake_tool)
+
+    result = llm._run_openai_loop(
+        None,  # type: ignore[arg-type]
+        owner,
+        base_url="https://opencode.ai/zen/go/v1",
+        api_key="sk-test",
+        model="deepseek-v4.1-flash",
+        system="sys",
+        messages=[{"role": "user", "content": "Собери неделю"}],
+        provider_id="opencode_go",
+        locale="ru",
+    )
+
+    assert len(result.proposals) == llm.COACH_MAX_STEPS
+    assert result.reply != "Done."
+    assert "черновик" in result.reply.lower()
+
+
+def test_system_prompt_and_error_hint_use_valid_workout_dsl_examples(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from endurance_api.services import workout_dsl
+
+    monkeypatch.setattr(
+        llm.ai_starter_kit,
+        "guide",
+        lambda *_a, **_kw: {
+            "has_active_plan": True,
+            "reference_date": "2026-12-26",
+            "experience": "experienced_5y_plus",
+            "goal": "endurance",
+            "axes": {},
+            "thresholds": {"ftp_watts": 230},
+            "plan": {"id": "p-1"},
+        },
+    )
+    monkeypatch.setattr(llm, "visible_facts", lambda *_a, **_kw: [])
+    ru_prompt = llm._system_prompt(object(), uuid4(), "ru", None)  # type: ignore[arg-type]
+    en_prompt = llm._system_prompt(object(), uuid4(), "en", None)  # type: ignore[arg-type]
+
+    for prompt in (ru_prompt, en_prompt):
+        assert "15m Z1 + 3x" not in prompt
+        assert "3x(10m Z4 + 5m Z1)" not in prompt
+        assert "3x(10m Z4 / 5m Z1)" in prompt
+
+    monkeypatch.setattr(llm.ai_proposals.PROPOSAL, "validate_python", lambda args: args)
+
+    def _bad_dsl(*_a: Any, **_kw: Any):
+        raise workout_dsl.WorkoutDslError("unknown target")
+
+    monkeypatch.setattr(llm.ai_proposals, "propose_for_owner", _bad_dsl)
+    res = llm.run_coach_tool(None, uuid4(), "propose_plan_diff", {}, [])  # type: ignore[arg-type]
+    assert "15m Z1 + 3x" not in res["error"]
+    assert "3x(10m Z4 + 5m Z1)" not in res["error"]
+    assert "3x(10m Z4 / 5m Z1)" in res["error"]
+    assert "not '+'" in res["error"]
+    parsed = workout_dsl.parse_workout(
+        "15m Z1\n3x(10m Z4 / 5m Z1)\n10m Z1",
+        "cycling",
+        workout_dsl.Thresholds(ftp_watts=230),
+    )
+    assert parsed.duration_sec == 4200
+

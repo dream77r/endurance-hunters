@@ -31,6 +31,11 @@ from endurance_api.routers import (
     athlete_facts,
     calendar,
     card_discussion,
+    community,
+    community_groups,
+    community_hub,
+    community_records,
+    feedback,
     integrations,
     oauth,
     planning,
@@ -41,7 +46,7 @@ from endurance_api.routers import (
     state_window,
     tokens,
 )
-from endurance_api.services import worker_queue
+from endurance_api.services import community_sync, feedback_notify, worker_queue
 from endurance_api.services.garmin_details import run_detail_due
 from endurance_api.services.garmin_schedule import (
     run_activity_due,
@@ -53,6 +58,7 @@ GATEWAY_PREFIXES = ("/api/v1/tokens", "/api/v1/ai/", "/api/v1/oauth/", "/api/mcp
 
 PRIVATE_PREFIXES = (
     *GATEWAY_PREFIXES,
+    "/api/v1/community",
     "/api/v1/athletes/",
     "/api/v1/auth/",
     "/api/v1/activities",
@@ -72,6 +78,8 @@ PRIVATE_PREFIXES = (
     "/api/v1/achievements",
     "/api/v1/coaches/",
     "/api/v1/waitlist",
+    "/api/v1/feedback",
+    "/api/v1/admin/feedback",
 )
 
 _PUBLIC_SHOWCASE = re.compile(r"^/api/v1/coaches/[^/]+/showcase$")
@@ -80,6 +88,7 @@ _PUBLIC_SHOWCASE = re.compile(r"^/api/v1/coaches/[^/]+/showcase$")
 def _social_input_path(path: str) -> bool:
     if path.startswith(
         (
+            "/api/v1/community",
             "/api/v1/privacy-zones",
             "/api/v1/social/",
             "/api/v1/clubs",
@@ -135,6 +144,12 @@ def create_app(
             worker.start()
 
         schedulers: list[threading.Thread] = []
+        if community_sync.destination(config):
+            delivery = threading.Thread(
+                target=community_sync.worker, args=(app, stop), name="community-sync"
+            )
+            delivery.start()
+            schedulers.append(delivery)
         if (config.garmin_personal_owner or config.garmin_personal_allow_all) and (
             config.garmin_vault_key
         ):
@@ -169,6 +184,7 @@ def create_app(
     app.state.engine = engine
     app.state.archive = build_archive_store(config)
     # Tests inject an httpx transport; production uses real HTTPS to intervals.icu.
+    app.state.community_transport = None
     app.state.intervals_transport = None
     app.state.garmin_transport = None
     app.state.garmin_tokens = {}
@@ -179,6 +195,7 @@ def create_app(
     app.state.wearables_transport = None
     app.state.send_verification = partial(email.send_verification, config)
     app.state.send_otp_email = partial(email.send_otp_email, config)
+    app.state.notify_feedback = feedback_notify.notify_feedback
     app.state.telegram_keys = telegram.TelegramJWKClient(telegram.JWKS_URI, timeout=5)
     for router in (email.router, passkeys.router, telegram.router):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(signing_key)])
@@ -194,13 +211,21 @@ def create_app(
     app.include_router(state_window.router, prefix="/api/v1")
     app.include_router(planning.router, prefix="/api/v1")
     app.include_router(social.router, prefix="/api/v1")
+    app.include_router(community.router, prefix="/api/v1")
+    app.include_router(community_groups.router, prefix="/api/v1")
+    app.include_router(community_records.router, prefix="/api/v1")
+    if config.community_hub:
+        app.include_router(community_hub.router, prefix="/api/v1")
+        app.include_router(community_groups.hub_router, prefix="/api/v1")
+        app.include_router(community_records.hub_router, prefix="/api/v1")
     app.include_router(pods.router, prefix="/api/v1")
     app.include_router(public_beta.router, prefix="/api/v1")
     app.include_router(card_discussion.router, prefix="/api/v1")
     app.include_router(ai_coach.router, prefix="/api/v1")
+    app.include_router(feedback.router, prefix="/api/v1")
 
     @app.middleware("http")
-    async def cache_control(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    async def response_headers(request: Request, call_next: RequestResponseEndpoint) -> Response:
         private = _private_path(request)
         try:
             response = await call_next(request)
@@ -218,6 +243,15 @@ def create_app(
             )
         if private:
             response.headers["Cache-Control"] = "no-store"
+        # Both FastAPI auth failures and JSON-RPC scope errors need the same discovery URL.
+        if request.url.path == "/api/mcp" or request.url.path.startswith("/api/v1/ai/context/"):
+            challenge = response.headers.get("WWW-Authenticate")
+            if challenge:
+                metadata = oauth.issuer(request) + oauth.MCP_METADATA
+                separator = " " if challenge == "Bearer" else ", "
+                response.headers["WWW-Authenticate"] = (
+                    f'{challenge}{separator}resource_metadata="{metadata}"'
+                )
         return response
 
     @app.exception_handler(RequestValidationError)

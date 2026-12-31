@@ -1,6 +1,6 @@
 # Contributor License Agreement (CLA)
 
-[Русская версия](CLA.ru.md)
+[Русская версия](docs/ru/CLA.md)
 
 **Project:** Endurance Hunters · `https://github.com/dream77r/endurance-hunters`
 **Project Owner:** the copyright holder of the `dream77r` repository (the "Owner").

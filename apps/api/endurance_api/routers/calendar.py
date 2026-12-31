@@ -39,6 +39,7 @@ from endurance_api.services import (
     intervals_bridge,
     intervals_connection,
     planning,
+    workout_compliance,
     workout_dsl,
 )
 from endurance_api.services.methodology_catalog import Locale
@@ -49,6 +50,7 @@ from endurance_api.services.workout_matching import (
     load_choices,
     match_overrides,
     match_workouts,
+    morning_query,
     plan_query,
 )
 
@@ -178,6 +180,7 @@ def week(
     timezone: str = "UTC",
     athlete_id: UUID | None = None,
     plan_id: UUID | None = None,
+    include_compliance: bool = False,
 ):
     owner = athlete_id or actor
     role = calendar_role(db, actor, owner)
@@ -258,6 +261,17 @@ def week(
     activities = db.scalars(query.order_by(Activity.start_at, Activity.id)).all()
     overrides = match_overrides(choices)
     matches = match_workouts(sessions, activities, zone, overrides)
+    session_by_id = {w.id: w for w in sessions}
+    activity_by_id = {a.id: a for a in activities}
+    compliance_by_workout: dict[UUID, dict] = {}
+    if include_compliance:
+        for w_row in planned.get(day, []):
+            w_id = w_row["id"]
+            a_id = matches.get(w_id)
+            if a_id is not None and w_id in session_by_id and a_id in activity_by_id:
+                compliance_by_workout[w_id] = workout_compliance.evaluate_session_compliance(
+                    db, session_by_id[w_id], activity_by_id[a_id]
+                )
     for a in activities:
         if a.start_at is not None:
             actual.setdefault(a.start_at.astimezone(zone).date(), []).append(
@@ -266,18 +280,28 @@ def week(
                     "name": a.name,
                     "sport": a.sport,
                     "duration_sec": a.duration_sec,
+                    "distance_m": a.distance_m,
                     **({"time": a.start_at.astimezone(zone).strftime("%H:%M")}
                        if role == "owner" else {}),
                 }
             )
     settings = request.app.state.settings
     garmin = titles_by_day(
-        db, settings.garmin_personal_enabled_for(actor), actor, owner, monday, sunday
+        db, settings.garmin_personal_enabled_for(actor), actor, owner, monday, sunday,
+        local=lambda: (
+            (day, row["name"]) for day, rows in planned.items()
+            for row in rows if row["status"] != "skipped"
+        ),
     )
     dates = [monday + timedelta(days=n) for n in range(7)]
     return {
-        "plan": {"id": plan.id, "name": plan.name, "start": plan.start_date,
-                 "end": plan.end_date} if plan else None,
+        "plan": {
+            "id": plan.id,
+            "name": plan.name,
+            "start": plan.start_date,
+            "end": plan.end_date,
+            "experience": plan.experience,
+        } if plan else None,
         "role": role,
         "owner": owner,
         "blocks": blocks,
@@ -288,8 +312,16 @@ def week(
                 "garmin_events": garmin.get(d, []),
                 "actual": actual.get(d, []),
                 "matches": [
-                    {"workout_id": w["id"], "activity_id": matches[w["id"]],
-                     **({"manual": True} if w["id"] in overrides else {})}
+                    {
+                        "workout_id": w["id"],
+                        "activity_id": matches[w["id"]],
+                        **({"manual": True} if w["id"] in overrides else {}),
+                        **(
+                            {"compliance": compliance_by_workout[w["id"]]}
+                            if w["id"] in compliance_by_workout
+                            else {}
+                        ),
+                    }
                     for w in planned.get(d, []) if w["id"] in matches
                 ],
             }
@@ -856,12 +888,7 @@ def edit(
 @router.get("/sessions")
 def own_sessions(actor: Actor, db: DB, day: Annotated[date, Query(alias="date")]):
     workouts = db.scalars(
-        select(PlannedWorkout)
-        .where(
-            PlannedWorkout.owner_id == actor,
-            PlannedWorkout.scheduled_date == day,
-            PlannedWorkout.status == "planned",
-        )
+        morning_query(actor, day)
         .order_by(PlannedWorkout.created_at, PlannedWorkout.id)
     )
     return [

@@ -7,6 +7,54 @@ import sys
 from pathlib import PurePosixPath
 
 REVIEWED = {
+    "integrations/claude/.claude-plugin/icon.png": (
+        "73b971e4210372204c41b54584b45fd09e6a84e384744d39011d543e79d05103"
+    ),
+    "apps/web/public/preview-ru.png": (
+        "8443a0af8e6223b9dd07d0d5c75c7c43509a6e2bfffc7b739c4a7ea46ed51244"
+    ),
+    "apps/web/public/preview-en.png": (
+        "63296112be376bb6e50e85eb1d763163e32f25241d858798cb7faa5eb8be83ae"
+    ),
+    "docs/screenshots/analytics-en.png": (
+        "5d62f9e9fc3dade80af5410da8b680f9a2f9403630151d48b2fa1f84e01c2f8a"
+    ),
+    "docs/screenshots/analytics-ru.png": (
+        "6f60d948e78ff8c382976c28661e43b74c1801ebb58d56f694bf1779596aa87e"
+    ),
+    "docs/screenshots/calendar-en.png": (
+        "7f27d343a866134c0a7498593e1c48eb2ca1ea97558958cef737f241293fa793"
+    ),
+    "docs/screenshots/calendar-ru.png": (
+        "b5000fea946211df230d70fd332f0e2ef613368a60703bdedc59bebfe4ad2ff4"
+    ),
+    "docs/screenshots/my-morning-en.png": (
+        "a28fed594691ed1093f9e7d467051aea42c3d590b0edb3fb2f239e7798472916"
+    ),
+    "docs/screenshots/my-morning-ru.png": (
+        "681d82411ab3774b7471362add67997b18d1fb4d238229282945a41125668a24"
+    ),
+    "docs/screenshots/rhythm-desktop-ru.png": (
+        "8a0deb8aee77d0d161a873fea2b39f37d4dac56eb4a3f0b47f9d00f7501bafb8"
+    ),
+    "docs/screenshots/rhythm-email-en.png": (
+        "fae9c15e428170035e1d8b1b2f5b3f3f730249dd9610fa83fe7a72d060b8468f"
+    ),
+    "docs/screenshots/rhythm-email-ru.png": (
+        "0c2a7b8296c166699204c465026046485dfde5dfb1626fed09d3e5e362efab4c"
+    ),
+    "docs/screenshots/rhythm-invite-preview-ru.png": (
+        "4521705c3b51c58f322cea5e5444d8d4effc79538dbd84ed60f7d7c768708776"
+    ),
+    "docs/screenshots/rhythm-mobile-ru.png": (
+        "21cce0bbce1d0e5c67d59fc49238d3d85d8d469f57652c60ff5449f0b84aaddb"
+    ),
+    "docs/screenshots/rhythm-poster-ru.png": (
+        "9d8543bedf11c04db3c7cb8c37f503c85302402cb20eb8ed60ac7ef2efb3ba2d"
+    ),
+    "docs/screenshots/rhythm-table-ru.png": (
+        "e7f854513577feb7dc229dbb98aa7820b8b1016980d64aa915327d92df5fb6d0"
+    ),
     "apps/api/tests/fixtures/run_relative.fit": (
         "ae893718b2d2ece417e74b272b78ed648e5346ce8de1722b04ac06110aeddcdd"
     ),

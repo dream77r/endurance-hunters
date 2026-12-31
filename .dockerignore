@@ -28,6 +28,7 @@ data/
 .env
 .env.*
 !.env.example
+/ee/
 
 # Unreviewed research never enters the build context.
 knowledge/inbox/

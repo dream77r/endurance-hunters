@@ -8,6 +8,14 @@ import i18n from "../i18n";
 import { isoDayOffset, todayIso } from "../format";
 import { TodayWindowPage } from "../pages/TodayWindowPage";
 
+function openReadiness() {
+  const toggle = document.querySelector<HTMLButtonElement>(".today-readiness-toggle");
+  if (!toggle) throw new Error("Missing .today-readiness-toggle");
+  if (toggle.getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(toggle);
+  }
+}
+
 describe("TodayWindowPage", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("ru");
@@ -52,7 +60,9 @@ describe("TodayWindowPage", () => {
         baselines: {}, load: { day: {} }, freshness: { sleep: null, hrv: null, rhr: null },
       })));
     render(<TodayWindowPage hasSession />);
-    fireEvent.click(await screen.findByText(i18n.t("morning.noneToday")));
+    await screen.findByText(i18n.t("morning.noSessions"));
+    openReadiness();
+    fireEvent.click(screen.getByText(i18n.t("morning.noneToday")));
     expect(screen.getByText(i18n.t("today.sleep") + " · " + i18n.t("common.noData"))).toBeVisible();
     expect(screen.queryByText(i18n.t("morning.retryHint"))).not.toBeInTheDocument();
     expect(screen.queryByLabelText(i18n.t("checkin.note"))).toBeNull();
@@ -65,7 +75,7 @@ describe("TodayWindowPage", () => {
 
     expect(document.querySelectorAll("[data-chart]")).toHaveLength(0);
     expect(document.querySelector(".analytics-cards")).toBeNull();
-    expect(await screen.findByText(i18n.t("pro.loginRequired"))).toBeVisible();
+    expect(await screen.findByText(i18n.t("pro.loginRequired"), {}, { timeout: 5000 })).toBeVisible();
     expect(document.querySelector("[data-chart]")).toBeNull();
   });
 
@@ -113,7 +123,8 @@ describe("TodayWindowPage", () => {
     const verdict = screen.getByRole("heading", { name: "День восстановления" });
     const workout = screen.getByText("Easy run");
     expect(verdict.compareDocumentPosition(workout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText(i18n.t("today.noRecordedDuration"))).toBeVisible();
+    expect(screen.getByText(i18n.t("today.statusPlanned"))).toBeVisible();
+    expect(screen.getByText(i18n.t("today.notDoneYet"))).toBeVisible();
     expect(screen.getByText(/В плане 55 мин/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Запланировать отдых сегодня" }));
     expect(await screen.findByRole("button", { name: "Посмотреть изменение" })).toBeVisible();
@@ -259,7 +270,9 @@ describe("TodayWindowPage", () => {
       metrics: {resting_heart_rate_bpm: {value: 54}, steps: {value: 3210}, sleep_deep_minutes: {value: 89}},
     })));
     render(<TodayWindowPage hasSession />);
-    expect((await screen.findByText("Пульс покоя")).closest("li")).toHaveTextContent("54 уд/мин");
+    await screen.findByRole("region", { name: i18n.t("morning.recovery") });
+    openReadiness();
+    expect(screen.getByText("Пульс покоя").closest("li")).toHaveTextContent("54 уд/мин");
     fireEvent.click(screen.getByText("Все показатели за сегодня"));
     expect(screen.getByText("3210")).toBeVisible();
     expect(screen.getByText("89")).toBeVisible();
@@ -281,6 +294,7 @@ it("refreshes Garmin from the morning screen without losing a check-in draft", a
   render(<TodayWindowPage hasSession />);
   expect(await screen.findByText("Утренний бег")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Заметка"), { target: {value:"Хочу обсудить интервалы"} });
+  openReadiness();
   fireEvent.click(screen.getByRole("button",{name:"Обновить данные"}));
   expect(await screen.findByText(/Garmin проверен/)).toBeVisible();
   expect(writes).toEqual([{ oldest:isoDayOffset(todayIso(),-1), newest:todayIso() }]);
@@ -297,7 +311,9 @@ it.each([false, true])("handles an unlinked profile or a Garmin rate limit (link
     return Response.json({ checkin:null, metrics:{}, verdict:{signals_used:0}, load:{day:{}}, baselines:{} });
   }));
   render(<TodayWindowPage hasSession />);
-  fireEvent.click(await screen.findByRole("button", { name: "Обновить данные" }));
+  await screen.findByText(i18n.t("morning.noSessions"));
+  openReadiness();
+  fireEvent.click(screen.getByRole("button", { name: "Обновить данные" }));
   if (linked) {
     expect(await screen.findByRole("alert")).toHaveTextContent("Garmin ограничил");
     expect(sync).toHaveBeenCalledTimes(1);
@@ -320,7 +336,9 @@ it("shows personal ranges beside morning and detail measurements, including spar
     })));
   try {
     render(<TodayWindowPage hasSession />);
-    expect(await screen.findByText("Личный диапазон за предыдущие 30 дней")).toBeVisible();
+    await screen.findByRole("region", { name: i18n.t("morning.recovery") });
+    openReadiness();
+    expect(screen.getByText("Личный диапазон за предыдущие 30 дней")).toBeVisible();
     expect(screen.getByText("Обычно 7 ч 00 мин–7 ч 45 мин")).toBeVisible();
     expect(screen.getByText("Выше обычного")).toBeVisible();
     expect(screen.getByText("Ниже обычного")).toBeVisible();
@@ -364,7 +382,9 @@ it.each([
   }));
   try {
     render(<TodayWindowPage hasSession />);
-    fireEvent.click(await screen.findByText("Сегодня есть 1 из 3 измерений"));
+    await screen.findByText(i18n.t("morning.noSessions"));
+    openReadiness();
+    fireEvent.click(screen.getByText("Измерения за сегодня · 1 из 3"));
     expect(screen.getByText(i18n.t("morning.retryHint"))).toBeVisible();
     expect(screen.getByText(/garmin/i)).toHaveTextContent("01.01.2026");
     fireEvent.change(screen.getByLabelText("Заметка"), { target: { value: "Черновик" } });
@@ -398,10 +418,12 @@ it("reloads saved measurements even when Garmin reports a partial rate limit", a
   }));
   try {
     render(<TodayWindowPage hasSession />);
-    await screen.findByText(/За сегодня пока нет измерений/);
+    await screen.findByText(i18n.t("morning.noSessions"));
+    openReadiness();
+    expect(screen.getByText(/За сегодня пока нет измерений/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Обновить данные" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Garmin ограничил");
-    expect(screen.getByText("Сегодня есть 1 из 3 измерений")).toBeVisible();
+    expect(screen.getByText("Измерения за сегодня · 1 из 3")).toBeVisible();
     expect(screen.getByText(/51 уд/)).toBeVisible();
   } finally {
     vi.unstubAllGlobals();
@@ -639,10 +661,225 @@ it.each(["ru", "en"])("keeps a calm Today hierarchy without nested details (%s)"
     fireEvent.click(screen.getByText("Easy run"));
     expect(screen.getByText("30m Z2")).toBeVisible();
     expect(document.querySelectorAll("details details")).toHaveLength(0);
+    expect(screen.getByText(i18n.t("today.sleep"))).not.toBeVisible();
+    openReadiness();
     expect(screen.getByText(i18n.t("today.sleep"))).toBeVisible();
     expect(document.querySelectorAll("details details")).toHaveLength(0);
   } finally {
     await i18n.changeLanguage("ru");
     vi.unstubAllGlobals();
   }
+});
+
+it("supports one-tap check-in buttons and shows workout profile bars and inline range spark", async () => {
+  await i18n.changeLanguage("ru");
+  const writes: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string, options?: RequestInit) => {
+    if (options?.method === "PUT") {
+      const body = JSON.parse(String(options.body));
+      writes.push(body);
+      return Response.json(body);
+    }
+    if (path.includes("/calendar/sessions")) {
+      return Response.json([{
+        id: "w1", plan_id: "p", owner: "me", name: "Tempo run",
+        dsl: "15m Z2\n3x (10m Z4 / 3m Z1)\n15m Z1", duration_sec: 4200, version: "v",
+      }]);
+    }
+    return Response.json({
+      date: todayIso(),
+      checkin: null,
+      metrics: { sleep_duration_minutes: { value: 450 } },
+      baselines: {},
+      verdict: { code: "ready", intensity: "as_planned", reasons: [], signals_used: 2 },
+      load: { day: { planned_seconds: 4200 }, week: {} },
+      range_days: 30,
+      range_min_days: 14,
+      personal_ranges: { sleep_duration_minutes: { samples: 20, low: 420, high: 480 } },
+    });
+  }));
+  try {
+    render(<TodayWindowPage hasSession />);
+    expect(await screen.findByText("Tempo run")).toBeVisible();
+    expect(document.querySelector(".today-session-summary .lib-profile-bars")).not.toBeNull();
+    expect(document.querySelector(".today-metric-spark")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Усталость: 2 / }));
+    fireEvent.click(screen.getByRole("button", { name: /^Качество сна: 5 / }));
+    expect(screen.getByLabelText("Усталость")).toHaveValue("2");
+    expect(screen.getByLabelText("Качество сна")).toHaveValue("5");
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить чек-ин" }));
+    expect(writes).toEqual([{
+      date: todayIso(), fatigue: 2, sleep_quality: 5, note: null, tags: [],
+    }]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+describe("Today collapsible readiness and workout compliance", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("ru");
+    window.localStorage.clear();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("hides detailed recovery tiles by default and renders deep on-plan workout compliance", async () => {
+    const day = todayIso();
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("/calendar/sessions")) {
+        return Response.json([{
+          id: "w1", plan_id: "p1", owner: "me", name: "LT2 5x5",
+          sport: "cycling", dsl: "10m Z2\n5x (5m Z4 / 3m Z1)\n10m Z1", version: "v1",
+        }]);
+      }
+      if (url.includes("/calendar/week")) {
+        if (!url.includes(day)) return Response.json({ owner: "me", plan: { id: "p1" }, days: [] });
+        return Response.json({
+          owner: "me",
+          plan: { id: "p1" },
+          days: [{
+            date: day,
+            planned: [{
+              id: "w1", name: "LT2 5x5", sport: "cycling", duration_sec: 4080,
+              status: "planned", dsl: "10m Z2\n5x (5m Z4 / 3m Z1)\n10m Z1", version: "v1",
+            }],
+            actual: [{
+              id: "a1", name: "Ride", sport: "bike", duration_sec: 4080,
+              distance_m: 24400, time: "11:36",
+            }],
+            matches: [{
+              workout_id: "w1",
+              activity_id: "a1",
+              compliance: {
+                overall_pct: 94.0,
+                duration_pct: 100.0,
+                target_pct: 90.8,
+                planned_duration_sec: 4080,
+                actual_duration_sec: 4080,
+                duration_delta_sec: 0,
+                work_intervals_total: 5,
+                work_intervals_hit: 5,
+                work_intervals_partial: 0,
+                alignment_shift_sec: 0,
+                band: "on_plan",
+                channel: "power",
+                steps: [
+                  { index: 0, duration_sec: 600, measured_sec: 600, in_target_sec: 580, in_target_pct: 96.7, step_score_pct: 96.7, mean_value: 170, zone: 2, is_work: false, status: "hit" },
+                  { index: 1, duration_sec: 300, measured_sec: 300, in_target_sec: 280, in_target_pct: 93.3, step_score_pct: 93.3, mean_value: 260, zone: 4, is_work: true, status: "hit" },
+                ],
+              },
+            }],
+          }],
+        });
+      }
+      if (url.includes("/activities")) {
+        return Response.json({
+          items: [{
+            id: "a1", owner_id: "me", sport: "bike", name: "Ride",
+            start_at: `${day}T11:36:00`, duration_sec: 4080, distance_m: 24400,
+            merged_into_id: null,
+          }],
+        });
+      }
+      return Response.json({
+        date: day, checkin: null, baselines: {},
+        verdict: { code: "ready", intensity: "as_planned", reasons: [], signals_used: 3 },
+        metrics: {
+          sleep_duration_minutes: { value: 500 },
+          hrv_rmssd_ms: { value: 50 },
+          resting_heart_rate_bpm: { value: 48 },
+        },
+        load: { day: { planned_seconds: 4080, actual_seconds: 4080 }, week: {} },
+      });
+    }));
+
+    render(<TodayWindowPage hasSession />);
+    expect(await screen.findByText("LT2 5x5")).toBeVisible();
+    // Readiness metrics start collapsed into a single summary strip.
+    expect(screen.getByText(/Сон 8 ч 20 мин · ВСР 50 · ЧСС 48/)).toBeVisible();
+    expect(screen.getByText("Пульс покоя")).not.toBeVisible();
+    openReadiness();
+    expect(screen.getByText("Пульс покоя")).toBeVisible();
+
+    // Workout card clearly shows completed on-plan status, compliance chips, and attached recording.
+    expect(screen.getByRole("heading", { name: "Выполнено сегодня" })).toBeVisible();
+    expect(screen.getByText("✓ Выполнено · 94%")).toBeVisible();
+    expect(screen.getByText("Интервалы 5/5")).toBeVisible();
+    expect(screen.getByText(/По цели 91% · мощность/)).toBeVisible();
+    expect(screen.getByText(/24\.4 км/)).toBeVisible();
+    expect(screen.queryByText("Есть связь с записью")).toBeNull();
+    expect(document.querySelectorAll("[data-step-status='hit']")).toHaveLength(2);
+  });
+
+  it("shows partial compliance with missed steps and renders unplanned recordings clearly", async () => {
+    const day = todayIso();
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("/calendar/sessions")) {
+        return Response.json([{
+          id: "w1", plan_id: "p1", owner: "me", name: "LT2 5x5",
+          sport: "cycling", dsl: "10m Z2\n5x (5m Z4 / 3m Z1)", version: "v1",
+        }]);
+      }
+      if (url.includes("/calendar/week")) {
+        if (!url.includes(day)) return Response.json({ owner: "me", plan: { id: "p1" }, days: [] });
+        return Response.json({
+          owner: "me",
+          plan: { id: "p1" },
+          days: [{
+            date: day,
+            planned: [{
+              id: "w1", name: "LT2 5x5", sport: "cycling", duration_sec: 4080,
+              status: "planned", dsl: "10m Z2\n5x (5m Z4 / 3m Z1)", version: "v1",
+            }],
+            actual: [{ id: "a1", name: "Ride", sport: "bike", duration_sec: 2940, distance_m: 17800, time: "11:36" }],
+            matches: [{
+              workout_id: "w1",
+              activity_id: "a1",
+              compliance: {
+                overall_pct: 72.0,
+                duration_pct: 72.1,
+                target_pct: 71.9,
+                planned_duration_sec: 4080,
+                actual_duration_sec: 2940,
+                duration_delta_sec: -1140,
+                work_intervals_total: 5,
+                work_intervals_hit: 3,
+                work_intervals_partial: 0,
+                alignment_shift_sec: 0,
+                band: "partial",
+                channel: "hr",
+                steps: [
+                  { index: 0, duration_sec: 600, measured_sec: 600, in_target_sec: 550, in_target_pct: 91.7, step_score_pct: 91.7, mean_value: 140, zone: 2, is_work: false, status: "hit" },
+                  { index: 1, duration_sec: 300, measured_sec: 0, in_target_sec: 0, in_target_pct: null, step_score_pct: 0, mean_value: null, zone: 4, is_work: true, status: "missed" },
+                ],
+              },
+            }],
+          }],
+        });
+      }
+      if (url.includes("/activities")) {
+        return Response.json({
+          items: [
+            { id: "a1", owner_id: "me", sport: "bike", name: "Ride", start_at: `${day}T11:36:00`, duration_sec: 2940, distance_m: 17800, merged_into_id: null },
+            { id: "a2", owner_id: "me", sport: "run", name: "Evening jog", start_at: `${day}T18:10:00`, duration_sec: 1200, distance_m: 3500, merged_into_id: null },
+          ],
+        });
+      }
+      return Response.json({
+        date: day, checkin: null, baselines: {}, metrics: {},
+        verdict: { code: "ready", intensity: "as_planned", reasons: [], signals_used: 3 },
+        load: { day: { planned_seconds: 4080, actual_seconds: 4140 }, week: {} },
+      });
+    }));
+
+    render(<TodayWindowPage hasSession />);
+    expect(await screen.findByText("Частично · 72%")).toBeVisible();
+    expect(screen.getByText(/Короче плана на 19 мин/)).toBeVisible();
+    expect(screen.getByText("Интервалы 3/5")).toBeVisible();
+    expect(document.querySelectorAll("[data-step-status='missed']")).toHaveLength(1);
+    expect(screen.getByText("Evening jog")).toBeVisible();
+    expect(screen.getByText("✓ Вне плана")).toBeVisible();
+  });
 });

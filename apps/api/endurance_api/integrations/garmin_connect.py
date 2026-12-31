@@ -11,12 +11,14 @@ from __future__ import annotations
 import base64
 import json
 import time
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
 import httpx
 from cryptography.fernet import Fernet
+
+from endurance_api.integrations import garmin_files
 
 API_ORIGIN = "https://connectapi.garmin.com"
 AUTH_ORIGIN = "https://diauth.garmin.com"
@@ -269,6 +271,40 @@ class GarminConnectClient:
 
     def delete_workout(self, workout_id: int) -> None:
         self._request("DELETE", f"workout-service/workout/{int(workout_id)}")
+
+    def daily_weights(self, day: date) -> list[float]:
+        """Return the selected local day's scale readings in kg, without profile data."""
+        payload = self._request(
+            "GET", f"weight-service/weight/dayview/{day.isoformat()}?includeAll=true"
+        )
+        rows = payload.get("dateWeightList") if isinstance(payload, dict) else None
+        if not isinstance(rows, list):
+            raise GarminConnectError("Invalid Garmin weight response")
+        weights: list[float] = []
+        for row in rows:
+            grams = row.get("weight") if isinstance(row, dict) else None
+            if isinstance(grams, int | float) and 1000 <= grams <= 700000:
+                weights.append(grams / 1000)
+        return weights
+
+    def weight_range(self, oldest: date, newest: date) -> list[dict[str, object]]:
+        """Return dated scale readings in kg across [oldest, newest], chunked by 90 days."""
+        if oldest > newest:
+            return []
+        rows: list[dict[str, object]] = []
+        cursor = oldest
+        while cursor <= newest:
+            chunk_end = min(newest, cursor + timedelta(days=89))
+            payload = self._request(
+                "GET",
+                f"weight-service/weight/range/{cursor.isoformat()}/{chunk_end.isoformat()}"
+                "?includeAll=true",
+            )
+            if payload and not isinstance(payload, (dict, list)):
+                raise GarminConnectError("Invalid Garmin weight response")
+            rows.extend(garmin_files.extract_weight_rows(payload, cursor, chunk_end))
+            cursor = chunk_end + timedelta(days=1)
+        return rows
 
     def scheduled_workouts(self, day: date) -> list[dict[str, Any]]:
         query = {

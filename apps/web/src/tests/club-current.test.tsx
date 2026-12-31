@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import "../i18n";
 import { SocialClubsPage } from "../pages/SocialClubsPage";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); history.replaceState(null, "", "/"); });
 
 it("opens an active club event and keeps GPS settings collapsed below the feed", async () => {
   const hill = { id: "hill", name: "Зимний подъём", mode: "mono_sport_elevation", slug: "hill", target_value: 100 };
@@ -19,6 +19,9 @@ it("opens an active club event and keeps GPS settings collapsed below the feed",
   }));
   render(<SocialClubsPage hasSession />);
   expect(await screen.findByText(/12.*100/)).toBeVisible();
+  expect(screen.getByRole("link", { name: /Общие клубы/ })).toHaveAttribute("href", "/community?view=clubs");
+  expect(screen.getByRole("link", { name: /Сегменты и рекорды/ })).toHaveAttribute("href", "/community?view=segments");
+  expect(vi.mocked(fetch).mock.calls.some(([path]) => String(path).includes("/community/"))).toBe(false);
   const summary = screen.getByText("Приватные GPS-зоны").closest("details");
   expect(summary).toBeTruthy();
   expect(summary).not.toHaveAttribute("open");
@@ -60,7 +63,7 @@ it("names the audience before publishing and keeps blocked imports out of the pi
     return Response.json([]);
   }));
   render(<SocialClubsPage hasSession />);
-  fireEvent.click(screen.getByRole("button", { name: /Поделиться/ }));
+  fireEvent.click(screen.getByRole("link", { name: /Поделиться/ }));
   const audience = await screen.findByLabelText("Кто увидит карточку");
   await screen.findByRole("option", { name: "Команда" });
   expect(screen.getByRole("combobox", { name: "Тренировка" }).querySelectorAll("option")).toHaveLength(2);
@@ -68,8 +71,8 @@ it("names the audience before publishing and keeps blocked imports out of the pi
   fireEvent.change(audience, { target: { value: "club" } });
   expect(screen.getByText(/Участники клуба «Команда»/)).toBeVisible();
   expect(vi.mocked(fetch).mock.calls.every(([, options]) => !options?.body)).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: /Моя группа/ }));
-  fireEvent.click(screen.getByRole("button", { name: /Поделиться/ }));
+  fireEvent.click(screen.getByRole("link", { name: /Группы подготовки/ }));
+  fireEvent.click(screen.getByRole("link", { name: /Поделиться/ }));
   expect(audience).toHaveValue("club");
 });
 
@@ -89,11 +92,41 @@ it("joins with a full code and shows the club feed without reloading the page", 
     return Response.json([]);
   }));
   render(<SocialClubsPage hasSession />);
-  fireEvent.click(screen.getByRole("button", { name: "Вступить в клуб" }));
-  fireEvent.change(screen.getByLabelText("Код клуба"), { target: { value: " " + club.id + " " } });
+  fireEvent.click(screen.getByRole("link", { name: "Клубы дневника" }));
+  fireEvent.change(screen.getByLabelText("Код клуба дневника"), { target: { value: " " + club.id + " " } });
   fireEvent.click(screen.getByRole("button", { name: "Вступить" }));
   expect(await screen.findByText(/Вы вступили в клуб «Парк»/)).toBeVisible();
   expect(await screen.findByText(/Круг по парку/)).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Мои клубы" }));
+  fireEvent.click(screen.getByRole("link", { name: "Клубы дневника" }));
   expect(screen.getByLabelText("Код для приглашения")).toHaveValue(club.id);
+});
+
+it("opens the local group invitation without fetching any club data and offers one form at a time", async () => {
+  history.replaceState(null, "", "/clubs?pod=AB1234");
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    requests.push(path);
+    return Response.json([]);
+  }));
+  render(<SocialClubsPage hasSession />);
+  expect(await screen.findByDisplayValue("AB1234")).toBeVisible();
+  expect(screen.queryByLabelText("Название группы")).toBeNull();
+  expect(requests.every(p => p.includes("/pods"))).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Новая группа" }));
+  expect(screen.getByLabelText("Название группы")).toBeVisible();
+  expect(screen.queryByDisplayValue("AB1234")).toBeNull();
+});
+
+it("dates a diary achievement by its earliest recorded award", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.includes("/activities?")) return Response.json({ items: [] });
+    if (path.endsWith("/achievements")) return Response.json({
+      catalog: [{ key: "challenge_finisher", category: "competition", earned: true,
+        title: { ru: "Финишёр", en: "Finisher" } }],
+      earned: ["2026-09-10","2025-05-05"].map(awarded_on => ({ achievement_key: "challenge_finisher", awarded_on })),
+    });
+    return Response.json([]);
+  }));
+  render(<SocialClubsPage hasSession />);
+  expect(await screen.findByText(/5 мая 2025/)).toBeInTheDocument();
 });

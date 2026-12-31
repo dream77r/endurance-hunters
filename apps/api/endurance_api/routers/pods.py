@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from endurance_api.core.db import DB
 from endurance_api.core.security import Actor
 from endurance_api.models.pods import TrainingPod, TrainingPodMember, TrainingPodNote
+from endurance_api.services.ingestion import eligible_for_groups
 from endurance_api.services.workout_matching import (
     activity_query,
     completed_ids,
@@ -172,7 +173,10 @@ def _member_board_row(
 ) -> PodMemberStatus:
     start_day = focus_day - timedelta(days=6)
     planned = db.scalars(plan_query(member.member_id, start_day, focus_day)).all()
-    activities = db.scalars(activity_query(member.member_id, start_day, focus_day, zone)).all()
+    activities = db.scalars(
+        activity_query(member.member_id, start_day, focus_day, zone)
+        .where(eligible_for_groups(member.member_id))
+    ).all()
     choices = load_choices(db, member.member_id, planned)
     credited = completed_ids(planned, activities, zone, choices)
     planned_count_by_day = Counter(w.scheduled_date for w in planned)

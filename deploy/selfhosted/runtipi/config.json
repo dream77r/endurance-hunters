@@ -1,0 +1,34 @@
+{
+  "name": "Endurance Hunters",
+  "id": "endurance-hunters",
+  "available": true,
+  "exposable": true,
+  "port": 8080,
+  "tipi_version": 1,
+  "version": "0.1.0",
+  "categories": ["utilities", "data"],
+  "short_desc": "Open-source training diary for runners, cyclists, swimmers and triathletes.",
+  "description": "Self-hosted AGPL-3.0 endurance training diary with FIT/GPX/TCX import, load and recovery tracking, workout export (ZWO/ERG/MRC/ICS) and scoped MCP support for AI assistants.",
+  "author": "Endurance Hunters Contributors",
+  "source": "https://github.com/dream77r/endurance-hunters",
+  "website": "https://endurance-hunters.ru/en/",
+  "supported_architectures": ["amd64"],
+  "form_fields": [
+    {
+      "type": "random",
+      "label": "Database password",
+      "min": 24,
+      "max": 48,
+      "env_variable": "EH_DB_PASSWORD",
+      "required": true
+    },
+    {
+      "type": "random",
+      "label": "Session secret key",
+      "min": 32,
+      "max": 64,
+      "env_variable": "EH_SECRET_KEY",
+      "required": true
+    }
+  ]
+}

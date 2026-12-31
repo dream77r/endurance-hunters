@@ -6,13 +6,13 @@ bearer session, filters by ``owner_id`` and answers ``404`` for a foreign plan.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from endurance_api.core.db import DB
@@ -22,6 +22,7 @@ from endurance_api.services import (
     garmin_delivery,
     guardrails,
     methodology_catalog,
+    season_presets,
     workout_dsl,
 )
 from endurance_api.services import planning as service
@@ -40,8 +41,21 @@ Sport = Literal["running", "cycling", "swimming", "strength"]
 ExportFormat = Literal["fit", "zwo", "erg", "mrc", "ics"]
 Device = Literal["garmin", "wahoo", "coros", "suunto", "apple_watch"]
 Metric = Literal[
-    "ftp_watts", "threshold_hr_bpm", "css_mps", "threshold_pace_sec_km",
-    "running_cp_watts", "cycling_cp_watts",
+    "ftp_watts",
+    "threshold_hr_bpm",
+    "max_hr_bpm",
+    "running_threshold_hr_bpm",
+    "running_max_hr_bpm",
+    "cycling_threshold_hr_bpm",
+    "cycling_max_hr_bpm",
+    "swimming_threshold_hr_bpm",
+    "swimming_max_hr_bpm",
+    "css_mps",
+    "threshold_pace_sec_km",
+    "running_cp_watts",
+    "cycling_cp_watts",
+    "tte_sec",
+    "weight_kg",
 ]
 
 class PlanIn(BaseModel):
@@ -53,6 +67,17 @@ class PlanIn(BaseModel):
     workout_focus: WorkoutFocus
     start_date: date
     end_date: date
+
+
+class PlanPatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    experience: Experience
+
+
+class PresetPlanIn(BaseModel):
+    preset_slug: str = Field(min_length=1, max_length=64)
+    start_date: date
+    name: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 class WorkoutIn(BaseModel):
@@ -75,6 +100,9 @@ class ThresholdIn(BaseModel):
     value: float = Field(gt=0, le=100000)
     effective_from: date
     recalculate_future: bool = True
+    source: Literal["manual", "confirmed_estimate"] | None = None
+    basis: str | None = Field(default=None, max_length=200)
+    upsert: bool = False
 
 
 class DevicePreviewIn(BaseModel):
@@ -121,13 +149,31 @@ def _plan_or_404(db: Session, owner: UUID, plan_id: UUID):
 
 @router.get("/methodology")
 def methodology(locale: Locale = "ru") -> dict[str, object]:
-    """Three independent axes, science cards and curated collections."""
+    """Three independent axes, science cards, collections, and workout templates."""
     return {
         "locale": locale,
         "axes": methodology_catalog.axis_catalog(locale),
         "science": methodology_catalog.science_catalog(locale),
         "collections": methodology_catalog.collection_catalog(locale),
+        "templates": methodology_catalog.template_catalog(locale),
     }
+
+
+@router.get("/methodology/templates")
+def methodology_templates(
+    locale: Locale = "ru", sport: Sport | None = None
+) -> dict[str, object]:
+    """Curated bilingual workout templates optionally filtered by sport."""
+    return {
+        "locale": locale,
+        "templates": methodology_catalog.template_catalog(locale, sport=sport),
+    }
+
+
+@router.get("/methodology/presets")
+def methodology_presets(locale: Locale = "ru") -> dict[str, object]:
+    """Curated bilingual ready-made season plan presets."""
+    return {"locale": locale, "presets": season_presets.preset_catalog(locale)}
 
 
 @router.get("/methodology/navigator")
@@ -196,6 +242,52 @@ def create_plan(body: PlanIn, actor: Actor, db: DB, locale: Locale = "ru") -> di
     return service.plan_dict(plan)
 
 
+@router.post("/plans/from-preset", status_code=201)
+def create_plan_from_preset(
+    body: PresetPlanIn, request: Request, actor: Actor, db: DB, locale: Locale = "ru"
+) -> dict[str, object]:
+    preset = season_presets.get_preset(body.preset_slug)
+    if preset is None:
+        raise HTTPException(404, "Season preset not found")
+    end_date = body.start_date + timedelta(days=preset.weeks * 7 - 1)
+    plan_name = (body.name or preset.title.for_locale(locale)).strip()
+    try:
+        plan = service.create_plan(
+            db,
+            actor,
+            name=plan_name,
+            goal=preset.goal,
+            experience=preset.experience,
+            season_structure=preset.season_structure,
+            intensity_distribution=preset.intensity_distribution,
+            workout_focus=preset.workout_focus,
+            start_date=body.start_date,
+            end_date=end_date,
+        )
+        specs = season_presets.build_preset_workouts(preset, body.start_date, locale)
+        before = garmin_delivery.capture_plan(request, db, actor, plan.id)
+        for spec in specs:
+            week_idx = (spec.scheduled_date - body.start_date).days // 7
+            after_deload = week_idx > 0 and week_idx % 4 == 0
+            service.add_workout(
+                db,
+                actor,
+                plan.id,
+                scheduled_date=spec.scheduled_date,
+                sport=spec.sport,
+                name=spec.name,
+                workout_dsl_text=spec.workout_dsl,
+                override=after_deload,
+                override_reason="Planned return after recovery week" if after_deload else None,
+            )
+    except service.GuardrailBlocked as exc:
+        raise _blocked(exc.violations, locale) from exc
+    except (workout_dsl.WorkoutDslError, ValueError) as exc:
+        raise HTTPException(422, "Invalid planning input") from exc
+    garmin_delivery.sync_plan_changes(request, db, actor, plan.id, before)
+    return {"plan": service.plan_dict(plan), "workouts_created": len(specs)}
+
+
 @router.get("/plans")
 def read_plans(actor: Actor, db: DB) -> dict[str, object]:
     return {"plans": [service.plan_dict(plan) for plan in service.list_plans(db, actor)]}
@@ -204,6 +296,19 @@ def read_plans(actor: Actor, db: DB) -> dict[str, object]:
 @router.get("/plans/{plan_id}")
 def read_plan(plan_id: UUID, actor: Actor, db: DB) -> dict[str, object]:
     return service.plan_dict(_plan_or_404(db, actor, plan_id))
+
+
+@router.patch("/plans/{plan_id}")
+def update_plan(
+    plan_id: UUID, body: PlanPatchIn, actor: Actor, db: DB, locale: Locale = "ru"
+) -> dict[str, object]:
+    try:
+        plan = service.update_plan(db, actor, plan_id, experience=body.experience)
+    except LookupError as exc:
+        raise HTTPException(404, "Plan not found") from exc
+    except service.GuardrailBlocked as exc:
+        raise _blocked(exc.violations, locale) from exc
+    return service.plan_dict(plan)
 
 
 @router.post("/plans/{plan_id}/workouts", status_code=201)
@@ -319,6 +424,9 @@ def create_threshold(
             value=body.value,
             effective_from=body.effective_from,
             recalculate_future=body.recalculate_future,
+            source=body.source,
+            basis=body.basis,
+            upsert=body.upsert,
         )
     except service.ThresholdConflict as exc:
         raise HTTPException(409, "Threshold version already exists") from exc
