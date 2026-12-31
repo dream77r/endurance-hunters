@@ -8,10 +8,10 @@ import { BODY, INPUT, PRIMARY_BUTTON } from "../../styles";
 import { browserTimezone } from "../../timezones";
 import { dayIn, divisors, goalPath, suggestedGoalName, unit, type Score, type Goal } from "./goals";
 
-const sports = ["workouts", "moving_time", "mono_sport_distance", "mono_sport_elevation", "normalized_load", "plan_adherence"];
+const sports = ["workouts", "active_days", "moving_time", "mono_sport_distance", "mono_sport_elevation", "normalized_load", "plan_adherence"];
 const types = ["step_days", "sleep", "workouts", "habit"];
 const defaults: Record<string, number> = {
-  moving_time: 150, workouts: 3, mono_sport_distance: 20, mono_sport_elevation: 500,
+  moving_time: 150, workouts: 3, active_days: 5, mono_sport_distance: 20, mono_sport_elevation: 500,
   plan_adherence: 100, normalized_load: 100, steps: 50000,
 };
 

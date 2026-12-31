@@ -2090,7 +2090,8 @@
       "mono_sport_distance": "km",
       "mono_sport_elevation": "m",
       "normalized_load": "pts",
-      "plan_adherence": "%"
+      "plan_adherence": "%",
+      "active_days": "days"
     },
     "noClub": "Only the club owner can create a challenge.",
     "createError": "Could not create the challenge. Check the settings and dates.",
@@ -2113,7 +2114,10 @@
     "sleepMinutes": "Minutes of sleep last night",
     "todaySteps": "Today’s steps",
     "outdoors": "Outdoor only",
-    "contribution": "Your contribution — {{value}}"
+    "contribution": "Your contribution — {{value}}",
+    "place": "Place",
+    "level": "Level",
+    "levelDays": "Level {{days}}"
   },
   "mode": {
     "step_days": "Days meeting your step goal",
@@ -2125,7 +2129,8 @@
     "normalized_load": "Normalized load",
     "plan_adherence": "Plan adherence",
     "mono_sport_elevation": "Measured ascent in one sport (m)",
-    "mono_sport_distance": "Single-sport distance"
+    "mono_sport_distance": "Single-sport distance",
+    "active_days": "Training days"
   },
   "category": {
     "competition": "Competition",
@@ -4343,5 +4348,55 @@
     "noPublicWorkouts": "No public workouts in this period. Turn off the privacy filter to download a personal copy.",
     "sceneSelectItem": "Select at least one item to include this scene in the video",
     "audioUnavailableNote": "Could not record the soundtrack in this browser — the video was saved without audio."
+  },
+  "rhythm": {
+    "title": "Find your rhythm",
+    "kicker": "Seasonal challenge · 1–10 January",
+    "headline": "One day, one point.",
+    "rule": "We count distinct training days. Hours and multiple sessions in one day do not matter. Rest days are part of the plan.",
+    "restNote": "Rest is not lost progress. One eligible day is enough for that date to count.",
+    "privacy": "Only dates and levels are shown. Workouts, GPS, sleep and health stay in your diary.",
+    "joinCta": "Find your rhythm",
+    "joinedNote": "You are in rhythm. Open the challenge in your diary to see progress and the table.",
+    "loginToJoin": "Sign in to join the challenge.",
+    "progress": "{{done}} of {{target}} days",
+    "progressLabel": "My challenge progress",
+    "todayDone": "Today already counts",
+    "todayOpen": "You can still train today",
+    "nextLevel": "{{days}} {{word}} to “{{name}}”",
+    "allDone": "All three levels are complete. Enjoy your rest.",
+    "finished": "Challenge finished. All levels are complete.",
+    "ended": "Challenge finished. Thanks for being in rhythm.",
+    "levels": "Three levels",
+    "level3Name": "First step",
+    "level5Name": "Steady rhythm",
+    "level7Name": "A week in rhythm",
+    "levelDays": "Level {{days}}",
+    "threshold": "{{days}} {{word}}",
+    "reward": "Digital badge “{{name}}”",
+    "dayWord": {
+      "en": "days",
+      "one": "day",
+      "few": "days",
+      "many": "days"
+    },
+    "sharePoster": "Share poster",
+    "posterAlt": "Find your rhythm challenge poster",
+    "posterPrivacy": "The poster contains only the title, dates and levels. No workouts or routes.",
+    "downloadPoster": "Download poster",
+    "share": "Share",
+    "posterError": "Could not render the poster. Try again.",
+    "shareError": "Could not open the share sheet. Download the poster and send it manually.",
+    "invitePreview": "Invitation",
+    "previewNote": "Preview only. Emails and messages are not sent.",
+    "channel": {
+      "in_app": "In app",
+      "email": "Email",
+      "telegram": "Telegram",
+      "email_text": "Text version"
+    },
+    "tableHint": "The shared table counts only days. Equal results share a place.",
+    "manualNote": "Manual entries are marked in the table. Imports and manual input follow the same rules.",
+    "footer": "Endurance Hunters · {{dates}}"
   }
 }
