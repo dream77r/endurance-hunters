@@ -41,12 +41,13 @@
 в браузере, дополнительно прогоняй:
 
 ```bash
-python3 -m unittest benchmarks/ai-coach/test_benchmark.py
+PYTHONPATH=benchmarks/ai-coach python3 -m unittest benchmarks/ai-coach/test_benchmark.py
 (cd apps/web && corepack pnpm test:e2e)
 ```
 
 Первая команда проверяет детерминированный бенчмарк ИИ-тренера, вторая —
-Playwright E2E-тесты веб-интерфейса.
+Playwright E2E-тесты веб-интерфейса. Перед первым запуском E2E при необходимости
+установи браузер: `(cd apps/web && corepack pnpm exec playwright install chromium)`.
 
 ## 4. Интерфейс и локали
 
