@@ -93,12 +93,19 @@ Occurrence ids: lifetime `<key>:lifetime`; regular
 its return week in details; seasonal `challenge_finish:entry:<entry_id>` and
 `season_challenge_collection:quarter:<year>-Q<n>`.
 
-`POST /achievements/backfill?dry_run=true|false` reconciles legacy duplicates
-inside a savepoint and silently backfills history. Dry-run rolls back; apply
-creates no notifications. Duplicates are kept as `legacy-duplicate:<id>` with
-0 points; one ambiguous legacy `challenge_finisher` badge with several entries
-is preserved unassigned rather than falsely mapped to multiple ids. Repeating
-apply is idempotent.
+`POST /achievements/backfill?dry_run=true|false` reconciles only true legacy
+rows inside a savepoint and silently backfills history. Dry-run rolls back;
+apply creates no notifications. Canonical live/backfill points are never
+overwritten (for example a capped green-week award keeps 0/1 points), legacy
+green-week points are allocated within the same 3-point weekly cap, and a
+legacy `challenge_finisher` mapped to one entry stays mapped with its actual
+historical finish day when another challenge completes later. Duplicates are
+kept as `legacy-duplicate:<id>` with 0 points; one ambiguous legacy badge with
+several entries is preserved unassigned rather than falsely mapped to multiple
+ids. Repeating apply is idempotent. Lifetime one-time checks skip already
+earned occurrences and use `LIMIT 1` first crossings; seasonal checks only
+query missing finish occurrences, so repeated imports do not scan the whole
+history.
 
 Evaluation runs transactionally under an owner advisory lock after successful
 canonical ingestion (bounded to current plus two previous local weeks; archive
@@ -121,12 +128,19 @@ leaderboard or friend comparison is added.
 
 No second screen: `TodayWindowPage` adds a compact level/progress/newest/closest
 card with unread live moment dismissal and a link to `/stats`. The existing
-`MedalCollection` on `/stats` embeds level/week/settings/grouped collection
-panels and annotates the original visual album cards with points and how-to
-text, reusing `AwardShare` and medal art. All strings are in `ru.json` and
-`en.json`.
+`MedalCollection` on `/stats` keeps one album: compact level/week/newest/closest
+and settings summary at the top, the original 57 visual cards with year filter,
+rarity, history and posters, plus only the new unrepresented categories
+(regular/seasonal/new one-time/legacy) inside the same album. The summary panel
+does not repeat the catalog. All strings are in `ru.json` and `en.json`.
 
 Personal private/Strava activities still earn personal awards, but `can_share`
-requires currently eligible public evidence; check-ins and rest confirmations
-are never shareable. Progress responses contain counts and catalog metadata,
-not raw health details.
+now requires the exact original evidence/date to remain currently eligible:
+distance and multisport posters verify the original activity id, day milestones
+verify the exact crossing day and public day count up to it, and seasonal
+posters require every actual challenge entry/date to be public (not merely any
+intersection with public ids). Withdrawal, merge or a later private source
+immediately forbids sharing while keeping the personal date and points;
+check-ins and rest confirmations are never shareable. UI `AwardShare` uses the
+server's exact `can_share` for dated posters and local-only save otherwise.
+Progress responses contain counts and catalog metadata, not raw health details.

@@ -418,25 +418,242 @@ def test_private_and_strava_data_earn_personal_awards_but_are_not_shareable(
     client, signup, database,
 ):
     owner, headers = signup("share-privacy")
-    add_activity(database, owner, sport="run", start="2026-06-01T08:00:00Z",
-                 distance=5000, source="strava_api", private=True)
+    private_id = add_activity(
+        database, owner, sport="run", start="2026-06-01T08:00:00Z",
+        distance=5000, source="strava_api", private=True,
+    )
     evaluate(client, headers, timezone="UTC")
     data = progress(client, headers)
     run5 = entry(data, "run5000")
     assert run5["earned"] is True
+    assert run5["awarded_on"] == "2026-06-01"
     assert run5["can_share"] is False
-    # A second private day also earns personal day totals; sharing needs public evidence.
-    add_activity(database, owner, sport="run", start="2026-06-02T08:00:00Z",
-                 distance=5000, source="strava_api", private=True)
-    evaluate(client, headers, timezone="UTC")
-    data = progress(client, headers)
-    assert entry(data, "days1")["earned"] is True
-    assert entry(data, "days1")["can_share"] is False
-    # Eligible public recording makes the matching distance poster shareable.
+    # A later public day must not authorise a dated poster for the private first date.
     add_activity(database, owner, sport="run", start="2026-06-03T08:00:00Z", distance=5000)
     data = progress(client, headers)
-    assert entry(data, "run5000")["can_share"] is True
-    assert entry(data, "days1")["can_share"] is True
+    assert entry(data, "run5000")["awarded_on"] == "2026-06-01"
+    assert entry(data, "run5000")["can_share"] is False
+    assert entry(data, "days1")["awarded_on"] == "2026-06-01"
+    assert entry(data, "days1")["can_share"] is False
+    assert private_id  # fixture kept the private source intact
+
+    # Exact public evidence can be shared, but withdrawal/merge/private source forbids it.
+    public_owner, public_headers = signup("share-public-exact")
+    public_id = add_activity(
+        database, public_owner, sport="run", start="2026-06-10T08:00:00Z", distance=10000,
+    )
+    evaluate(client, public_headers, timezone="UTC")
+    data = progress(client, public_headers)
+    assert entry(data, "run10000")["awarded_on"] == "2026-06-10"
+    assert entry(data, "run10000")["can_share"] is True
+    with database.begin() as db:
+        db.execute(text(
+            "UPDATE activities SET auto_share_blocked=true WHERE id=:id"
+        ), {"id": public_id})
+    assert entry(progress(client, public_headers), "run10000")["can_share"] is False
+    with database.begin() as db:
+        db.execute(text(
+            "UPDATE activities SET auto_share_blocked=false WHERE id=:id"
+        ), {"id": public_id})
+    assert entry(progress(client, public_headers), "run10000")["can_share"] is True
+    other_id = add_activity(
+        database, public_owner, sport="run", start="2026-06-11T08:00:00Z", distance=3000,
+    )
+    with database.begin() as db:
+        db.execute(text(
+            "UPDATE activities SET merged_into_id=:other WHERE id=:id"
+        ), {"id": public_id, "other": other_id})
+    assert entry(progress(client, public_headers), "run10000")["can_share"] is False
+
+    # Days sharing also requires the exact original crossing day, not only a later public day.
+    days_owner, days_headers = signup("share-days-exact")
+    first_day = add_activity(
+        database, days_owner, sport="run", start="2026-06-05T08:00:00Z", distance=5000,
+    )
+    add_activity(database, days_owner, sport="run", start="2026-06-06T08:00:00Z", distance=5000)
+    evaluate(client, days_headers, timezone="UTC")
+    assert entry(progress(client, days_headers), "days1")["can_share"] is True
+    with database.begin() as db:
+        db.execute(text(
+            "UPDATE activities SET auto_share_blocked=true WHERE id=:id"
+        ), {"id": first_day})
+    assert entry(progress(client, days_headers), "days1")["can_share"] is False
+
+
+def test_private_first_day_never_becomes_shareable_from_later_public_evidence(
+    client, signup, database,
+):
+    owner, headers = signup("share-private-first")
+    add_activity(database, owner, sport="run", start="2026-06-01T08:00:00Z",
+                 distance=5000, source="strava_api", private=True)
+    evaluate(client, headers, timezone="UTC")
+    add_activity(database, owner, sport="run", start="2026-06-03T08:00:00Z", distance=5000)
+    data = progress(client, headers)
+    assert entry(data, "run5000")["earned"] is True
+    assert entry(data, "run5000")["awarded_on"] == "2026-06-01"
+    assert entry(data, "run5000")["can_share"] is False
+    # Personal dates and points stay intact.
+    assert entry(data, "run5000")["earned_points"] == 1
+    assert entry(data, "days1")["awarded_on"] == "2026-06-01"
+    assert entry(data, "days1")["can_share"] is False
+
+
+def test_seasonal_share_requires_every_actual_public_challenge_entry(
+    client, signup, database,
+):
+    owner, headers = signup("share-seasonal")
+    club = make_club(client, headers, name="Share club")
+    entries = []
+    for index, (start, end) in enumerate((
+        ("2026-01-05", "2026-01-10"),
+        ("2026-02-02", "2026-02-07"),
+        ("2026-03-02", "2026-03-07"),
+    )):
+        challenge = make_challenge(
+            client, headers, str(club["id"]), slug=f"share-season-{index}",
+            mode="workouts", target=1, starts=start, ends=end,
+        )
+        activity = add_activity(database, owner, start=f"{start}T09:00:00Z", duration=1800)
+        entries.append((str(challenge["id"]), activity))
+        assert join_challenge(client, headers, str(challenge["id"]))["completed"] is True
+    evaluate(client, headers, timezone="UTC")
+    assert entry(progress(client, headers), "challenge_finish")["can_share"] is True
+    assert entry(progress(client, headers), "season_challenge_collection")["can_share"] is True
+    # Withdraw one challenge evidence: both its finish poster and the quarter poster stop sharing.
+    with database.begin() as db:
+        db.execute(text(
+            "UPDATE activities SET auto_share_blocked=true WHERE id=:id"
+        ), {"id": entries[1][1]})
+    data = progress(client, headers)
+    assert entry(data, "challenge_finish")["can_share"] is False
+    assert entry(data, "season_challenge_collection")["can_share"] is False
+    # Public challenges remain shareable individually where their own entry is exact.
+    assert entry(data, "challenge_finish")["earned"] is True
+
+
+def test_green_week_capped_points_survive_repeated_evaluate_and_backfill(
+    client, signup, database,
+):
+    owner, headers = signup("green-cap-one")
+    add_plan(database, owner, [("2026-10-05", "running", 1800, "planned")])
+    add_activity(database, owner, sport="run", start="2026-10-05T08:00:00Z", duration=1800)
+    evaluate(client, headers, timezone="UTC", week_start="2026-10-05")
+    with database.connect() as db:
+        row = db.execute(text("""
+            SELECT points, source, occurrence_id FROM user_achievements
+            WHERE owner_id=:owner AND achievement_key='green_week_90pct'
+        """), {"owner": owner}).one()
+    assert row == (1, "live", "green_week_90pct:week:2026-10-05")
+    evaluate(client, headers, timezone="UTC", week_start="2026-10-05")
+    client.post(f"{ACHIEVEMENTS}/backfill", headers=headers,
+                params={"dry_run": False, "timezone": "UTC"})
+    with database.connect() as db:
+        rows = db.execute(text("""
+            SELECT points FROM user_achievements
+            WHERE owner_id=:owner AND kind='regular'
+              AND occurrence_id LIKE '%:week:2026-10-05'
+        """), {"owner": owner}).all()
+    assert sum(points for (points,) in rows) <= 3
+    with database.connect() as db:
+        assert db.scalar(text("""
+            SELECT points FROM user_achievements
+            WHERE owner_id=:owner AND achievement_key='green_week_90pct'
+        """), {"owner": owner}) == 1
+
+    zero_owner, zero_headers = signup("green-cap-zero")
+    add_plan(database, zero_owner, [
+        ("2026-10-05", "running", 1800, "planned"),
+        ("2026-10-06", "cycling", 1800, "planned"),
+    ])
+    add_activity(database, zero_owner, sport="run", start="2026-10-05T08:00:00Z",
+                 duration=1800)
+    add_activity(database, zero_owner, sport="bike", start="2026-10-06T08:00:00Z",
+                 duration=1800)
+    evaluate(client, zero_headers, timezone="UTC", week_start="2026-10-05")
+    for _ in range(2):
+        evaluate(client, zero_headers, timezone="UTC", week_start="2026-10-05")
+        client.post(f"{ACHIEVEMENTS}/backfill", headers=zero_headers,
+                    params={"dry_run": False, "timezone": "UTC"})
+    with database.connect() as db:
+        rows = db.execute(text("""
+            SELECT achievement_key, points FROM user_achievements
+            WHERE owner_id=:owner AND kind='regular'
+              AND occurrence_id LIKE '%:week:2026-10-05'
+        """), {"owner": zero_owner}).all()
+    by_key = dict((key, points) for key, points in rows)
+    assert by_key["green_week_90pct"] == 0
+    assert sum(points for points in by_key.values()) == 3
+
+
+def test_legacy_green_week_combines_with_new_week_rules_within_cap(
+    client, signup, database,
+):
+    owner, headers = signup("green-legacy-combined")
+    add_plan(database, owner, [
+        ("2026-10-05", "running", 1800, "planned"),
+        ("2026-10-06", "cycling", 1800, "planned"),
+    ])
+    add_activity(database, owner, sport="run", start="2026-10-05T08:00:00Z",
+                 duration=1800)
+    add_activity(database, owner, sport="bike", start="2026-10-06T08:00:00Z",
+                 duration=1800)
+    with database.begin() as db:
+        db.execute(text("""
+            INSERT INTO user_achievements
+                (owner_id, achievement_key, category, awarded_on, details)
+            VALUES (:owner, 'green_week_90pct', 'smart_discipline',
+                    '2026-10-11', '{}'::jsonb)
+        """), {"owner": owner})
+    evaluate(client, headers, timezone="UTC", week_start="2026-10-05")
+    client.post(f"{ACHIEVEMENTS}/backfill", headers=headers,
+                params={"dry_run": False, "timezone": "UTC"})
+    with database.connect() as db:
+        rows = db.execute(text("""
+            SELECT achievement_key, points, occurrence_id, source
+            FROM user_achievements
+            WHERE owner_id=:owner AND kind='regular'
+              AND occurrence_id LIKE '%:week:2026-10-05'
+        """), {"owner": owner}).all()
+    assert sum(points for _key, points, _occ, _source in rows) <= 3
+    assert sum(points for _key, points, _occ, _source in rows) == 3
+    green = [row for row in rows if row[0] == "green_week_90pct"]
+    assert len(green) == 1
+    assert green[0][1] == 2 and green[0][3] == "legacy"
+
+    # A legacy row appearing after already capped live rows never steals points.
+    late_owner, late_headers = signup("green-legacy-late")
+    add_plan(database, late_owner, [
+        ("2026-10-05", "running", 1800, "planned"),
+        ("2026-10-06", "cycling", 1800, "planned"),
+    ])
+    add_activity(database, late_owner, sport="run", start="2026-10-05T08:00:00Z",
+                 duration=1800)
+    add_activity(database, late_owner, sport="bike", start="2026-10-06T08:00:00Z",
+                 duration=1800)
+    evaluate(client, late_headers, timezone="UTC", week_start="2026-10-05")
+    with database.begin() as db:
+        db.execute(text("""
+            INSERT INTO user_achievements
+                (owner_id, achievement_key, category, awarded_on, details)
+            VALUES (:owner, 'green_week_90pct', 'smart_discipline',
+                    '2026-12-30', '{"week_start": "2026-10-05"}'::jsonb)
+        """), {"owner": late_owner})
+    evaluate(client, late_headers, timezone="UTC", week_start="2026-10-05")
+    client.post(f"{ACHIEVEMENTS}/backfill", headers=late_headers,
+                params={"dry_run": False, "timezone": "UTC"})
+    with database.connect() as db:
+        late_rows = db.execute(text("""
+            SELECT achievement_key, points, occurrence_id, source
+            FROM user_achievements
+            WHERE owner_id=:owner AND kind='regular'
+              AND occurrence_id LIKE '%:week:2026-10-05'
+        """), {"owner": late_owner}).all()
+    assert sum(points for _key, points, _occ, _source in late_rows) == 3
+    live_green = [
+        row for row in late_rows
+        if row[0] == "green_week_90pct" and row[3] == "live"
+    ]
+    assert len(live_green) == 1 and live_green[0][1] == 0
 
 
 def test_live_notifications_group_one_import_and_historic_backfill_is_silent(
@@ -502,6 +719,124 @@ def test_telegram_is_opt_in_preview_only_and_settings_are_validated(client, sign
                        params={"timezone": "UTC"})
     assert test.json()["sent"] is False
     assert test.json()["preview"] == body["preview"]
+
+
+def test_legacy_challenge_mapping_stays_stable_after_second_completion(
+    client, signup, database,
+):
+    owner, headers = signup("legacy-challenge-stable")
+    club = make_club(client, headers, name="Stable club")
+    first = make_challenge(
+        client, headers, str(club["id"]), slug="stable-first",
+        mode="workouts", target=1, starts="2026-01-05", ends="2026-01-10",
+    )
+    add_activity(database, owner, start="2026-01-05T09:00:00Z", duration=1800)
+    assert join_challenge(client, headers, str(first["id"]))["completed"] is True
+    with database.begin() as db:
+        db.execute(text("""
+            INSERT INTO user_achievements
+                (owner_id, achievement_key, category, awarded_on, details)
+            VALUES (:owner, 'challenge_finisher', 'competition',
+                    '2026-12-30', '{"legacy": true}'::jsonb)
+        """), {"owner": owner})
+    first_eval = evaluate(client, headers, timezone="UTC")
+    assert any(item["achievement_key"] == "challenge_finish" for item in first_eval) is False
+    with database.connect() as db:
+        row = db.execute(text("""
+            SELECT occurrence_id, points, kind, awarded_on, details
+            FROM user_achievements
+            WHERE owner_id=:owner AND achievement_key='challenge_finisher'
+        """), {"owner": owner}).one()
+    assert row[0].startswith("challenge_finish:entry:")
+    first_entry_id = row[0].removeprefix("challenge_finish:entry:")
+    assert row[1] == 2 and row[2] == "seasonal"
+    assert str(row[3]) == "2026-01-10"
+    assert row[4]["historical_day"] is True
+
+    second = make_challenge(
+        client, headers, str(club["id"]), slug="stable-second",
+        mode="workouts", target=1, starts="2026-02-02", ends="2026-02-07",
+    )
+    add_activity(database, owner, start="2026-02-02T09:00:00Z", duration=1800)
+    assert join_challenge(client, headers, str(second["id"]))["completed"] is True
+    for _ in range(2):
+        evaluate(client, headers, timezone="UTC")
+        client.post(f"{ACHIEVEMENTS}/backfill", headers=headers,
+                    params={"dry_run": False, "timezone": "UTC"})
+    with database.connect() as db:
+        rows = db.execute(text("""
+            SELECT occurrence_id, achievement_key, points, awarded_on
+            FROM user_achievements
+            WHERE owner_id=:owner
+              AND (occurrence_id LIKE 'challenge_finish:entry:%'
+                   OR achievement_key='challenge_finisher')
+            ORDER BY awarded_on
+        """), {"owner": owner}).all()
+    assert [row[0] for row in rows][:2] == [
+        f"challenge_finish:entry:{first_entry_id}",
+        rows[1][0],
+    ]
+    assert rows[0][0] == f"challenge_finish:entry:{first_entry_id}"
+    assert rows[0][1] == "challenge_finisher"
+    assert rows[0][2] == 2 and str(rows[0][3]) == "2026-01-10"
+    assert rows[1][1] == "challenge_finish"
+    assert rows[1][2] == 2 and str(rows[1][3]) == "2026-02-07"
+    assert len(rows) == 2
+    data = progress(client, headers)
+    assert entry(data, "challenge_finish")["occurrences"] == 2
+    with database.connect() as db:
+        assert db.scalar(text("""
+            SELECT sum(points) FROM user_achievements
+            WHERE owner_id=:owner AND occurrence_id LIKE 'challenge_finish:entry:%'
+        """), {"owner": owner}) == 4
+
+
+def test_batch_import_groups_one_live_moment_and_retry_skips_lifetimes(
+    client, signup, database,
+):
+    from endurance_api.services.intervals_bridge import import_activities
+
+    owner, headers = signup("batch-import")
+    start = datetime.now(UTC) - timedelta(hours=2)
+    items = [
+        {
+            "id": "batch-1", "type": "Run", "distance": 5000,
+            "elapsed_time": 1800, "moving_time": 1800,
+            "start_date": (start + timedelta(minutes=1)).isoformat(),
+            "source": "OTHER", "private": False,
+        },
+        {
+            "id": "batch-2", "type": "Run", "distance": 10000,
+            "elapsed_time": 3600, "moving_time": 3600,
+            "start_date": (start + timedelta(hours=1)).isoformat(),
+            "source": "OTHER", "private": False,
+        },
+    ]
+    with Session(database) as db, db.begin():
+        result = import_activities(db, UUID(owner), "batch-athlete", items)
+        assert result.imported == 2
+    data = progress(client, headers)
+    assert len(data["unread_notifications"]) == 1
+    assert {item["key"] for item in data["unread_notifications"][0]["payload"]["awards"]} >= {
+        "run5000", "run10000", "days1",
+    }
+    with Session(database) as db, db.begin():
+        retried = import_activities(db, UUID(owner), "batch-athlete", items)
+        assert retried.existing == 2 and retried.imported == 0
+    with database.connect() as db:
+        assert db.scalar(text("""
+            SELECT count(*) FROM achievement_notifications WHERE owner_id=:owner
+        """), {"owner": owner}) == 1
+        assert db.scalar(text("""
+            SELECT count(*) FROM user_achievements
+            WHERE owner_id=:owner AND occurrence_id LIKE :pattern
+        """), {"owner": owner, "pattern": "%:lifetime"}) >= 3
+    # Once lifetime awards exist, a later retry never rewrites points or dates.
+    before = progress(client, headers)["points_total"]
+    for _ in range(2):
+        with Session(database) as db, db.begin():
+            achievements_engine.evaluate_ingestion(db, UUID(owner))
+    assert progress(client, headers)["points_total"] == before
 
 
 def test_concurrent_evaluation_keeps_awards_and_notifications_idempotent(

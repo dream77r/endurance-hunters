@@ -1,32 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest } from "../api";
 import {
   achievementText,
   formatAchievementProgress,
-  type AchievementCollectionItem,
   type AchievementProgressData,
 } from "../achievements";
-import { AwardShare } from "./AwardShare";
-import { patchUrl, type Scene } from "./awardArt";
-
-const GROUP_ORDER = ["regular", "seasonal", "milestones", "legacy"] as const;
-type GroupKey = typeof GROUP_ORDER[number];
-
-function sceneFor(item: AchievementCollectionItem): Scene {
-  if (item.key === "challenge_finish" || item.key === "season_challenge_collection" ||
-      item.key === "challenge_finisher") return "finish";
-  if (item.group === "multisport") return "crew";
-  if (item.group === "days" || item.group === "regular") return "week";
-  return "finish";
-}
-
-function groupFor(item: AchievementCollectionItem): GroupKey {
-  if (item.kind === "regular") return "regular";
-  if (item.kind === "seasonal") return "seasonal";
-  if (item.kind === "one_time") return "milestones";
-  return "legacy";
-}
 
 export function AchievementProgressPanel({ progress }: { progress: AchievementProgressData }) {
   const { t, i18n } = useTranslation();
@@ -37,17 +16,6 @@ export function AchievementProgressPanel({ progress }: { progress: AchievementPr
   const [error, setError] = useState("");
 
   useEffect(() => setData(progress), [progress]);
-
-  const grouped = useMemo(() => {
-    const map: Record<GroupKey, AchievementCollectionItem[]> = {
-      regular: [], seasonal: [], milestones: [], legacy: [],
-    };
-    for (const item of data.collection) {
-      if (item.visual_id) continue; // existing personal album renders these in its own sections
-      map[groupFor(item)].push(item);
-    }
-    return map;
-  }, [data.collection]);
 
   async function saveSettings(patch: Partial<AchievementProgressData["settings"]>) {
     setSaving(true);
@@ -228,59 +196,12 @@ export function AchievementProgressPanel({ progress }: { progress: AchievementPr
       {error && <p role="alert" className="text-xs text-[var(--eh-error)]">{error}</p>}
     </div>
 
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-bold">{t("achievements.collectionTitle")}</h3>
-        <span className="text-xs text-[var(--eh-ink-2)]">
-          {t("achievements.collectionCount", {
-            earned: data.collection.filter(item => item.earned).length,
-            total: data.collection.length,
-          })}
-        </span>
-      </div>
-      <p className="text-xs text-[var(--eh-ink-2)]">{achievementText(data.disclaimer, language)}</p>
-      {GROUP_ORDER.map(group => {
-        const items = grouped[group];
-        if (!items.length) return null;
-        return <details key={group} open className="rounded-xl border border-[var(--eh-border)] p-3">
-          <summary className="cursor-pointer text-sm font-semibold">
-            {t("achievements.group." + group)} · {items.filter(item => item.earned).length} / {items.length}
-          </summary>
-          <p className="my-2 text-xs text-[var(--eh-ink-2)]">
-            {t("achievements.groupHint." + group)}
-          </p>
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map(item => <li key={item.key}
-              className={"flex min-w-0 flex-col items-center gap-1 rounded-xl p-2 text-center text-sm " +
-                (item.earned ? "bg-[var(--eh-blush)]" : "bg-[var(--eh-bg)]")}>
-              <img width="72" height="72" alt="" src={patchUrl(sceneFor(item), Math.min(8, item.points))}
-                className={item.earned ? "" : "opacity-40 grayscale"}/>
-              <strong>{achievementText(item.title, language)}</strong>
-              <span className="text-xs">
-                {item.earned
-                  ? (item.occurrences > 1 && item.kind === "regular"
-                    ? t("achievements.renewal", { count: item.occurrences })
-                    : t("achievements.earned"))
-                  : t("achievements.available")}
-                {item.points > 0
-                  ? " · " + t("achievements.pointsShort", { points: item.points }) : ""}
-              </span>
-              {item.awarded_on && <span className="text-xs">{item.awarded_on}</span>}
-              <span className="text-xs text-[var(--eh-ink-2)]">
-                {achievementText(item.how_to, language)}
-              </span>
-              {!item.earned && item.progress && <span className="text-xs">
-                {formatAchievementProgress(item.progress, language, t)}
-              </span>}
-              {item.earned && <AwardShare date={item.awarded_on ?? undefined}
-                level={Math.min(8, item.points)} scene={sceneFor(item)}
-                title={achievementText(item.title, language)} localOnly={!item.can_share}
-                headline={achievementText(item.title, language)}
-                caption={t("achievements.shareCaption", { points: item.points })}/>}
-            </li>)}
-          </ul>
-        </details>;
+    <p className="text-xs text-[var(--eh-ink-2)]">
+      {t("achievements.collectionCount", {
+        earned: data.collection.filter(item => item.earned).length,
+        total: data.collection.length,
       })}
-    </div>
+      {" · "}{achievementText(data.disclaimer, language)}
+    </p>
   </section>;
 }

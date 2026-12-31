@@ -25,7 +25,7 @@ from typing import Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Date, cast, func, or_, select, text
+from sqlalchemy import Date, Text, and_, cast, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -607,11 +607,27 @@ def _legacy_green_week_start(row: UserAchievement) -> date:
     return _monday(row.awarded_on)
 
 
-def reconcile_legacy(db: Session, owner_id: UUID) -> dict[str, int]:
-    """Map legacy rows safely, preserving duplicates without deleting medals."""
+def _challenge_finish_day(
+    ends_on: date, updated_at: datetime | None, zone: ZoneInfo, as_of: date,
+) -> date:
+    finish_day = ends_on
+    if updated_at is not None:
+        completed_local = updated_at.astimezone(zone).date()
+        finish_day = min(ends_on, completed_local) if ends_on > completed_local else ends_on
+    return min(finish_day, as_of)
+
+
+def reconcile_legacy(
+    db: Session, owner_id: UUID, *, timezone_name: str | None = None,
+    as_of: date | None = None,
+) -> dict[str, int]:
+    """Map true legacy rows only, preserving canonical live/backfill awards."""
     rows = db.scalars(
         select(UserAchievement)
-        .where(UserAchievement.owner_id == owner_id)
+        .where(
+            UserAchievement.owner_id == owner_id,
+            UserAchievement.source == "legacy",
+        )
         .order_by(UserAchievement.awarded_on, UserAchievement.created_at, UserAchievement.id)
     ).all()
     report = {
@@ -622,6 +638,14 @@ def reconcile_legacy(db: Session, owner_id: UUID) -> dict[str, int]:
         "changed": 0,
         "points_assigned": 0,
     }
+    if not rows:
+        return report
+    zone_name = timezone_name or _zone_name(db, owner_id)
+    try:
+        zone = ZoneInfo(zone_name)
+    except (ValueError, KeyError):
+        zone = ZoneInfo("UTC")
+    today = as_of or datetime.now(UTC).astimezone(zone).date()
     now = datetime.now(UTC)
 
     def mark_duplicate(row: UserAchievement, canonical: UserAchievement, reason: str) -> None:
@@ -644,28 +668,52 @@ def reconcile_legacy(db: Session, owner_id: UUID) -> dict[str, int]:
     def mark_canonical(
         row: UserAchievement, occurrence: str, rule: Rule, *, kind: str | None = None,
         points: int | None = None, details_patch: dict[str, object] | None = None,
+        awarded_on: date | None = None,
     ) -> None:
         target_points = rule.points if points is None else points
         target_kind = rule.kind if kind is None else kind
         details = dict(row.details or {})
         if details_patch:
             details.update(details_patch)
+        target_date = awarded_on or row.awarded_on
+        if target_date != row.awarded_on:
+            conflict = db.scalar(
+                select(UserAchievement.id).where(
+                    UserAchievement.owner_id == owner_id,
+                    UserAchievement.achievement_key == row.achievement_key,
+                    UserAchievement.awarded_on == target_date,
+                    UserAchievement.id != row.id,
+                )
+            )
+            if conflict is not None:
+                target_date = row.awarded_on
         old_points = int(row.points)
         changed = (
             row.occurrence_id != occurrence or old_points != target_points
             or row.kind != target_kind or row.details != details
+            or row.awarded_on != target_date
         )
         if changed:
             row.occurrence_id = occurrence
             row.points = target_points
             row.kind = target_kind
             row.details = details
+            row.awarded_on = target_date
             row.updated_at = now
             report["changed"] += 1
             delta = target_points - old_points
             if delta > 0:
                 report["points_assigned"] += delta
         report["mapped"] += 1
+
+    def nonlegacy_with_occurrence(occurrence: str) -> UserAchievement | None:
+        return db.scalar(
+            select(UserAchievement).where(
+                UserAchievement.owner_id == owner_id,
+                UserAchievement.occurrence_id == occurrence,
+                UserAchievement.source != "legacy",
+            )
+        )
 
     by_key: dict[str, list[UserAchievement]] = defaultdict(list)
     for row in rows:
@@ -676,11 +724,16 @@ def reconcile_legacy(db: Session, owner_id: UUID) -> dict[str, int]:
         group = by_key.get(key, [])
         if not group:
             continue
-        # Keep an existing canonical row if a prior partial reconcile created it.
+        occurrence = f"{key}:lifetime"
+        live_row = nonlegacy_with_occurrence(occurrence)
+        if live_row is not None:
+            for row in group:
+                mark_duplicate(row, live_row, "legacy duplicate of canonical live award")
+            continue
         canonical = next(
-            (r for r in group if r.occurrence_id == f"{key}:lifetime"), group[0]
+            (r for r in group if r.occurrence_id == occurrence), group[0]
         )
-        mark_canonical(canonical, f"{key}:lifetime", rule)
+        mark_canonical(canonical, occurrence, rule)
         for row in group:
             if row is not canonical:
                 mark_duplicate(row, canonical, "duplicate lifetime milestone")
@@ -690,17 +743,37 @@ def reconcile_legacy(db: Session, owner_id: UUID) -> dict[str, int]:
     for row in by_key.get(GREEN_WEEK_KEY, []):
         green_groups[_legacy_green_week_start(row)].append(row)
     for monday, group in sorted(green_groups.items()):
+        occurrence = f"{GREEN_WEEK_KEY}:week:{monday.isoformat()}"
+        live_row = nonlegacy_with_occurrence(occurrence)
+        if live_row is not None:
+            for row in group:
+                mark_duplicate(row, live_row, "legacy duplicate of canonical weekly award")
+            continue
         canonical = next(
-            (
-                r for r in group
-                if r.occurrence_id == f"{GREEN_WEEK_KEY}:week:{monday.isoformat()}"
-            ),
-            group[0],
+            (r for r in group if r.occurrence_id == occurrence), group[0]
         )
+        group_ids = {r.id for r in group}
+        week_rows = db.scalars(
+            select(UserAchievement).where(
+                UserAchievement.owner_id == owner_id,
+                UserAchievement.kind == "regular",
+                or_(
+                    UserAchievement.occurrence_id.like(f"%:week:{monday.isoformat()}"),
+                    (
+                        (UserAchievement.achievement_key == "comeback_14d")
+                        & (UserAchievement.details["week_start"].astext == monday.isoformat())
+                    ),
+                ),
+            )
+        ).all()
+        existing_points = sum(
+            max(0, int(row.points)) for row in week_rows if row.id not in group_ids
+        )
+        remaining = max(0, WEEKLY_POINT_CAP - existing_points)
+        target_points = min(green_rule.points, remaining)
         mark_canonical(
-            canonical,
-            f"{GREEN_WEEK_KEY}:week:{monday.isoformat()}",
-            green_rule,
+            canonical, occurrence, green_rule,
+            points=target_points,
             details_patch={"week_start": monday.isoformat()},
         )
         for row in group:
@@ -709,68 +782,128 @@ def reconcile_legacy(db: Session, owner_id: UUID) -> dict[str, int]:
 
     legacy_challenge = by_key.get("challenge_finisher", [])
     if legacy_challenge:
-        completed = db.execute(
-            select(ChallengeEntry.id, ChallengeEntry.challenge_id, Challenge.ends_on)
-            .join(Challenge, Challenge.id == ChallengeEntry.challenge_id)
-            .where(
-                ChallengeEntry.athlete_id == owner_id,
-                ChallengeEntry.completed.is_(True),
-            )
-            .order_by(Challenge.ends_on, ChallengeEntry.id)
-        ).all()
-        if len(completed) == 1:
-            entry_id, challenge_id, _ = completed[0]
-            rule = RULES_BY_KEY["challenge_finish"]
-            canonical = next(
-                (
-                    r for r in legacy_challenge
-                    if r.occurrence_id == f"challenge_finish:entry:{entry_id}"
-                ),
-                legacy_challenge[0],
-            )
-            mark_canonical(
-                canonical, f"challenge_finish:entry:{entry_id}", rule,
-                kind="seasonal", details_patch={
-                    "challenge_entry_id": str(entry_id),
-                    "challenge_id": str(challenge_id),
-                },
-            )
-            for row in legacy_challenge:
-                if row is not canonical:
-                    mark_duplicate(row, canonical, "duplicate legacy challenge badge")
-        elif len(completed) > 1:
-            canonical = legacy_challenge[0]
-            for index, row in enumerate(legacy_challenge):
-                if index == 0:
-                    occ = f"legacy:challenge_finisher:{row.id}"
-                    details = dict(row.details or {})
-                    details["ambiguous_challenge_badge"] = True
-                    changed = (
-                        row.occurrence_id != occ or row.points != 0
-                        or row.kind != "legacy" or row.details != details
-                    )
-                    if changed:
-                        row.occurrence_id = occ
-                        row.points = 0
-                        row.kind = "legacy"
-                        row.details = details
-                        row.updated_at = now
-                        report["changed"] += 1
-                else:
-                    mark_duplicate(row, canonical, "duplicate ambiguous challenge badge")
-            report["ambiguous_challenge_badges"] += 1
+        finish_rule = RULES_BY_KEY["challenge_finish"]
+        mapped = [
+            row for row in legacy_challenge
+            if row.occurrence_id is not None
+            and row.occurrence_id.startswith("challenge_finish:entry:")
+        ]
+        unmapped = [row for row in legacy_challenge if row not in mapped]
+        stable = len(mapped) == len(legacy_challenge) and all(
+            row.kind == "seasonal"
+            and int(row.points) == finish_rule.points
+            and isinstance((row.details or {}).get("challenge_entry_id"), str)
+            and isinstance((row.details or {}).get("challenge_id"), str)
+            and (row.details or {}).get("historical_day") is True
+            for row in mapped
+        )
+        if stable:
+            report["mapped"] += len(mapped)
         else:
-            for row in legacy_challenge:
-                occ = f"legacy:challenge_finisher:{row.id}"
-                if row.occurrence_id != occ or row.points != 0 or row.kind != "legacy":
-                    row.occurrence_id = occ
-                    row.points = 0
-                    row.kind = "legacy"
-                    row.updated_at = now
-                    report["changed"] += 1
+            completed = db.execute(
+                select(
+                    ChallengeEntry.id, ChallengeEntry.challenge_id, Challenge.ends_on,
+                    ChallengeEntry.updated_at,
+                )
+                .join(Challenge, Challenge.id == ChallengeEntry.challenge_id)
+                .where(
+                    ChallengeEntry.athlete_id == owner_id,
+                    ChallengeEntry.completed.is_(True),
+                )
+                .order_by(Challenge.ends_on, ChallengeEntry.id)
+            ).all()
+            completed_by_id = {row[0]: row for row in completed}
+            for row in mapped:
+                entry_id_text = row.occurrence_id.removeprefix("challenge_finish:entry:") \
+                    if row.occurrence_id else ""
+                try:
+                    entry_id = UUID(entry_id_text)
+                except ValueError:
+                    continue
+                entry_row = completed_by_id.get(entry_id)
+                if entry_row is None:
+                    mark_canonical(row, row.occurrence_id or "", finish_rule,
+                                   kind="seasonal", points=finish_rule.points)
+                    continue
+                _, challenge_id, ends_on, updated_at = entry_row
+                finish_day = _challenge_finish_day(ends_on, updated_at, zone, today)
+                mark_canonical(
+                    row, f"challenge_finish:entry:{entry_id}", finish_rule,
+                    kind="seasonal", points=finish_rule.points,
+                    awarded_on=finish_day,
+                    details_patch={
+                        "challenge_entry_id": str(entry_id),
+                        "challenge_id": str(challenge_id),
+                        "historical_day": True,
+                    },
+                )
+            if unmapped:
+                if mapped:
+                    for row in unmapped:
+                        mark_duplicate(row, mapped[0], "duplicate legacy challenge badge")
+                elif len(completed) == 1:
+                    entry_id, challenge_id, ends_on, updated_at = completed[0]
+                    occurrence = f"challenge_finish:entry:{entry_id}"
+                    live_row = nonlegacy_with_occurrence(occurrence)
+                    if live_row is not None:
+                        for row in unmapped:
+                            mark_duplicate(row, live_row, "legacy duplicate of canonical challenge")
+                    else:
+                        finish_day = _challenge_finish_day(ends_on, updated_at, zone, today)
+                        canonical = next(
+                            (r for r in unmapped if r.occurrence_id == occurrence),
+                            unmapped[0],
+                        )
+                        mark_canonical(
+                            canonical, occurrence, finish_rule,
+                            kind="seasonal", points=finish_rule.points,
+                            awarded_on=finish_day,
+                            details_patch={
+                                "challenge_entry_id": str(entry_id),
+                                "challenge_id": str(challenge_id),
+                                "historical_day": True,
+                            },
+                        )
+                        for row in unmapped:
+                            if row is not canonical:
+                                mark_duplicate(
+                                    row, canonical, "duplicate legacy challenge badge"
+                                )
+                elif len(completed) > 1:
+                    canonical = unmapped[0]
+                    for index, row in enumerate(unmapped):
+                        if index == 0:
+                            occ = f"legacy:challenge_finisher:{row.id}"
+                            details = dict(row.details or {})
+                            details["ambiguous_challenge_badge"] = True
+                            changed = (
+                                row.occurrence_id != occ or row.points != 0
+                                or row.kind != "legacy" or row.details != details
+                            )
+                            if changed:
+                                row.occurrence_id = occ
+                                row.points = 0
+                                row.kind = "legacy"
+                                row.details = details
+                                row.updated_at = now
+                                report["changed"] += 1
+                        else:
+                            mark_duplicate(row, canonical, "duplicate ambiguous challenge badge")
+                    report["ambiguous_challenge_badges"] += 1
+                else:
+                    for row in unmapped:
+                        occ = f"legacy:challenge_finisher:{row.id}"
+                        if (
+                            row.occurrence_id != occ or row.points != 0
+                            or row.kind != "legacy"
+                        ):
+                            row.occurrence_id = occ
+                            row.points = 0
+                            row.kind = "legacy"
+                            row.details = {**(row.details or {}), "historical_day": False}
+                            row.updated_at = now
+                            report["changed"] += 1
 
-    # Any other exact duplicate legacy rows with the same key and date are kept
-    # as history, with only the earliest canonical row counting points.
     untouched = [
         row for row in rows
         if row.achievement_key not in {
@@ -789,9 +922,21 @@ def reconcile_legacy(db: Session, owner_id: UUID) -> dict[str, int]:
     db.flush()
     return report
 
+def _existing_lifetime_occurrences(db: Session, owner_id: UUID) -> set[str]:
+    return {
+        str(value) for value in db.scalars(
+            select(UserAchievement.occurrence_id).where(
+                UserAchievement.owner_id == owner_id,
+                UserAchievement.occurrence_id.is_not(None),
+                UserAchievement.occurrence_id.like("%:lifetime"),
+            )
+        ).all()
+    }
+
 
 def _one_time_distance_awards(
     db: Session, owner_id: UUID, zone: ZoneInfo, now: datetime, source: str,
+    existing_occurrences: set[str],
 ) -> list[dict[str, object]]:
     rules = [
         rule for rule in UNIFIED_CATALOG
@@ -799,60 +944,69 @@ def _one_time_distance_awards(
     ]
     by_sport: dict[str, list[Rule]] = defaultdict(list)
     for rule in rules:
-        by_sport[rule.sport or ""].append(rule)
+        if f"{rule.key}:lifetime" not in existing_occurrences:
+            by_sport[rule.sport or ""].append(rule)
     new: list[dict[str, object]] = []
     for sport, sport_rules in by_sport.items():
-        min_target = min(rule.target or 0 for rule in sport_rules)
-        rows = db.execute(
-            select(Activity.id, Activity.start_at, Activity.distance_m)
-            .where(
-                *_eligible_activity_filter(owner_id, now),
-                Activity.sport == sport,
-                Activity.distance_m.is_not(None),
-                Activity.distance_m >= min_target,
-            )
-            .order_by(Activity.start_at, Activity.id)
-        ).all()
+        # Only unfinished lifetime thresholds are queried; LIMIT 1 returns the
+        # first crossing and never reads the athlete's whole activity history.
         for rule in sorted(sport_rules, key=lambda item: (item.target or 0, item.key)):
-            target = rule.target or 0
-            first = next(
-                ((act_id, start, meters) for act_id, start, meters in rows
-                 if start is not None and (meters or 0) >= target),
-                None,
-            )
-            if first is None:
+            occurrence = f"{rule.key}:lifetime"
+            if occurrence in existing_occurrences:
                 continue
-            act_id, start, meters = first
+            target = rule.target or 0
+            row = db.execute(
+                select(Activity.id, Activity.start_at, Activity.distance_m)
+                .where(
+                    *_eligible_activity_filter(owner_id, now),
+                    Activity.sport == sport,
+                    Activity.distance_m.is_not(None),
+                    Activity.distance_m >= target,
+                )
+                .order_by(Activity.start_at, Activity.id)
+                .limit(1)
+            ).first()
+            if row is None or row.start_at is None:
+                continue
+            act_id, start, meters = row
             assert start is not None
             awarded_on = start.astimezone(zone).date()
-            occurrence = f"{rule.key}:lifetime"
             if _insert_award(
                 db, owner_id, rule, awarded_on, occurrence,
                 {"distance_m": float(meters or 0), "activity_id": str(act_id)},
                 points=rule.points, source=source,
             ):
                 new.append(_award_dict(rule, awarded_on, occurrence, points=rule.points))
+                existing_occurrences.add(occurrence)
     return new
 
 
 def _one_time_days_awards(
     db: Session, owner_id: UUID, zone_name: str, zone: ZoneInfo, now: datetime, source: str,
+    existing_occurrences: set[str],
 ) -> list[dict[str, object]]:
+    rules = sorted(
+        (
+            rule for rule in UNIFIED_CATALOG
+            if rule.kind == "one_time" and rule.key.startswith("days")
+            and f"{rule.key}:lifetime" not in existing_occurrences
+        ),
+        key=lambda item: item.key,
+    )
+    if not rules:
+        return []
+    max_target = max(int(rule.key.removeprefix("days")) for rule in rules)
     day_expr = cast(func.timezone(zone_name, Activity.start_at), Date)
     dates = db.scalars(
         select(day_expr)
         .where(*_eligible_activity_filter(owner_id, now))
         .distinct()
         .order_by(day_expr)
-        .limit(501)
+        .limit(max_target)
     ).all()
     days = [day for day in dates if day is not None]
-    rules = [
-        rule for rule in UNIFIED_CATALOG
-        if rule.kind == "one_time" and rule.key.startswith("days")
-    ]
     new: list[dict[str, object]] = []
-    for rule in sorted(rules, key=lambda item: item.key):
+    for rule in rules:
         target = int(rule.key.removeprefix("days"))
         if len(days) < target:
             continue
@@ -864,13 +1018,18 @@ def _one_time_days_awards(
             points=rule.points, source=source,
         ):
             new.append(_award_dict(rule, awarded_on, occurrence, points=rule.points))
+            existing_occurrences.add(occurrence)
     return new
 
 
 def _one_time_multisport_award(
     db: Session, owner_id: UUID, zone: ZoneInfo, now: datetime, source: str,
+    existing_occurrences: set[str],
 ) -> list[dict[str, object]]:
     rule = RULES_BY_KEY["multisport_first"]
+    occurrence = f"{rule.key}:lifetime"
+    if occurrence in existing_occurrences:
+        return []
     segment_multi = (
         select(ActivitySegmentLap.activity_id)
         .where(
@@ -892,12 +1051,12 @@ def _one_time_multisport_award(
     if row is None or row.start_at is None:
         return []
     awarded_on = row.start_at.astimezone(zone).date()
-    occurrence = f"{rule.key}:lifetime"
     if _insert_award(
         db, owner_id, rule, awarded_on, occurrence,
         {"activity_id": str(row.id), "race_claim": False},
         points=rule.points, source=source,
     ):
+        existing_occurrences.add(occurrence)
         return [_award_dict(rule, awarded_on, occurrence, points=rule.points)]
     return []
 
@@ -905,12 +1064,24 @@ def _one_time_multisport_award(
 def _evaluate_one_time(
     db: Session, owner_id: UUID, zone_name: str, zone: ZoneInfo, now: datetime, source: str,
 ) -> list[dict[str, object]]:
+    existing_occurrences = _existing_lifetime_occurrences(db, owner_id)
     new: list[dict[str, object]] = []
-    new.extend(_one_time_distance_awards(db, owner_id, zone, now, source))
-    new.extend(_one_time_days_awards(db, owner_id, zone_name, zone, now, source))
-    new.extend(_one_time_multisport_award(db, owner_id, zone, now, source))
+    new.extend(
+        _one_time_distance_awards(
+            db, owner_id, zone, now, source, existing_occurrences,
+        )
+    )
+    new.extend(
+        _one_time_days_awards(
+            db, owner_id, zone_name, zone, now, source, existing_occurrences,
+        )
+    )
+    new.extend(
+        _one_time_multisport_award(
+            db, owner_id, zone, now, source, existing_occurrences,
+        )
+    )
     return new
-
 
 @dataclass(frozen=True)
 class _WeekFacts:
@@ -1173,6 +1344,29 @@ def _evaluate_week(
 def _evaluate_seasonal(
     db: Session, owner_id: UUID, zone: ZoneInfo, as_of: date, source: str,
 ) -> list[dict[str, object]]:
+    occurrence_expr = func.concat(
+        "challenge_finish:entry:", cast(ChallengeEntry.id, Text),
+    )
+    missing_finish = db.scalar(
+        select(ChallengeEntry.id)
+        .select_from(ChallengeEntry)
+        .join(Challenge, Challenge.id == ChallengeEntry.challenge_id)
+        .outerjoin(
+            UserAchievement,
+            and_(
+                UserAchievement.owner_id == owner_id,
+                UserAchievement.occurrence_id == occurrence_expr,
+            ),
+        )
+        .where(
+            ChallengeEntry.athlete_id == owner_id,
+            ChallengeEntry.completed.is_(True),
+            UserAchievement.id.is_(None),
+        )
+        .limit(1)
+    )
+    if missing_finish is None:
+        return []
     rows = db.execute(
         select(
             ChallengeEntry.id, ChallengeEntry.challenge_id, Challenge.ends_on,
@@ -1185,28 +1379,32 @@ def _evaluate_seasonal(
         )
         .order_by(Challenge.ends_on, ChallengeEntry.id)
     ).all()
+    existing = {
+        str(value) for value in db.scalars(
+            select(UserAchievement.occurrence_id).where(
+                UserAchievement.owner_id == owner_id,
+                UserAchievement.occurrence_id.is_not(None),
+                or_(
+                    UserAchievement.occurrence_id.like("challenge_finish:entry:%"),
+                    UserAchievement.occurrence_id.like(
+                        "season_challenge_collection:quarter:%"
+                    ),
+                ),
+            )
+        ).all()
+    }
     rule = RULES_BY_KEY["challenge_finish"]
     new: list[dict[str, object]] = []
     finish_dates: list[tuple[date, UUID, UUID]] = []
     for entry_id, challenge_id, ends_on, updated_at in rows:
-        finish_day = ends_on
-        if updated_at is not None:
-            completed_local = updated_at.astimezone(zone).date()
-            finish_day = min(ends_on, completed_local) if ends_on > completed_local else ends_on
-        finish_day = min(finish_day, as_of)
+        finish_day = _challenge_finish_day(ends_on, updated_at, zone, as_of)
         occurrence = f"challenge_finish:entry:{entry_id}"
-        # Legacy mapped rows keep their historical key but share this occurrence.
-        exists = db.scalar(
-            select(UserAchievement.id).where(
-                UserAchievement.owner_id == owner_id,
-                UserAchievement.occurrence_id == occurrence,
-            )
-        )
-        if exists is None and _insert_award(
+        if occurrence not in existing and _insert_award(
             db, owner_id, rule, finish_day, occurrence,
             {"challenge_entry_id": str(entry_id), "challenge_id": str(challenge_id)},
             points=rule.points, source=source,
         ):
+            existing.add(occurrence)
             new.append(_award_dict(rule, finish_day, occurrence, points=rule.points))
         finish_dates.append((finish_day, entry_id, challenge_id))
 
@@ -1216,10 +1414,12 @@ def _evaluate_seasonal(
         quarter = f"{finish_day.year}-Q{(finish_day.month - 1) // 3 + 1}"
         by_quarter[quarter].append((finish_day, entry_id, challenge_id))
     for quarter in sorted(by_quarter):
+        occurrence = f"season_challenge_collection:quarter:{quarter}"
+        if occurrence in existing:
+            continue
         items = sorted(by_quarter[quarter], key=lambda item: (item[0], str(item[1])))
         if len(items) < 3:
             continue
-        occurrence = f"season_challenge_collection:quarter:{quarter}"
         awarded_on = items[2][0]
         if _insert_award(
             db, owner_id, collection_rule, awarded_on, occurrence,
@@ -1230,11 +1430,11 @@ def _evaluate_seasonal(
             },
             points=collection_rule.points, source=source,
         ):
+            existing.add(occurrence)
             new.append(
                 _award_dict(collection_rule, awarded_on, occurrence, points=collection_rule.points)
             )
     return new
-
 
 def _create_notification_moment(
     db: Session, owner_id: UUID, awards: Sequence[dict[str, object]],
@@ -1296,7 +1496,9 @@ def _evaluate(
     weeks: Sequence[date], *, source: str, notify: bool,
 ) -> tuple[list[dict[str, object]], dict[str, int]]:
     lock(db, owner_id)
-    reconcile = reconcile_legacy(db, owner_id)
+    reconcile = reconcile_legacy(
+        db, owner_id, timezone_name=zone_name, as_of=as_of,
+    )
     now = datetime.now(UTC)
     weekly_target, _telegram, in_app = _settings_values(db, owner_id)
     new: list[dict[str, object]] = []
@@ -1439,7 +1641,6 @@ class _ProgressContext:
     now: datetime
     weekly_target: int
     dates: list[date]
-    share_dates: list[date]
     best_distance: dict[str, float | None]
     has_multisport: bool
     current_week: date
@@ -1451,9 +1652,6 @@ class _ProgressContext:
     week_planned_done: bool
     current_streak: int
     current_quarter_entries: int
-    shareable_by_sport: set[str]
-    share_best_distance: dict[str, float | None]
-    share_multisport: bool
     public_challenges: set[UUID]
 
 
@@ -1473,19 +1671,6 @@ def _progress_context(db: Session, owner_id: UUID, zone_name: str) -> _ProgressC
         ).all() if day is not None
     ]
     dates.reverse()
-    share_filter = (
-        Activity.owner_id == owner_id,
-        Activity.merged_into_id.is_(None),
-        Activity.exclude_from_analytics.is_(False),
-        Activity.start_at.is_not(None),
-        Activity.start_at <= now,
-        eligible_for_groups(owner_id),
-    )
-    share_dates = [
-        day for day in db.scalars(
-            select(day_expr).where(*share_filter).distinct().order_by(day_expr).limit(501)
-        ).all() if day is not None
-    ]
     best_distance: dict[str, float | None] = {}
     for sport in ("run", "bike", "swim"):
         best_distance[sport] = db.scalar(
@@ -1536,33 +1721,16 @@ def _progress_context(db: Session, owner_id: UUID, zone_name: str) -> _ProgressC
     for _entry_id, ends_on in completed_rows:
         if f"{ends_on.year}-Q{(ends_on.month - 1) // 3 + 1}" == quarter:
             quarter_entries += 1
-    shareable_by_sport = set(db.scalars(
-        select(Activity.sport).where(*share_filter).distinct()
-    ).all())
-    share_best_distance: dict[str, float | None] = {}
-    for sport in ("run", "bike", "swim"):
-        share_best_distance[sport] = db.scalar(
-            select(func.max(Activity.distance_m)).where(*share_filter, Activity.sport == sport)
-        )
-    share_multisport = db.scalar(
-        select(Activity.id).where(
-            *share_filter,
-            or_(Activity.sport == "multisport", Activity.id.in_(segment_multi)),
-        ).limit(1)
-    ) is not None
     public_challenges = set(public_finishes(db, owner_id))
     return _ProgressContext(
         owner_id=owner_id, zone_name=zone_name, zone=zone, as_of=as_of, now=now,
-        weekly_target=weekly_target, dates=dates, share_dates=share_dates,
+        weekly_target=weekly_target, dates=dates,
         best_distance=best_distance, has_multisport=has_multisport,
         current_week=current_week, week_days=week.activity_days,
         week_target_days=week_target_days, week_checkins=len(week.checkin_days),
         week_rest=bool(week.rest_days), week_variety=len(seen_sports),
         week_planned_done=bool(week.planned_completed_days),
         current_streak=streak, current_quarter_entries=quarter_entries,
-        shareable_by_sport=shareable_by_sport,
-        share_best_distance=share_best_distance,
-        share_multisport=share_multisport,
         public_challenges=public_challenges,
     )
 
@@ -1632,41 +1800,182 @@ def _shareable_in_week(
     return len(days), sports
 
 
+def _parse_uuid(value: object) -> UUID | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return UUID(value)
+    except ValueError:
+        return None
+
+
+def _shareable_evidence_exists(
+    db: Session, ctx: _ProgressContext, activity_id: UUID, rule: Rule,
+) -> bool:
+    query = select(Activity.id).where(
+        *_shareable_activity_filter(ctx.owner_id, ctx.now),
+        Activity.id == activity_id,
+    )
+    if rule.sport is not None and rule.target is not None:
+        query = query.where(
+            Activity.sport == rule.sport,
+            Activity.distance_m.is_not(None),
+            Activity.distance_m >= rule.target,
+        )
+    elif rule.key == "multisport_first":
+        segment_multi = (
+            select(ActivitySegmentLap.activity_id)
+            .where(
+                ActivitySegmentLap.owner_id == ctx.owner_id,
+                ActivitySegmentLap.sport.in_(("swim", "bike", "run", "strength")),
+            )
+            .group_by(ActivitySegmentLap.activity_id)
+            .having(func.count(func.distinct(ActivitySegmentLap.sport)) >= 2)
+        )
+        query = query.where(
+            or_(Activity.sport == "multisport", Activity.id.in_(segment_multi))
+        )
+    return db.scalar(query.limit(1)) is not None
+
+
+def _shareable_day_count_up_to(
+    db: Session, ctx: _ProgressContext, crossing_day: date,
+) -> int:
+    day_expr = cast(func.timezone(ctx.zone_name, Activity.start_at), Date)
+    count = db.scalar(
+        select(func.count(func.distinct(day_expr))).where(
+            *_shareable_activity_filter(ctx.owner_id, ctx.now),
+            day_expr <= crossing_day,
+        )
+    )
+    on_day = db.scalar(
+        select(Activity.id).where(
+            *_shareable_activity_filter(ctx.owner_id, ctx.now),
+            day_expr == crossing_day,
+        ).limit(1)
+    )
+    return int(count or 0) if on_day is not None else 0
+
+
+def _public_challenge_entry(
+    db: Session, ctx: _ProgressContext, entry_id: UUID, expected_challenge: str | None,
+    expected_day: date,
+) -> bool:
+    row = db.execute(
+        select(ChallengeEntry.challenge_id, Challenge.ends_on, ChallengeEntry.updated_at)
+        .join(Challenge, Challenge.id == ChallengeEntry.challenge_id)
+        .where(
+            ChallengeEntry.id == entry_id,
+            ChallengeEntry.athlete_id == ctx.owner_id,
+            ChallengeEntry.completed.is_(True),
+        )
+    ).first()
+    if row is None:
+        return False
+    challenge_id, ends_on, updated_at = row
+    if expected_challenge is not None and str(challenge_id) != expected_challenge:
+        return False
+    if challenge_id not in ctx.public_challenges:
+        return False
+    return _challenge_finish_day(ends_on, updated_at, ctx.zone, ctx.as_of) == expected_day
+
+
 def _entry_can_share(
     db: Session, rule: Rule, rows: Sequence[UserAchievement], ctx: _ProgressContext,
 ) -> bool:
     if not rows:
         return False
-    if rule.sport is not None and rule.target is not None:
-        return (ctx.share_best_distance.get(rule.sport) or 0) >= rule.target
-    if rule.key.startswith("days"):
-        target = int(rule.key.removeprefix("days"))
-        return len(ctx.share_dates) >= target
-    if rule.key == "multisport_first":
-        return ctx.share_multisport
-    if rule.key in ("week_checkin_3_days", "week_rest_confirmed"):
-        return False
-    if rule.key in ("challenge_finish", "season_challenge_collection"):
-        ids: set[str] = set()
-        for row in rows:
-            details = row.details or {}
-            if isinstance(details.get("challenge_id"), str):
-                ids.add(str(details["challenge_id"]))
-            raw_ids = details.get("challenge_ids")
-            if isinstance(raw_ids, list):
-                ids.update(str(value) for value in raw_ids)
-        if not ids:
-            return False
-        public_ids = {str(value) for value in ctx.public_challenges}
-        return ids.issubset(public_ids) if rule.key == "challenge_finish" else bool(
-            ids & public_ids
-        )
-    if rule.key == "challenge_finisher":
-        return False
-    if rule.key in ("week_checkin_3_days", "week_rest_confirmed"):
-        return False
     latest = max(rows, key=lambda row: (row.awarded_on, row.created_at))
     details = latest.details or {}
+    if rule.sport is not None and rule.target is not None:
+        activity_id = _parse_uuid(details.get("activity_id"))
+        if activity_id is None:
+            return False
+        return _shareable_evidence_exists(db, ctx, activity_id, rule)
+    if rule.key.startswith("days"):
+        target = int(rule.key.removeprefix("days"))
+        raw_day = details.get("crossing_day")
+        try:
+            crossing_day = date.fromisoformat(str(raw_day)) if raw_day else latest.awarded_on
+        except ValueError:
+            return False
+        return _shareable_day_count_up_to(db, ctx, crossing_day) >= target
+    if rule.key == "multisport_first":
+        activity_id = _parse_uuid(details.get("activity_id"))
+        if activity_id is None:
+            return False
+        return _shareable_evidence_exists(db, ctx, activity_id, rule)
+    if rule.key in ("week_checkin_3_days", "week_rest_confirmed", "challenge_finisher"):
+        return False
+    if rule.key == "challenge_finish":
+        for row in rows:
+            row_details = row.details or {}
+            occurrence = row.occurrence_id or ""
+            entry_id: UUID | None = None
+            if occurrence.startswith("challenge_finish:entry:"):
+                entry_id = _parse_uuid(occurrence.removeprefix("challenge_finish:entry:"))
+            if entry_id is None:
+                entry_id = _parse_uuid(row_details.get("challenge_entry_id"))
+            if entry_id is None:
+                return False
+            expected_challenge = (
+                str(row_details["challenge_id"])
+                if isinstance(row_details.get("challenge_id"), str) else None
+            )
+            if not _public_challenge_entry(
+                db, ctx, entry_id, expected_challenge, row.awarded_on,
+            ):
+                return False
+        return True
+    if rule.key == "season_challenge_collection":
+        for collection_row in rows:
+            collection_details = collection_row.details or {}
+            raw_entry_ids = collection_details.get("challenge_entry_ids")
+            raw_challenge_ids = collection_details.get("challenge_ids")
+            if (
+                not isinstance(raw_entry_ids, list)
+                or not isinstance(raw_challenge_ids, list)
+            ):
+                return False
+            entry_ids = [_parse_uuid(value) for value in raw_entry_ids]
+            challenge_ids = [str(value) for value in raw_challenge_ids]
+            if (
+                len(entry_ids) < 3 or len(challenge_ids) < 3
+                or any(value is None for value in entry_ids)
+                or not set(challenge_ids).issubset(
+                    {str(value) for value in ctx.public_challenges}
+                )
+            ):
+                return False
+            valid_ids = [value for value in entry_ids if value is not None]
+            selected = db.execute(
+                select(ChallengeEntry.id, ChallengeEntry.challenge_id, Challenge.ends_on,
+                       ChallengeEntry.updated_at)
+                .join(Challenge, Challenge.id == ChallengeEntry.challenge_id)
+                .where(
+                    ChallengeEntry.id.in_(valid_ids),
+                    ChallengeEntry.athlete_id == ctx.owner_id,
+                    ChallengeEntry.completed.is_(True),
+                )
+            ).all()
+            if len(selected) != len(valid_ids):
+                return False
+            expected_by_entry = {
+                entry_id: challenge_id
+                for entry_id, challenge_id in zip(entry_ids, challenge_ids, strict=True)
+                if entry_id is not None
+            }
+            finish_days: list[date] = []
+            for entry_id_row, challenge_id_row, ends_on, updated_at in selected:
+                if str(challenge_id_row) != expected_by_entry.get(entry_id_row):
+                    return False
+                finish_days.append(
+                    _challenge_finish_day(ends_on, updated_at, ctx.zone, ctx.as_of)
+                )
+            finish_days.sort()
+            if finish_days[2] != collection_row.awarded_on:
+                return False
+        return True
     try:
         week_start = date.fromisoformat(str(details.get("week_start") or ctx.current_week))
     except ValueError:
@@ -1705,9 +2014,7 @@ def _entry_can_share(
     if rule.key == GREEN_WEEK_KEY:
         days, _sports = _shareable_in_week(db, ctx, week_start)
         return days >= 1
-    # Other activity-backed entries need public evidence rather than private rows.
-    return bool(ctx.shareable_by_sport)
-
+    return False
 
 def _level(total_points: int) -> dict[str, object]:
     level_index = 0

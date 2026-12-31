@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AchievementSummaryCard } from "../components/AchievementSummaryCard";
 import { AchievementProgressPanel } from "../components/AchievementProgressPanel";
 import { YearReview } from "../components/YearReview";
+import { MedalCollection } from "../components/MedalCollection";
+import { milestones } from "../year";
 import type { AchievementProgressData } from "../achievements";
 import "../i18n";
 
@@ -91,18 +93,17 @@ function sample(): AchievementProgressData {
 }
 
 describe("achievement progression UI", () => {
-  it("renders level, weekly cap, grouped collection, how-to and points", () => {
+  it("renders only the compact summary, closest/newest and settings", () => {
     render(<AchievementProgressPanel progress={sample()} />);
     expect(screen.getByText(/Уровень 3/)).toBeVisible();
     expect(screen.getByText(/2 из 3/)).toBeVisible();
     expect(screen.getAllByText(/Цель недели выполнена/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Регулярные · 1 \/ 2/)).toBeVisible();
-    expect(screen.getByText(/Сезонные · 0 \/ 1/)).toBeVisible();
-    expect(screen.getByText(/Личные ступени · 0 \/ 1/)).toBeVisible();
-    expect(screen.getByText(/Три разные даты отметок/)).toBeVisible();
-    expect(screen.getAllByText(/\+2 баллов/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Ещё раз · 2/)).toBeVisible();
+    expect(screen.getByText(/Получено 2 из 5/)).toBeVisible();
     expect(screen.getByText(/Баллы отражают опыт/)).toBeVisible();
+    // The full grouped catalogue lives only in the single album below.
+    expect(screen.queryByText(/Полная коллекция/)).toBeNull();
+    expect(screen.queryByText(/Регулярные ·/)).toBeNull();
+    expect(screen.queryByText(/Три разные даты отметок/)).toBeNull();
   });
 
   it("saves day goal and Telegram opt-in, and preview/test never claims delivery", async () => {
@@ -175,12 +176,79 @@ describe("achievement progression UI", () => {
     render(<YearReview />);
     fireEvent.click(screen.getByText("Итоги года и личные награды"));
     expect(await screen.findByText(/Уровень 3/)).toBeVisible();
-    expect(screen.getByText(/Полная коллекция/)).toBeVisible();
+    expect(screen.getByText(/Личные награды за всё время · 4 \/ 61/)).toBeVisible();
+    // Visual progress remains represented once in the existing album, not twice.
+    expect(screen.getAllByRole("button", { name: "Бег · 5 км" })).toHaveLength(1);
     const dialogButton = screen.getByRole("button", { name: "Бег · 5 км" });
     const card = dialogButton.closest("li")!;
     expect(within(card).getByText(/Одна тренировка бега 5 км/)).toBeInTheDocument();
     expect(within(card).getByText(/\+1 баллов/)).toBeInTheDocument();
+    // Only unrepresented categories are added inside the same album.
+    expect(screen.getByText(/Регулярные · 1 \/ 2/)).toBeVisible();
+    expect(screen.getByText(/Сезонные · 0 \/ 1/)).toBeVisible();
+    expect(screen.getByText(/Личные ступени · 0 \/ 1/)).toBeVisible();
+    expect(screen.getByText(/Три разные даты отметок/)).toBeInTheDocument();
+    expect(screen.getByText(/Ещё раз · 2/)).toBeInTheDocument();
     // Existing medal album still renders its old 57 visual goals.
     expect(screen.getByRole("button", { name: "Бег · 1 км" })).toBeInTheDocument();
+  });
+
+  it("keeps year filter on the single album including new categories", () => {
+    const row = { id: "a1", sport: "run", day: "2026-12-30", seconds: 1800, meters: 5000, share: true };
+    const data = sample();
+    data.collection.push({
+      key: "season_challenge_collection", visual_id: null, category: "seasonal",
+      group: "seasonal", kind: "seasonal", preserved_legacy: false,
+      title: { ru: "Три финиша в сезоне", en: "Three finishes in a season" },
+      how_to: { ru: "Три челленджа в квартале.", en: "Three challenges in a quarter." },
+      points: 5, earned: true, awarded_on: "2025-11-01", awarded_dates: ["2025-11-01"],
+      occurrences: 1, earned_points: 5, can_share: true, progress: null,
+    });
+    const list = milestones([row]);
+    render(<MedalCollection rows={[row]} list={list} allowed={[]} progress={data}/>);
+    expect(screen.getByText(/Личные награды за всё время · 5 \/ 62/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "2025" }));
+    expect(screen.getByText(/Сезонные · 1 \/ 2/)).toBeVisible();
+    expect(screen.queryByText(/Регулярные ·/)).toBeNull();
+  });
+
+  it("switches a private dated poster to local-only and back after withdrawal", () => {
+    const row = { id: "a1", sport: "run", day: "2026-06-01", seconds: 1800, meters: 5000, share: false };
+    const list = milestones([row]);
+    const privateProgress = sample();
+    const privateItem = privateProgress.collection.find(item => item.key === "challenge_finish")!;
+    privateItem.earned = true;
+    privateItem.awarded_on = "2026-06-01";
+    privateItem.awarded_dates = ["2026-06-01"];
+    privateItem.occurrences = 1;
+    privateItem.earned_points = 2;
+    privateItem.can_share = false;
+    const { rerender } = render(
+      <MedalCollection rows={[row]} list={list} allowed={[]} progress={privateProgress}/>,
+    );
+    const getCard = () => document.querySelector('[data-achievement-key="challenge_finish"]')!;
+    expect(within(getCard() as HTMLElement).getByRole("button", {
+      name: /Сохранить для себя · Пройденный челлендж/,
+    })).toBeInTheDocument();
+    expect(within(getCard() as HTMLElement).queryByRole("button", {
+      name: /Поделиться · Пройденный челлендж/,
+    })).toBeNull();
+    expect(getCard().textContent).toContain("2026");
+    const publicProgress = structuredClone(privateProgress);
+    const publicItem = publicProgress.collection.find(item => item.key === "challenge_finish")!;
+    publicItem.can_share = true;
+    rerender(<MedalCollection rows={[row]} list={list} allowed={[]} progress={publicProgress}/>);
+    expect(within(getCard() as HTMLElement).getByRole("button", {
+      name: /Поделиться · Пройденный челлендж/,
+    })).toBeInTheDocument();
+    const withdrawn = structuredClone(publicProgress);
+    withdrawn.collection.find(item => item.key === "challenge_finish")!.can_share = false;
+    rerender(<MedalCollection rows={[row]} list={list} allowed={[]} progress={withdrawn}/>);
+    expect(within(getCard() as HTMLElement).queryByRole("button", {
+      name: /Поделиться · Пройденный челлендж/,
+    })).toBeNull();
+    expect(within(getCard() as HTMLElement).getByRole("button", {
+      name: /Сохранить для себя · Пройденный челлендж/,
+    })).toBeInTheDocument();
   });
 });
