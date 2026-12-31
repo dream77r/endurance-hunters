@@ -5,10 +5,18 @@ import { ApiError, apiRequest, type ChallengeEntry, type PublicChallenge } from 
 import { readSessionToken } from "../authSession";
 import { PublicLayout } from "../components/PublicLayout";
 import { formatClock } from "../format";
+import {
+  formatChallengeDates,
+  isPilotShape,
+  levelDays,
+  levelName,
+  levelThreshold,
+  rhythmBadgeUrl,
+} from "../rhythm";
 import { BODY, LABEL, MUTED, PRIMARY_BUTTON, SUBTLE_CARD } from "../styles";
 
 export function PublicChallengePage({ slug }: { slug: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [challenge, setChallenge] = useState<PublicChallenge | null>(null);
   const [missing, setMissing] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -28,7 +36,7 @@ export function PublicChallengePage({ slug }: { slug: string }) {
         setChallenge(data);
         setRemaining(data.draw_in_seconds);
       })
-      .catch(() => setMissing(true));
+      .catch(() => { if (!abort.signal.aborted) setMissing(true); });
     return () => abort.abort();
   }, [slug]);
 
@@ -79,13 +87,33 @@ export function PublicChallengePage({ slug }: { slug: string }) {
     );
   }
 
+  const levels = levelDays(challenge);
+  const leveled = challenge.mode === "active_days" && levels.length > 0;
+  const language = i18n.language.startsWith("en") ? "en" : "ru";
+  const title = isPilotShape(challenge) ? t("rhythm.title") : challenge.name;
+  const dates = formatChallengeDates(challenge.starts_on, challenge.ends_on, language);
+
   return (
     <PublicLayout>
-      <p className={LABEL}>{t("publicChallenge.goal")}</p>
-      <h1 className="mt-1 text-2xl font-medium tracking-tight">{challenge.name}</h1>
+      <p className={LABEL}>{leveled ? t("rhythm.kicker") : t("publicChallenge.goal")}</p>
+      <h1 className={(leveled ? "rhythm-title " : "") + "mt-1 text-2xl font-medium tracking-tight"}>{title}</h1>
+      {leveled && <div className="mt-3 grid gap-2">
+        <p className={BODY}>{dates} · {challenge.club?.timezone}</p>
+        <p className="text-base font-semibold">{t("rhythm.headline")}</p>
+        <p className={BODY}>{t("rhythm.rule")}</p>
+        <ol className="rhythm-levels rhythm-levels-compact" aria-label={t("rhythm.levels")}>
+          {levels.map(day => <li key={day} className="rhythm-level">
+            <img src={rhythmBadgeUrl(day)} alt="" width={44} height={44} />
+            <div>
+              <strong>{levelName(t, day)}</strong>
+              <span className={BODY}>{levelThreshold(t, day, language)} · {t("rhythm.reward", { name: levelName(t, day) })}</span>
+            </div>
+          </li>)}
+        </ol>
+      </div>}
       {challenge.description ? <p className={`mt-2 ${BODY}`}>{challenge.description}</p> : null}
 
-      <dl className="mt-5 grid gap-3 sm:grid-cols-3">
+      {!leveled && <dl className="mt-5 grid gap-3 sm:grid-cols-3">
         <div className={SUBTLE_CARD}>
           <dt className={LABEL}>{t("publicChallenge.goal")}</dt>
           <dd className="mt-1 text-lg">{challenge.target_value}</dd>
@@ -103,7 +131,10 @@ export function PublicChallengePage({ slug }: { slug: string }) {
             {t("publicChallenge.ends")}: {challenge.ends_on}
           </dd>
         </div>
-      </dl>
+      </dl>}
+      {leveled && <p className={`mt-3 ${MUTED}`}>
+        {t("publicChallenge.participants", { count: challenge.participant_count })} · {t("publicChallenge.ends")}: {challenge.ends_on}
+      </p>}
 
       {challenge.reward_type ? (
         <p className="mt-4 text-sm text-[var(--eh-ink-2)]">
@@ -113,7 +144,7 @@ export function PublicChallengePage({ slug }: { slug: string }) {
             : t("social.challengesRewardCertificate")}
         </p>
       ) : null}
-      <p className={`mt-2 ${MUTED}`}>{t("publicChallenge.consentNote")}</p>
+      {(!leveled || challenge.reward_type) && <p className={`mt-2 ${MUTED}`}>{t("publicChallenge.consentNote")}</p>}
 
       {challenge.reward_type ? (
         hasSession ? (
@@ -158,6 +189,17 @@ export function PublicChallengePage({ slug }: { slug: string }) {
         )
       ) : null}
 
+      {leveled && !challenge.reward_type ? (
+        hasSession ? (
+          entry ? <p className="mt-4 text-sm text-[var(--eh-ink-2)]" role="status">{t("rhythm.joinedNote")}</p> : <div className="mt-4">
+            <button type="button" className={PRIMARY_BUTTON} disabled={joining} onClick={() => void claim()}>
+              {t("rhythm.joinCta")}
+            </button>
+            {joinError ? <p role="alert" className="mt-2 text-sm text-[var(--eh-error)]">{joinError}</p> : null}
+          </div>
+        ) : <p className={`mt-4 ${MUTED}`}>{t("rhythm.loginToJoin")}</p>
+      ) : null}
+
       <section className="mt-6">
         <h2 className="text-lg font-medium tracking-tight">{t("publicChallenge.leaderboard")}</h2>
         {challenge.leaderboard.length === 0 ? (
@@ -165,12 +207,13 @@ export function PublicChallengePage({ slug }: { slug: string }) {
         ) : (
           <ol className="mt-2 space-y-1 text-sm">
             {challenge.leaderboard.map((row, index) => (
-              <li key={row.athlete} className="flex justify-between">
+              <li key={row.athlete} className="flex justify-between gap-3">
                 <span>
-                  {index + 1}. {row.athlete}
+                  {row.place ?? index + 1}. {row.athlete}
                 </span>
-                <span>
+                <span className="text-right">
                   {row.progress_value}
+                  {leveled && row.level ? ` · ${levelName(t, row.level)}` : ""}
                   {row.completed ? ` · ${t("social.challengesCompleted")}` : ""}
                 </span>
               </li>
