@@ -29,14 +29,14 @@ const COPY: Record<Locale, {
   loginRequired: string;
 }> = {
   ru: {
-    morning: "Моё утро",
+    morning: "Мой день",
     signIn: "Открыть мой дневник",
     demo: "Посмотреть демо",
     demoHint: "В демо можно посмотреть дневник спортсмена без регистрации.",
     readOnly: "Демо · Только просмотр",
     stateTitle: "Состояние и свежесть",
     planTitle: "План на сегодня",
-    freshnessComplete: "Все три измерения за сегодня получены",
+    freshnessComplete: "Измерения за сегодня · 3 из 3",
     verdictReady: "Можно по плану",
     workout: "Easy aerobic run",
     duration: "45 мин",
@@ -53,14 +53,14 @@ const COPY: Record<Locale, {
     loginRequired: "Войдите, чтобы управлять настройками.",
   },
   en: {
-    morning: "My morning",
+    morning: "My day",
     signIn: "Open my journal",
     demo: "View demo",
     demoHint: "Explore a sample athlete’s journal without signing up.",
     readOnly: "Demo · Read only",
     stateTitle: "State and freshness",
     planTitle: "Today’s plan",
-    freshnessComplete: "All three readings available today",
+    freshnessComplete: "Today’s readings · 3 of 3",
     verdictReady: "Go as planned",
     workout: "Easy aerobic run",
     duration: "45 min",
@@ -214,6 +214,19 @@ function stateWindow(today: string) {
 }
 
 async function mockApi(page: Page) {
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (
+      url.protocol === "data:"
+      || url.protocol === "blob:"
+      || url.hostname === "127.0.0.1"
+      || url.hostname === "localhost"
+    ) {
+      await route.continue();
+      return;
+    }
+    await route.abort("blockedbyclient");
+  });
   await page.route("https://api.github.com/repos/dream77r/endurance-hunters", (route) =>
     route.fulfill({ json: { stargazers_count: 42 } }),
   );
@@ -345,6 +358,11 @@ async function openDemo(page: Page, locale: Locale) {
   await expect(page.getByText(COPY[locale].readOnly, { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: COPY[locale].morning, level: 2 })).toBeVisible();
   await expect(page.getByRole("heading", { name: COPY[locale].stateTitle, exact: true })).toBeVisible();
+}
+
+async function expandReadiness(page: Page) {
+  await page.locator(".today-readiness-toggle").click();
+  await expect(page.locator("#today-readiness-drawer")).toBeVisible();
 }
 
 async function openMenuAndNavigate(page: Page, linkName: string) {
@@ -493,10 +511,12 @@ test.describe("smoke", () => {
       await openDemo(page, locale);
 
       await expect(page.getByRole("heading", { name: COPY[locale].verdictReady, exact: true })).toBeVisible();
+      await expandReadiness(page);
       await expect(page.getByText(COPY[locale].freshnessComplete, { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: COPY[locale].planTitle, exact: true })).toBeVisible();
-      await expect(page.getByText(COPY[locale].workout, { exact: true })).toBeVisible();
-      await expect(page.getByText(COPY[locale].duration, { exact: true })).toBeVisible();
+      const workout = page.locator(".today-session-item").filter({ hasText: COPY[locale].workout }).first();
+      await expect(workout).toBeVisible();
+      await expect(workout).toContainText(COPY[locale].duration);
       expect(errors).toEqual([]);
     });
 
@@ -542,6 +562,7 @@ test.describe("smoke", () => {
       await expectNoHorizontalOverflow(page, `${locale} guest`);
 
       await openDemo(page, locale);
+      await expandReadiness(page);
       await expect(page.getByText(COPY[locale].freshnessComplete, { exact: true })).toBeVisible();
       await expectNoHorizontalOverflow(page, `${locale} Today`);
 

@@ -15,27 +15,31 @@ if [[ -z "${PYO3_PYTHON:-}" ]]; then
     export PYO3_PYTHON
 fi
 
-echo "==> [1/7] Rust: cargo test --workspace"
+echo "==> [1/8] Rust: cargo test --workspace"
 cargo test --workspace
 
-echo "==> [2/7] Rust: cargo clippy --workspace --all-targets -- -D warnings"
+echo "==> [2/8] Rust: cargo clippy --workspace --all-targets -- -D warnings"
 cargo clippy --workspace --all-targets -- -D warnings
 
-echo "==> [3/7] Python: ruff check apps/api"
+echo "==> [3/8] Python: ruff check apps/api"
 uv run --no-sync ruff check apps/api
 
-echo "==> [4/7] Python: pyright apps/api"
+echo "==> [4/8] Python: pyright apps/api"
 uv run --no-sync pyright apps/api
 
-echo "==> [5/7] Python: pytest apps/api/tests"
+echo "==> [5/8] Python: pytest apps/api/tests"
 uv run --no-sync pytest apps/api/tests
+
+echo "==> [6/8] Python: AI Coach benchmark"
+PYTHONPATH="$REPO_ROOT/benchmarks/ai-coach${PYTHONPATH:+:$PYTHONPATH}" \
+    python3 -m unittest benchmarks/ai-coach/test_benchmark.py
 
 (
     cd apps/web
-    echo "==> [6/7] Web: tsc --noEmit"
+    echo "==> [7/8] Web: tsc --noEmit"
     corepack pnpm tsc --noEmit
 
-    echo "==> [7/7] Web: vitest --run"
+    echo "==> [8/8] Web: vitest --run"
     corepack pnpm test -- --run
 )
 
