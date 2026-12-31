@@ -31,6 +31,7 @@ function detectZone(target: string): 1 | 2 | 3 | 4 | 5 {
   const z = /\bZ([1-5])\b/i.exec(target);
   if (z) return Number(z[1]) as 1 | 2 | 3 | 4 | 5;
   if (/rest|easy|recovery|отдых/i.test(target)) return 1;
+  if (/\bCSS\b/i.test(target)) return 4;
   const pct = /(\d{2,3})%/.exec(target);
   if (pct) {
     const val = Number(pct[1]);
@@ -51,8 +52,28 @@ function parseQuantity(raw: string): number {
   if (unit === "h") return num * 60;
   if (unit === "s") return Math.max(0.5, num / 60);
   if (unit === "km") return num * 5;
-  if (unit.startsWith("meter")) return Math.max(0.8, num / 100);
+  if (unit.startsWith("meter") || (unit === "m" && /\bCSS\b/i.test(raw))) {
+    return Math.max(0.8, num / 100);
+  }
   return Math.max(0.5, num);
+}
+
+function splitRepeatSteps(inner: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i < inner.length; i++) {
+    if (inner[i] !== "/") continue;
+    const after = inner.slice(i + 1).trimStart();
+    if (/^100m\b/i.test(after) && /\d+:\d{2}\s*$/.test(inner.slice(start, i))) {
+      continue;
+    }
+    if (/^\d/.test(after)) {
+      parts.push(inner.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(inner.slice(start).trim());
+  return parts.filter(Boolean);
 }
 
 export function parseWorkoutProfile(dsl: string): ProfileSegment[] {
@@ -60,25 +81,21 @@ export function parseWorkoutProfile(dsl: string): ProfileSegment[] {
   for (const rawLine of dsl.split("\n")) {
     const line = rawLine.trim();
     if (!line) continue;
-    const repeat = /^(\d+)\s*[x×]\s*\((.+?)\s*\/\s*(.+?)\)$/i.exec(line);
+    const repeat = /^(\d+)\s*[x×х]\s*\((.+)\)$/i.exec(line);
     if (repeat) {
-      const reps = Math.min(12, Math.max(1, Number(repeat[1])));
-      const work = repeat[2].trim();
-      const rest = repeat[3].trim();
-      const workSeg: ProfileSegment = {
-        weight: parseQuantity(work),
-        zone: detectZone(work),
-        label: work,
-      };
-      const restSeg: ProfileSegment = {
-        weight: parseQuantity(rest),
-        zone: detectZone(rest),
-        label: rest,
-      };
-      for (let i = 0; i < reps; i++) {
-        segments.push(workSeg, restSeg);
+      const reps = Math.min(20, Math.max(1, Number(repeat[1])));
+      const innerSteps = splitRepeatSteps(repeat[2]);
+      if (innerSteps.length > 0) {
+        const parsedInner: ProfileSegment[] = innerSteps.map(step => ({
+          weight: parseQuantity(step),
+          zone: detectZone(step),
+          label: step,
+        }));
+        for (let i = 0; i < reps; i++) {
+          segments.push(...parsedInner);
+        }
+        continue;
       }
-      continue;
     }
     const single = /^(\d+(?:\.\d+)?\s*(?:h|m|min|s|km|meters?))\s+(.+)$/i.exec(line);
     if (single) {

@@ -831,7 +831,12 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
                     className="flex flex-col justify-between gap-2 rounded-[12px] border border-[var(--eh-border)] bg-[var(--eh-surface)] p-3"
                   >
                     <div className="space-y-1">
-                      <div className="text-xs font-semibold text-[var(--eh-ink)]">{preset.title}</div>
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="text-xs font-semibold text-[var(--eh-ink)]">{preset.title}</div>
+                        <span className="rounded-full bg-[var(--eh-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--eh-ink-2)]">
+                          {t(`experience.${preset.experience}`)}
+                        </span>
+                      </div>
                       <p className="text-[11px] leading-relaxed text-[var(--eh-ink-2)]">{preset.summary}</p>
                     </div>
                     <button

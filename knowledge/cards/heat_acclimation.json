@@ -1,0 +1,54 @@
+{
+  "id": "heat_acclimation",
+  "topic": "heat",
+  "title": {
+    "ru": "Адаптация к жаре",
+    "en": "Heat acclimation"
+  },
+  "summary": {
+    "ru": "После акклиматизации в среднем улучшались результаты тестов в жаре. Размер эффекта различался между протоколами.",
+    "en": "Performance in heat tests improved on average after acclimation. The magnitude varied across protocols."
+  },
+  "apply_when": {
+    "ru": "При подготовке к жаркому старту с запасом времени на адаптацию и восстановление.",
+    "en": "When preparing for a hot race with time to adapt and recover."
+  },
+  "avoid_when": {
+    "ru": "Не копировать тепловую нагрузку другой группы и не игнорировать признаки перегрева.",
+    "en": "Avoid copying another group’s heat exposure or ignoring signs of overheating."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "31827444",
+      "doi": "10.3389/fphys.2019.01448",
+      "year": 2019
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "endurance"
+  ],
+  "keywords": [
+    "жар",
+    "акклиматизац",
+    "heat",
+    "hot weather"
+  ]
+}

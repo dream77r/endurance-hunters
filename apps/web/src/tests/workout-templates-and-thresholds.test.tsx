@@ -3,6 +3,7 @@ import { afterAll, afterEach, expect, it, vi } from "vitest";
 
 import i18n from "../i18n";
 import { TrainingWeek } from "../components/TrainingWeek";
+import { parseWorkoutProfile } from "../components/WorkoutProfileBar";
 import { WorkoutTarget } from "../components/WorkoutTarget";
 import { CalendarAndNavigatorPage } from "../pages/CalendarAndNavigatorPage";
 import { MethodologyPage } from "../pages/MethodologyPage";
@@ -274,4 +275,123 @@ it("renders curated templates and human titles in collections on MethodologyPage
   expect(await screen.findByText("Поляризованное распределение")).toBeVisible();
   expect(screen.getByText("Seiler 2010")).toBeVisible();
   expect(screen.getByText("Что такое пороги и как их найти?")).toBeVisible();
+});
+
+it("parses multi-step repeats and multi-block endurance profiles into accurate bar segments", () => {
+  const overUnders = parseWorkoutProfile("5m Z1\n10m Z2\n3x (3m Z4 / 2m Z3 / 3m Z4 / 1m Z3 / 5m Z1)\n8m Z1");
+  // 2 warmup + 3 * 5 repeat steps + 1 cooldown = 18 segments
+  expect(overUnders).toHaveLength(18);
+  expect(overUnders.slice(2, 7).map(s => s.zone)).toEqual([4, 3, 4, 3, 1]);
+
+  const lt1Ons = parseWorkoutProfile("5m Z1\n10m Z2\n10x (20s Z5 / 40s Z1)\n5m Z2\n3x (40m Z2 / 5m Z1)\n10m Z2\n5m Z1");
+  // 2 warmup + 20 on's + 1 transition + 6 blocks + 2 cooldown = 31 segments
+  expect(lt1Ons).toHaveLength(31);
+  expect(lt1Ons.filter(s => s.zone === 5)).toHaveLength(10);
+
+  // Swim CSS distance syntax (100m CSS-2s) must parse as meters (~1 weight) and zone 4, not 100 minutes.
+  const swim2500 = parseWorkoutProfile(
+    "300meters Z1\n6x (50meters Z5 / 20s rest)\n3x (400meters Z2 / 30s rest)\n5x (100m CSS-2s / 20s rest)\n200meters Z1",
+  );
+  const cssSegments = swim2500.filter(s => s.label.includes("CSS"));
+  expect(cssSegments).toHaveLength(5);
+  expect(cssSegments.every(s => s.zone === 4 && s.weight === 1)).toBe(true);
+});
+
+it("schedules a triathlon brick template as two paired sessions on the same date", async () => {
+  let submitted: { entries?: Array<Record<string, unknown>> } | undefined;
+  const brickTemplate = {
+    slug: "brick_703_tempo",
+    sport: "cycling",
+    category: "brick",
+    min_level: "amateur_1_3y",
+    title: "Брик 70.3: вел 90′ + бег 25′",
+    summary: "Сдвоенная тренировка велосипед + бег сразу после.",
+    dsl: "10m Z1\n10m Z2\n2x (25m Z3 / 5m Z2)\n10m Z2",
+    duration_sec: 6900,
+    distance_m: null,
+    science_ids: ["seiler_polarized"],
+    threshold_hint: [],
+    brick_sessions: [
+      {
+        sport: "cycling",
+        title: "Брик 70.3 · вел 90′",
+        dsl: "10m Z1\n10m Z2\n2x (25m Z3 / 5m Z2)\n10m Z2",
+        duration_sec: 5400,
+        distance_m: null,
+      },
+      {
+        sport: "running",
+        title: "Брик 70.3 · бег 25′",
+        dsl: "15m Z2\n10m Z3",
+        duration_sec: 1500,
+        distance_m: null,
+      },
+    ],
+  };
+
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+    if (path.includes("/methodology?")) {
+      return Response.json({
+        locale: "ru",
+        axes: { season_structure: [], intensity_distribution: [], workout_focus: [] },
+        science: [],
+        collections: [],
+        templates: [...SAMPLE_TEMPLATES, brickTemplate],
+      });
+    }
+    if (path.endsWith("/profile")) {
+      return Response.json({
+        id: "u1",
+        auth_method: "email",
+        email: "a@example.com",
+        target_preferences: { running: "auto", cycling: "ftp", swimming: "auto" },
+      });
+    }
+    if (path.endsWith("/entries")) {
+      submitted = JSON.parse(String(init?.body));
+      return Response.json({ snapshot_id: "snap-brick" });
+    }
+    if (!path.includes("/week?")) return Response.json([]);
+    return Response.json({
+      owner: "athlete",
+      role: "owner",
+      plan: { id: "p", name: "Tri", experience: "experienced_5y_plus" },
+      blocks: [],
+      days: Array.from({ length: 7 }, (_, i) => ({
+        date: "2026-12-0" + (i + 1),
+        planned: [],
+        actual: [],
+      })),
+    });
+  }));
+
+  render(<TrainingWeek athlete="" selectAthlete={() => {}} planId="p" onChanged={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Добавить.*2026-12-05/ }));
+
+  const dialog = screen.getByRole("dialog");
+  await waitFor(() =>
+    expect(within(dialog).getByRole("button", { name: /Брик 70\.3/ })).toBeVisible(),
+  );
+  expect(within(dialog).getByRole("button", { name: /Брик 70\.3/ })).toHaveTextContent(
+    "Велосипед + Бег",
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: /Брик 70\.3/ }));
+  expect(await within(dialog).findByText(/Брик 70\.3 · бег 25′/)).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Подтвердить и добавить" }));
+
+  await waitFor(() => expect(submitted?.entries).toHaveLength(2));
+  expect(submitted?.entries).toEqual([
+    {
+      name: "Брик 70.3 · вел 90′",
+      sport: "cycling",
+      dsl: "10m Z1\n10m Z2\n2x (25m Z3 / 5m Z2)\n10m Z2",
+      date: "2026-12-05",
+    },
+    {
+      name: "Брик 70.3 · бег 25′",
+      sport: "running",
+      dsl: "15m Z2\n10m Z3",
+      date: "2026-12-05",
+    },
+  ]);
 });

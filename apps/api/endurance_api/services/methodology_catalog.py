@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from endurance_api.services.knowledge import Locale as Locale
+from endurance_api.services.knowledge import load_cards
 from endurance_api.services.workout_templates import (
     WORKOUT_TEMPLATES as WORKOUT_TEMPLATES,
 )
@@ -22,7 +24,6 @@ from endurance_api.services.workout_templates import (
     template_catalog as template_catalog,
 )
 
-Locale = Literal["ru", "en"]
 Experience = Literal["beginner_lt_1y", "amateur_1_3y", "experienced_5y_plus"]
 Goal = Literal["endurance", "speed", "strength_power"]
 SeasonStructure = Literal["linear", "block", "reverse", "pyramid"]
@@ -68,16 +69,6 @@ class AxisOption:
     title: LocalizedText
     description: LocalizedText
     caution: LocalizedText | None = None
-
-
-@dataclass(frozen=True)
-class ScienceCard:
-    id: str
-    title: LocalizedText
-    summary: LocalizedText
-    evidence_level: Literal["high", "moderate", "emerging"]
-    sources: tuple[str, ...]
-    related_axes: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -207,89 +198,6 @@ FOCUS_AXIS: dict[WorkoutFocus, AxisOption] = {
     ),
 }
 
-SCIENCE_CARDS: tuple[ScienceCard, ...] = (
-    ScienceCard(
-        id="seiler_polarized",
-        title=LocalizedText(
-            "Поляризованное распределение интенсивности",
-            "Polarized intensity distribution",
-        ),
-        summary=LocalizedText(
-            "Обзор элитных выносливостных программ: большая часть объёма лёгкая, "
-            "высокая интенсивность дозируется небольшими порциями.",
-            "Review of elite endurance programmes: most volume is easy and high "
-            "intensity is dosed in small portions.",
-        ),
-        evidence_level="high",
-        sources=(
-            "https://pubmed.ncbi.nlm.nih.gov/20861519/",
-            "https://pubmed.ncbi.nlm.nih.gov/24550842/",
-        ),
-        related_axes=("polarized_80_20", "linear"),
-    ),
-    ScienceCard(
-        id="issurin_block",
-        title=LocalizedText("Блоковая периодизация", "Block periodization"),
-        summary=LocalizedText(
-            "Концентрированные блоки позволяют удерживать одну направленность, "
-            "но требуют достаточной базы и разгрузки.",
-            "Concentrated blocks keep one focus but require an established base and "
-            "planned unloading.",
-        ),
-        evidence_level="moderate",
-        sources=("https://pubmed.ncbi.nlm.nih.gov/20199119/",),
-        related_axes=("block", "pyramidal"),
-    ),
-    ScienceCard(
-        id="norwegian_threshold",
-        title=LocalizedText(
-            "Норвежская пороговая школа",
-            "Norwegian threshold school",
-        ),
-        summary=LocalizedText(
-            "Частые контролируемые пороговые сессии у элиты; перенос на новичков "
-            "не подтверждён и требует наблюдения тренера.",
-            "Frequent controlled threshold sessions in elite sport; transfer to "
-            "beginners is unproven and needs coach supervision.",
-        ),
-        evidence_level="emerging",
-        sources=("https://pubmed.ncbi.nlm.nih.gov/36900796/",),
-        related_axes=("norwegian_threshold", "block"),
-    ),
-    ScienceCard(
-        id="mujika_taper",
-        title=LocalizedText("Подводка к старту", "Tapering"),
-        summary=LocalizedText(
-            "Снижение объёма при сохранении интенсивности обычно улучшает "
-            "результат на целевом старте.",
-            "Reducing volume while keeping intensity usually improves performance "
-            "at the target race.",
-        ),
-        evidence_level="high",
-        sources=("https://pubmed.ncbi.nlm.nih.gov/12840640/",),
-        related_axes=("pyramid", "linear"),
-    ),
-    ScienceCard(
-        id="concurrent_strength",
-        title=LocalizedText(
-            "Сила и выносливость вместе",
-            "Strength alongside endurance",
-        ),
-        summary=LocalizedText(
-            "Силовая работа не обязана мешать аэробной, если объём и частота "
-            "спланированы; выигрыш в экономичности реален.",
-            "Strength work need not harm aerobic development when volume and "
-            "frequency are planned; economy gains are real.",
-        ),
-        evidence_level="moderate",
-        sources=(
-            "https://pubmed.ncbi.nlm.nih.gov/23914932/",
-            "https://pubmed.ncbi.nlm.nih.gov/24532151/",
-        ),
-        related_axes=("strength_power", "sweet_spot"),
-    ),
-)
-
 COLLECTIONS: tuple[TrainingCollection, ...] = (
     TrainingCollection(
         slug="base_builder",
@@ -320,6 +228,34 @@ COLLECTIONS: tuple[TrainingCollection, ...] = (
         ),
         workouts=("low_cadence_5x5", "hill_sprints_8x20"),
         related_axes=("strength_power", "endurance"),
+    ),
+    TrainingCollection(
+        slug="advanced_multiblock",
+        title=LocalizedText("Продвинутый объём и блоки", "Advanced volume & blocks"),
+        description=LocalizedText(
+            "Длинные многоблочные сессии для опытных: разминка, серия ускорений и длинные блоки.",
+            "Long multi-block sessions for experienced athletes: warm-up, openers and long blocks.",
+        ),
+        workouts=(
+            "bike_lt1_ons_180",
+            "bike_torque_tempo_150",
+            "bike_durability_210",
+            "bike_long_base_240",
+            "run_long_ons_blocks_120",
+            "run_long_fast_finish_150",
+            "swim_long_lt1_pwr_3000",
+        ),
+        related_axes=("block", "pyramidal", "endurance"),
+    ),
+    TrainingCollection(
+        slug="triathlon_bricks",
+        title=LocalizedText("Брики для триатлона", "Triathlon bricks"),
+        description=LocalizedText(
+            "Парные тренировки велосипед + бег сразу после: добавляются на один день одним кликом.",
+            "Paired bike-to-run sessions scheduled together on the same day in one click.",
+        ),
+        workouts=("brick_703_tempo", "brick_race_sim", "brick_im_long"),
+        related_axes=("endurance", "pyramidal", "block"),
     ),
 )
 
@@ -449,7 +385,7 @@ NAVIGATOR: dict[tuple[Experience, Goal], NavigatorRecommendation] = {
         ),
         cautions=(),
         science_card_ids=("issurin_block", "seiler_polarized", "mujika_taper"),
-        collection_slugs=("base_builder", "threshold_lab"),
+        collection_slugs=("advanced_multiblock", "triathlon_bricks", "threshold_lab"),
     ),
     ("experienced_5y_plus", "speed"): NavigatorRecommendation(
         experience="experienced_5y_plus",
@@ -515,17 +451,7 @@ def axis_catalog(locale: Locale) -> dict[str, list[dict[str, object]]]:
 
 
 def science_catalog(locale: Locale) -> list[dict[str, object]]:
-    return [
-        {
-            "id": card.id,
-            "title": card.title.for_locale(locale),
-            "summary": card.summary.for_locale(locale),
-            "evidence_level": card.evidence_level,
-            "sources": list(card.sources),
-            "related_axes": list(card.related_axes),
-        }
-        for card in SCIENCE_CARDS
-    ]
+    return [card.localized(locale) for card in load_cards()]
 
 
 def collection_catalog(locale: Locale) -> list[dict[str, object]]:
@@ -572,13 +498,8 @@ def navigator(
         "cautions": [text.for_locale(locale) for text in recommendation.cautions],
         "availability": availability(experience),
         "science_cards": [
-            {
-                "id": card.id,
-                "title": card.title.for_locale(locale),
-                "evidence_level": card.evidence_level,
-                "sources": list(card.sources),
-            }
-            for card in SCIENCE_CARDS
+            card.localized(locale)
+            for card in load_cards()
             if card.id in recommendation.science_card_ids
         ],
         "collections": [

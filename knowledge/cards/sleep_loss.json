@@ -1,0 +1,56 @@
+{
+  "id": "sleep_loss",
+  "topic": "sleep",
+  "title": {
+    "ru": "Недосып и выносливость",
+    "en": "Sleep loss and endurance"
+  },
+  "summary": {
+    "ru": "Недосып в среднем снижал выносливость. Более длительные усилия страдали сильнее.",
+    "en": "Sleep deprivation reduced endurance performance on average. Longer efforts were affected more."
+  },
+  "apply_when": {
+    "ru": "При разборе трудной тренировки после плохой ночи, особенно перед длительной работой.",
+    "en": "When reviewing a difficult session after poor sleep, especially before a long effort."
+  },
+  "avoid_when": {
+    "ru": "Не вычислять точное падение темпа по числу часов сна.",
+    "en": "Do not predict an exact pace loss from hours slept."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "high",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "36472094",
+      "doi": "10.1080/17461391.2022.2155583",
+      "year": 2023
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "endurance"
+  ],
+  "keywords": [
+    "сон",
+    "сна",
+    "спал",
+    "недосып",
+    "sleep",
+    "insomnia"
+  ]
+}

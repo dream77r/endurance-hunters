@@ -107,7 +107,7 @@ SEASON_PRESETS: tuple[SeasonPreset, ...] = (
         slug="tri_703_16w",
         sport="triathlon",
         weeks=16,
-        sessions_per_week=6,
+        sessions_per_week=7,
         experience="amateur_1_3y",
         goal="endurance",
         season_structure="pyramid",
@@ -115,10 +115,52 @@ SEASON_PRESETS: tuple[SeasonPreset, ...] = (
         workout_focus="endurance",
         title=LocalizedText("Half Ironman 70.3 · 16 недель", "Half Ironman 70.3 · 16 weeks"),
         summary=LocalizedText(
-            "6 занятий в неделю (2 плавания, 2 велосипеда, 2 бега), "
+            "7 занятий в неделю (2 плавания, 2 велосипеда, 3 бега с субботним бриком вел+бег), "
             "разгрузка раз в 4 недели и подводка.",
-            "6 sessions per week (2 swims, 2 rides, 2 runs) with 4th-week "
-            "recovery and a 2-week taper.",
+            "7 sessions per week (2 swims, 2 rides, 3 runs including a Saturday bike+run brick), "
+            "4th-week recovery, and a 2-week taper.",
+        ),
+    ),
+    SeasonPreset(
+        slug="run_marathon_adv_16w",
+        sport="running",
+        weeks=16,
+        sessions_per_week=6,
+        experience="experienced_5y_plus",
+        goal="endurance",
+        season_structure="pyramid",
+        intensity_distribution="polarized_80_20",
+        workout_focus="endurance",
+        title=LocalizedText(
+            "Марафон 42,2 км · продвинутый (16 нед)",
+            "Marathon 42.2 km · advanced (16w)",
+        ),
+        summary=LocalizedText(
+            "6 пробежек в неделю для опытных: пороговые блоки, многоблочные длительные "
+            "до 2,5 ч с ускорениями и прогрессивным финишем, разгрузка и подводка.",
+            "6 runs per week for experienced runners: threshold blocks, multi-block long runs "
+            "up to 2.5 h with pickups and fast finishes, deloads, and taper.",
+        ),
+    ),
+    SeasonPreset(
+        slug="tri_im_1406_16w",
+        sport="triathlon",
+        weeks=16,
+        sessions_per_week=10,
+        experience="experienced_5y_plus",
+        goal="endurance",
+        season_structure="block",
+        intensity_distribution="pyramidal",
+        workout_focus="endurance",
+        title=LocalizedText(
+            "Ironman 140.6 · 16 недель (опытный)",
+            "Ironman 140.6 · 16 weeks (experienced)",
+        ),
+        summary=LocalizedText(
+            "10 занятий в неделю (3 плавания, 3 вела, 4 бега с субботним бриком), "
+            "сдвоенные дни, многоблочный вел до 3,5+ ч, разгрузка и подводка.",
+            "10 sessions per week (3 swims, 3 rides, 4 runs incl. Saturday brick), "
+            "double days, multi-block rides up to 3.5h+, recovery weeks, and taper.",
         ),
     ),
 )
@@ -181,7 +223,90 @@ def build_preset_workouts(
         is_taper = w >= preset.weeks - (2 if preset.weeks >= 12 else 1)
         is_deload = (w + 1) % 4 == 0 and not is_taper
 
-        if preset.sport == "running":
+        if preset.slug == "run_marathon_adv_16w":
+            easy_m = _round5(45 * scale, 30)
+            med_m = _round5(65 * scale, 40)
+            rec_m = _round5(35 * scale, 25)
+            long_m = _round5(115 * scale, 60)
+
+            # Mon (day 0): Easy aerobic run
+            items.append(
+                PresetWorkoutSpec(
+                    scheduled_date=week_start + timedelta(days=0),
+                    sport="running",
+                    name="Лёгкий бег" if ru else "Easy aerobic run",
+                    workout_dsl=f"{easy_m}m Z2",
+                )
+            )
+            # Tue (day 1): Threshold intervals / light tempo on deload & taper
+            if is_deload or is_taper:
+                q_name = "Спокойный темповый бег" if ru else "Controlled tempo run"
+                q_dsl = f"10m Z2\n{_round5(easy_m * 0.55, 15)}m Z3\n10m Z1"
+            else:
+                rep_m = 6 if w < 6 else 8
+                q_name = (
+                    f"Пороговые блоки 4×{rep_m}′"
+                    if ru
+                    else f"Threshold blocks 4×{rep_m}′"
+                )
+                q_dsl = f"12m Z2\n4x ({rep_m}m Z4 / 2m Z1)\n10m Z1"
+            items.append(
+                PresetWorkoutSpec(
+                    scheduled_date=week_start + timedelta(days=1),
+                    sport="running",
+                    name=q_name,
+                    workout_dsl=q_dsl,
+                )
+            )
+            # Wed (day 2): Medium-long aerobic run
+            items.append(
+                PresetWorkoutSpec(
+                    scheduled_date=week_start + timedelta(days=2),
+                    sport="running",
+                    name="Средне-длительный бег" if ru else "Medium-long aerobic run",
+                    workout_dsl=f"{med_m}m Z2",
+                )
+            )
+            # Thu (day 3): Easy run + strides
+            base_part = max(20, easy_m - 10)
+            items.append(
+                PresetWorkoutSpec(
+                    scheduled_date=week_start + timedelta(days=3),
+                    sport="running",
+                    name="Лёгкий бег + ускорения 6×20″" if ru else "Easy run + 6×20″ strides",
+                    workout_dsl=f"{base_part}m Z2\n6x (20s Z5 / 60s Z1)\n2m Z1",
+                )
+            )
+            # Fri (day 4): Recovery jog
+            items.append(
+                PresetWorkoutSpec(
+                    scheduled_date=week_start + timedelta(days=4),
+                    sport="running",
+                    name="Восстановительная пробежка" if ru else "Recovery jog",
+                    workout_dsl=f"{rec_m}m Z1",
+                )
+            )
+            # Sun (day 6): Multi-block long run with pickups & progressive finish
+            if is_deload or is_taper:
+                long_name = "Длительный аэробный бег" if ru else "Long aerobic run"
+                long_dsl = f"10m Z1\n{max(35, long_m - 15)}m Z2\n5m Z1"
+            else:
+                z2_mid = max(35, long_m - 52)
+                long_name = (
+                    "Длительный бег: ускорения + финиш Z3"
+                    if ru
+                    else "Long run: pickups + Z3 finish"
+                )
+                long_dsl = f"15m Z2\n8x (20s Z5 / 70s Z1)\n{z2_mid}m Z2\n20m Z3\n5m Z1"
+            items.append(
+                PresetWorkoutSpec(
+                    scheduled_date=week_start + timedelta(days=6),
+                    sport="running",
+                    name=long_name,
+                    workout_dsl=long_dsl,
+                )
+            )
+        elif preset.sport == "running":
             base_easy = (
                 35 if preset.slug == "run_10k_8w" else (40 if preset.slug == "run_hm_12w" else 45)
             )
@@ -239,13 +364,128 @@ def build_preset_workouts(
                     workout_dsl=f"{long_m}m Z2",
                 )
             )
+        elif preset.slug == "tri_im_1406_16w":
+            # Ironman 140.6 (experienced): 10 sessions/wk (3 swims, 3 bikes, 4 runs incl. Sat brick)
+            swim_long = _round5(45 * scale, 30)
+            swim_mid = _round5(45 * scale, 30)
+            swim_easy = _round5(40 * scale, 25)
+            bike_q = _round5(75 * scale, 45)
+            bike_mid = _round5(60 * scale, 35)
+            bike_long = _round5(165 * scale, 90)
+            run_easy = _round5(40 * scale, 25)
+            run_q = _round5(60 * scale, 35)
+            brick_run = _round5(30 * scale, 20)
+            run_long = _round5(105 * scale, 55)
+
+            if is_deload or is_taper:
+                swim_long_name = "Плавание: спокойная база" if ru else "Swim: easy aerobic"
+                swim_long_dsl = f"10m Z1\n{max(15, swim_long - 15)}m Z2\n5m Z1"
+                bike_q_name = "Вел: спокойная база Z2" if ru else "Bike: easy Z2"
+                bike_q_dsl = f"5m Z1\n{max(35, bike_q - 10)}m Z2\n5m Z1"
+                run_q_name = "Бег: спокойная база" if ru else "Run: easy aerobic"
+                run_q_dsl = f"10m Z1\n{max(20, run_q - 15)}m Z2\n5m Z1"
+                bike_long_name = (
+                    "Брик · спокойный вел Z2" if ru else "Brick · steady Z2 bike"
+                )
+                bike_long_dsl = f"10m Z1\n{max(70, bike_long - 20)}m Z2\n10m Z1"
+                brick_run_dsl = f"{brick_run}m Z2"
+                run_long_dsl = f"10m Z1\n{max(40, run_long - 15)}m Z2\n5m Z1"
+            else:
+                swim_long_name = "Плавание: LT1 + скорость" if ru else "Swim: LT1 + speed"
+                swim_main = max(15, swim_long - 25)
+                swim_long_dsl = f"10m Z1\n5x (1m Z5 / 1m Z1)\n{swim_main}m Z2\n5m Z1"
+                bike_q_name = "Вел: многоблочный темп" if ru else "Bike: multi-block tempo"
+                bike_blk = _round5((bike_q - 35) / 3.0, 10)
+                bike_q_dsl = f"5m Z1\n10m Z2\n3x ({bike_blk}m Z3 / 5m Z2)\n5m Z1"
+                run_q_name = "Бег: пороговые блоки" if ru else "Run: threshold blocks"
+                run_rep = 6 if w < 6 else 8
+                run_base = max(10, run_q - 18 - 4 * (run_rep + 2))
+                run_q_dsl = f"{10 + run_base}m Z2\n4x ({run_rep}m Z4 / 2m Z1)\n8m Z1"
+                bike_long_name = (
+                    "Брик · длинный вел: ускорения + LT1"
+                    if ru
+                    else "Brick · long bike: on's + LT1"
+                )
+                long_blk = _round5((bike_long - 55) / 3.0, 25)
+                bike_long_dsl = (
+                    f"5m Z1\n10m Z2\n10x (20s Z5 / 40s Z1)\n5m Z2\n"
+                    f"3x ({long_blk}m Z2 / 5m Z1)\n10m Z2\n5m Z1"
+                )
+                brick_run_dsl = f"15m Z2\n{max(10, brick_run - 15)}m Z3"
+                run_long_dsl = f"10m Z1\n{max(35, run_long - 35)}m Z2\n20m Z3\n5m Z1"
+
+            items.extend(
+                [
+                    PresetWorkoutSpec(
+                        scheduled_date=week_start + timedelta(days=0),
+                        sport="swimming",
+                        name=swim_long_name,
+                        workout_dsl=swim_long_dsl,
+                    ),
+                    PresetWorkoutSpec(
+                        scheduled_date=week_start + timedelta(days=1),
+                        sport="cycling",
+                        name=bike_q_name,
+                        workout_dsl=bike_q_dsl,
+                    ),
+                    PresetWorkoutSpec(
+                        scheduled_date=week_start + timedelta(days=1),
+                        sport="running",
+                        name="Бег: лёгкая база" if ru else "Run: easy aerobic",
+                        workout_dsl=f"{run_easy}m Z2",
+                    ),
+                    PresetWorkoutSpec(
+                        scheduled_date=week_start + timedelta(days=2),
+                        sport="swimming",
+                        name="Плавание: объём CSS" if ru else "Swim: CSS endurance",
+                        workout_dsl=f"{swim_mid}m Z2",
+                    ),
+                    PresetWorkoutSpec(
+                        scheduled_date=week_start + timedelta(days=3),
+                        sport="running",
+                        name=run_q_name,
+                        workout_dsl=run_q_dsl,
+                    ),
+                    PresetWorkoutSpec(
+                        scheduled_date=week_start + timedelta(days=3),
+                        sport="cycling",
+                        name="Вел: ровная база Z2" if ru else "Bike: steady Z2",
+                        workout_dsl=f"{bike_mid}m Z2",
+                    ),
+                    PresetWorkoutSpec(
+                        scheduled_date=week_start + timedelta(days=4),
+                        sport="swimming",
+                        name="Плавание: техника и ритм" if ru else "Swim: rhythm & technique",
+                        workout_dsl=f"{swim_easy}m Z2",
+                    ),
+                    PresetWorkoutSpec(
+                        scheduled_date=week_start + timedelta(days=5),
+                        sport="cycling",
+                        name=bike_long_name,
+                        workout_dsl=bike_long_dsl,
+                    ),
+                    PresetWorkoutSpec(
+                        scheduled_date=week_start + timedelta(days=5),
+                        sport="running",
+                        name="Брик · бег с велосипеда" if ru else "Brick · run off the bike",
+                        workout_dsl=brick_run_dsl,
+                    ),
+                    PresetWorkoutSpec(
+                        scheduled_date=week_start + timedelta(days=6),
+                        sport="running",
+                        name="Длительный бег LT1" if ru else "Long LT1 run",
+                        workout_dsl=run_long_dsl,
+                    ),
+                ]
+            )
         else:
-            # Half Ironman 70.3: 2 swims, 2 bikes, 2 runs (6 sessions/week)
+            # Half Ironman 70.3: 2 swims, 2 bikes, 3 runs (7 sessions/week, incl. Sat brick)
             swim_m = _round5(35 * scale, 25)
             bike_mid = _round5(55 * scale, 35)
             bike_long = _round5(95 * scale, 50)
             run_mid = _round5(40 * scale, 25)
-            run_long = _round5(65 * scale, 35)
+            brick_run_m = _round5(20 * scale, 15)
+            run_long = _round5(60 * scale, 35)
 
             items.extend(
                 [
@@ -260,7 +500,7 @@ def build_preset_workouts(
                         sport="cycling",
                         name="Велосипед: темп / база" if ru else "Bike: steady endurance",
                         workout_dsl=(
-                            "10m Z1\n2x (15m Z3 / 5m Z1)\n10m Z1"
+                            "5m Z1\n5m Z2\n2x (15m Z3 / 5m Z2)\n10m Z1"
                             if not (is_deload or is_taper)
                             else f"{bike_mid}m Z2"
                         ),
@@ -280,8 +520,18 @@ def build_preset_workouts(
                     PresetWorkoutSpec(
                         scheduled_date=week_start + timedelta(days=5),
                         sport="cycling",
-                        name="Длительный велозаезд" if ru else "Long endurance ride",
+                        name="Брик · длительный велозаезд" if ru else "Brick · long endurance ride",
                         workout_dsl=f"{bike_long}m Z2",
+                    ),
+                    PresetWorkoutSpec(
+                        scheduled_date=week_start + timedelta(days=5),
+                        sport="running",
+                        name="Брик · бег с велосипеда" if ru else "Brick · run off the bike",
+                        workout_dsl=(
+                            f"10m Z2\n{max(10, brick_run_m - 10)}m Z3"
+                            if not (is_deload or is_taper) and brick_run_m >= 20
+                            else f"{brick_run_m}m Z2"
+                        ),
                     ),
                     PresetWorkoutSpec(
                         scheduled_date=week_start + timedelta(days=6),

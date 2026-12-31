@@ -1,0 +1,54 @@
+{
+  "id": "nitrate_outcomes",
+  "topic": "nutrition",
+  "title": {
+    "ru": "Нитраты и тип теста",
+    "en": "Dietary nitrate and test choice"
+  },
+  "summary": {
+    "ru": "В исследованиях пищевых нитратов улучшались некоторые показатели выносливости, но убедительного выигрыша в гонке на время не выявили.",
+    "en": "Some endurance outcomes improved with dietary nitrate, but time trials showed no clear benefit."
+  },
+  "apply_when": {
+    "ru": "При разборе обещаний о пользе добавок для здоровых взрослых.",
+    "en": "When assessing supplement claims for healthy adults."
+  },
+  "avoid_when": {
+    "ru": "Не путать время до отказа с результатом гонки и не назначать добавки по обзору.",
+    "en": "Do not equate time to exhaustion with racing performance or prescribe supplements from a review."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "34243756",
+      "doi": "10.1186/s12970-021-00450-4",
+      "year": 2021
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "endurance"
+  ],
+  "keywords": [
+    "нитрат",
+    "свекл",
+    "свёкл",
+    "nitrate",
+    "beetroot"
+  ]
+}

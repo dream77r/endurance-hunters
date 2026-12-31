@@ -1,0 +1,55 @@
+{
+  "id": "concurrent_strength",
+  "topic": "strength",
+  "title": {
+    "ru": "Сила и выносливость вместе",
+    "en": "Concurrent strength and endurance training"
+  },
+  "summary": {
+    "ru": "При совмещении нагрузок прирост силы ног у мужчин был немного меньше. У нетренированных участников прирост VO₂max мог замедляться.",
+    "en": "Concurrent programs slightly attenuated lower-body strength gains in men. Untrained participants showed smaller VO₂max gains."
+  },
+  "apply_when": {
+    "ru": "При расстановке приоритетов между силовыми и аэробными занятиями.",
+    "en": "When choosing priorities across strength and aerobic sessions."
+  },
+  "avoid_when": {
+    "ru": "Не переносить средние эффекты у взрослых 18–50 лет на каждого спортсмена.",
+    "en": "Avoid extrapolating group averages in adults aged 18–50 to every athlete."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "37847373",
+      "doi": "10.1007/s40279-023-01943-9",
+      "year": 2024
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "strength_power",
+    "sweet_spot"
+  ],
+  "keywords": [
+    "силов",
+    "сила",
+    "strength",
+    "concurrent"
+  ]
+}

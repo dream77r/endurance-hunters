@@ -1,0 +1,51 @@
+{
+  "id": "running_injury",
+  "topic": "injury",
+  "title": {
+    "ru": "Риск беговых травм",
+    "en": "Running injury risk"
+  },
+  "summary": {
+    "ru": "У бегунов на длинные дистанции прошлая беговая травма была важным фактором риска. Прогнозные модели имели слабую доказательную базу.",
+    "en": "Prior running injury was an important risk factor in distance runners. Evidence for prediction models was weak."
+  },
+  "apply_when": {
+    "ru": "При обсуждении истории травм перед изменением нагрузки.",
+    "en": "When reviewing injury history before changing load."
+  },
+  "avoid_when": {
+    "ru": "Не ставить диагноз и не рассчитывать индивидуальный риск по одному признаку.",
+    "en": "Do not diagnose or estimate individual risk from one factor."
+  },
+  "study_type": "systematic_review",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "32535271",
+      "doi": "10.1016/j.jshs.2020.06.006",
+      "year": 2021
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "endurance"
+  ],
+  "keywords": [
+    "травм",
+    "перегруз",
+    "injur",
+    "overuse"
+  ]
+}

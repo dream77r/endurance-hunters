@@ -1,0 +1,52 @@
+{
+  "id": "cycling_distribution",
+  "topic": "polarization",
+  "title": {
+    "ru": "Распределение нагрузки у велосипедистов",
+    "en": "Intensity distribution in cycling"
+  },
+  "summary": {
+    "ru": "У тренированных велосипедистов поляризованные и другие программы дали сопоставимый прирост VO₂max и результатов гонки на время.",
+    "en": "Trained cyclists saw comparable gains in VO₂max and time-trial performance with polarized and other programs."
+  },
+  "apply_when": {
+    "ru": "При выборе реалистичной структуры велонедели после освоения базового объёма.",
+    "en": "When choosing a sustainable cycling week after establishing a base."
+  },
+  "avoid_when": {
+    "ru": "Не наращивать часы только ради соответствия чужому плану.",
+    "en": "Avoid adding hours solely to match someone else’s plan."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "high",
+  "applies_to": {
+    "levels": [
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "cycling"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "39788807",
+      "doi": "10.1016/j.jsams.2024.12.005",
+      "year": 2025
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "polarized_80_20",
+    "pyramidal"
+  ],
+  "keywords": [
+    "велосипед",
+    "велогон",
+    "cycling",
+    "cyclist",
+    "polariz",
+    "поляриз"
+  ]
+}

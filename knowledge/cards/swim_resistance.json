@@ -1,0 +1,53 @@
+{
+  "id": "swim_resistance",
+  "topic": "strength",
+  "title": {
+    "ru": "Сопротивление и техника плавания",
+    "en": "Resistance and swim technique"
+  },
+  "summary": {
+    "ru": "Плавание с сопротивлением может улучшать частоту гребков. Долгосрочный перенос на результат изучен хуже.",
+    "en": "Resisted swimming may improve stroke rate. Long-term transfer to performance is less clear."
+  },
+  "apply_when": {
+    "ru": "При оценке частоты и длины гребка в бассейне.",
+    "en": "When assessing stroke rate and length in the pool."
+  },
+  "avoid_when": {
+    "ru": "Не считать рост частоты гарантией ускорения на длинной дистанции.",
+    "en": "Do not assume a higher stroke rate guarantees faster distance swimming."
+  },
+  "study_type": "systematic_review",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "swimming",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "28497283",
+      "doi": "10.1007/s40279-017-0730-2",
+      "year": 2017
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "strength_power",
+    "speed"
+  ],
+  "keywords": [
+    "плаван",
+    "гребк",
+    "swim",
+    "stroke",
+    "силов",
+    "strength"
+  ]
+}

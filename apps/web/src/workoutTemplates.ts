@@ -6,13 +6,21 @@ export type LoadFilter = typeof loads[number];
 
 export function templateLoad(item: { category?: string; slug?: string }) {
   if (item.category === "test") return "test";
-  if (item.category === "vo2" || item.slug === "bike_over_unders" ||
-      item.slug === "bike_sprint_starts" || item.slug === "hill_sprints_8x20") return "hard";
+  if (
+    item.category === "vo2" ||
+    item.slug === "bike_over_unders" ||
+    item.slug === "bike_sprint_starts" ||
+    item.slug === "hill_sprints_8x20" ||
+    item.slug === "brick_race_sim" ||
+    item.slug === "brick_im_long" ||
+    item.slug === "bike_durability_210" ||
+    item.slug === "run_long_fast_finish_150"
+  ) return "hard";
   if (item.category === "recovery") return "base";
   if (item.category === "endurance") {
     return ["easy_run", "run_easy_45", "steady_ride", "swim_easy"].includes(item.slug ?? "") ? "base" : "build";
   }
-  // Includes threshold, tempo and short accelerations.
+  // Includes threshold, tempo, brick and short accelerations.
   return "build";
 }
 

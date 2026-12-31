@@ -41,6 +41,7 @@ from endurance_api.services import (
     ai_starter_kit,
     athlete_facts,
     coach_analytics,
+    knowledge,
     planning,
     state_window,
 )
@@ -832,6 +833,9 @@ def run_coach_tool(
                 from_date=args.from_date,
                 to_date=args.to_date,
                 plan_id=args.plan_id,
+                topic=args.topic,
+                discipline=args.discipline,
+                level=args.level,
             )
             result["athlete_facts"] = visible_facts(db, owner, True)
             return jsonable_encoder(result)
@@ -882,7 +886,7 @@ def run_coach_tool(
         hint = (
             " Use simple workout_dsl with one step/repeat per line (newline or '/' between steps, "
             "not '+'; '+' only combines targets on one step), e.g. '90m Z2', "
-            "'15m Z1\\n3x(10m Z4 / 5m Z1)\\n10m Z1', '45m 150-170W', or '2000m Z2'."
+            "'5m Z1\\n10m Z2\\n3x(10m Z4 / 4m 58% FTP)\\n10m Z1', '45m 150-170W', or '2000m Z2'."
             if name == "propose_plan_diff"
             else ""
         )
@@ -1013,7 +1017,43 @@ def _athlete_analytics_snapshot(
         return None
 
 
-def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str | None) -> str:
+def workout_authoring_rules(locale: Locale) -> str:
+    """Shared DSL and coaching structure rules for cycling warm-ups, blocks, and bricks."""
+    if locale == "ru":
+        return (
+            "Для workout_dsl пиши каждый шаг или повтор с новой строки (\\n) или через '/', "
+            "а не через '+' ('+' объединяет только несколько целей на одном шаге, например "
+            "'30m Pace 4:30/km + HR 150'). Примеры: '90m Z2', "
+            "'5m Z1\\n10m Z2\\n3x(10m Z4 / 4m 58% FTP)\\n10m Z1', '2000m Z2', "
+            "'45m 150-170W' (каждый шаг обязан содержать длительность или дистанцию). "
+            "Для велотренировок не ставь длинную разминку и паузы между темповыми или "
+            "пороговыми блоками целиком на пол Z1 (~50% FTP): используй прогрессивную "
+            "разминку (например, '5m Z1\\n10m Z2' или 55–65% FTP) и активное восстановление "
+            "55–65% FTP (или лёгкую Z2), оставляя плоскую Z1 для восстановительных выездов, "
+            "заминки и короткого отдыха после максимальных VO2max или спринтов. "
+            "Для опытных атлетов (5+ лет) предлагай многоблочные профили (прогрессивная "
+            "разминка, короткие ускорения, длинные аэробные или темповые блоки) и реальные "
+            "объёмы, а в триатлоне — брики (велосипед + бег в один день). "
+        )
+    return (
+        "For workout_dsl put each step or repeat on its own line (\\n) or separate steps "
+        "with '/', never '+' ('+' only combines multiple targets on a single step, e.g. "
+        "'30m Pace 4:30/km + HR 150'). Examples: '90m Z2', "
+        "'5m Z1\\n10m Z2\\n3x(10m Z4 / 4m 58% FTP)\\n10m Z1', '2000m Z2', or '45m 150-170W' "
+        "(every step must have a duration or distance). "
+        "For cycling workouts avoid dumping long warm-ups and recoveries between tempo or "
+        "threshold blocks onto the floor of Z1 (~50% FTP): use a progressive warm-up "
+        "(e.g. '5m Z1\\n10m Z2' or 55–65% FTP) and active 55–65% FTP (or light Z2) floats, "
+        "reserving flat Z1 for recovery spins, cool-downs, and brief rest after maximal "
+        "VO2max or sprint surges. For experienced athletes (5+ years) offer multi-block "
+        "sessions (progressive warm-up, short neuromuscular pickups, long blocks) and "
+        "appropriate volume, plus triathlon brick days (bike + run on the same date). "
+    )
+
+
+def _system_prompt(
+    db: Session, owner: UUID, locale: Locale, week_context: str | None, question: str = ""
+) -> str:
     profile = ai_starter_kit.guide(db, owner, locale)
     facts = visible_facts(db, owner, True)
     snapshot = _recent_training_snapshot(db, owner, profile.get("reference_date"))
@@ -1032,6 +1072,14 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
         payload.update(snapshot)
     if analytics_snap:
         payload.update(analytics_snap)
+    sessions = [*profile.get("upcoming", []), *payload.get("recent_activities", [])]
+    payload["science_cards"] = knowledge.search_knowledge(
+        locale,
+        level=knowledge.EXPERIENCE.get(profile["experience"], "beginner"),
+        sports=(w.get("sport", "") for w in sessions),
+        question=question or week_context or "",
+        axes=tuple(profile["axes"].values()),
+    )
     summary = json.dumps(payload, ensure_ascii=False)
     has_active_plan = bool(profile["has_active_plan"])
     if locale == "ru":
@@ -1063,12 +1111,8 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
             "Когда атлет подтвердил: для одной тренировки используй operation='add_workout'; "
             "для нескольких дней или всей недели ВСЕГДА отправляй один вызов с "
             "operation='plan_week' и списком items (не разбивай неделю на серию add_workout). "
-            "Для workout_dsl пиши каждый шаг или повтор с новой строки (\\n) или через '/', "
-            "а не через '+' ('+' объединяет только несколько целей на одном шаге, например "
-            "'30m Pace 4:30/km + HR 150'). Примеры: '90m Z2', "
-            "'15m Z1\\n3x(10m Z4 / 5m Z1)\\n10m Z1', '2000m Z2', "
-            "'45m 150-170W' (каждый шаг обязан содержать длительность или дистанцию). "
-            "Если атлет назвал точный диапазон мощности (например, «150–170 Вт»), "
+            + workout_authoring_rules("ru")
+            + "Если атлет назвал точный диапазон мощности (например, «150–170 Вт»), "
             "сохраняй его в workout_dsl как '150-170W' и не заменяй зоной. "
             "Если атлет назвал зону (например, Z2), сохраняй зону как '45m Z2' — "
             "она зависит от порогов FTP. В ответе и summary указывай ровно тот диапазон "
@@ -1121,12 +1165,8 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
             "Once confirmed: use operation='add_workout' for a single workout; for multiple "
             "days or a full week ALWAYS submit one call with operation='plan_week' and all "
             "items (do not split a week into separate add_workout calls). "
-            "For workout_dsl put each step or repeat on its own line (\\n) or separate steps "
-            "with '/', never '+' ('+' only combines multiple targets on a single step, e.g. "
-            "'30m Pace 4:30/km + HR 150'). Examples: '90m Z2', "
-            "'15m Z1\\n3x(10m Z4 / 5m Z1)\\n10m Z1', '2000m Z2', or '45m 150-170W' "
-            "(every step must have a duration or distance). "
-            "When the athlete gives an exact power range (e.g. 150-170 W), keep it in "
+            + workout_authoring_rules("en")
+            + "When the athlete gives an exact power range (e.g. 150-170 W), keep it in "
             "workout_dsl as '150-170W' and do not replace it with a zone. When the athlete "
             "asks for a zone (e.g. Z2), keep the zone as '45m Z2' so it follows FTP "
             "thresholds. In the reply and summary state exactly the range or zone written "
@@ -1151,6 +1191,17 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
                 "explicit confirmation before calling propose_plan_diff. "
                 "Never reveal the model or provider even during onboarding."
             )
+    base += (
+        "\nДля научных выводов используй science_cards с учётом apply_when и avoid_when. "
+        "Укажи год и PMID или DOI. Отличай метаанализ высокой уверенности (meta_analysis, high) "
+        "от гипотез и практик элиты (emerging). Не выдавай их за общую норму. "
+        "Если данных нет, скажи об этом."
+        if locale == "ru"
+        else "\nUse science_cards within apply_when and avoid_when. Cite year and PMID or DOI. "
+        "Distinguish high-confidence meta-analysis (meta_analysis, high) from emerging "
+        "hypotheses and elite practices. Never prescribe them as universal targets. "
+        "Acknowledge missing evidence."
+    )
     if week_context:
         base += f"\n\nSelected week context:\n{week_context.strip()[:1200]}"
     return base
@@ -1675,7 +1726,8 @@ def chat_with_coach(
     preset, base_url, api_key, model, using_server_key, limit = checked_credentials(
         db, settings, owner
     )
-    system = _system_prompt(db, owner, locale, week_context)
+    question = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+    system = _system_prompt(db, owner, locale, week_context, question)
     if preset.transport == "anthropic":
         result = _run_anthropic_loop(
             db,

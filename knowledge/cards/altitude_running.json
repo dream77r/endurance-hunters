@@ -1,0 +1,50 @@
+{
+  "id": "altitude_running",
+  "topic": "altitude",
+  "title": {
+    "ru": "Высота и результат в беге",
+    "en": "Altitude and running performance"
+  },
+  "summary": {
+    "ru": "После высотной или гипоксической подготовки у бегунов наблюдался небольшой выигрыш в гонке на время. Физиологические изменения менее стабильны.",
+    "en": "Altitude or hypoxic exposure showed small time-trial gains in runners. Physiological changes were less consistent."
+  },
+  "apply_when": {
+    "ru": "При обсуждении сборов для опытных бегунов на средние и длинные дистанции.",
+    "en": "When considering camps for experienced middle- and long-distance runners."
+  },
+  "avoid_when": {
+    "ru": "Не обещать рост VO₂max или одинаковый ответ на разные протоколы.",
+    "en": "Avoid promising higher VO₂max or identical responses to different protocols."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "42891559",
+      "doi": "10.1177/19417381261493394",
+      "year": 2026
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "block",
+    "endurance"
+  ],
+  "keywords": [
+    "высот",
+    "гипокси",
+    "горн",
+    "altitude",
+    "hypoxi"
+  ]
+}

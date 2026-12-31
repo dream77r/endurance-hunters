@@ -3003,7 +3003,8 @@
     "threshold": "Threshold",
     "vo2": "VO2max",
     "sprint": "Strides & sprints",
-    "test": "Threshold tests"
+    "test": "Threshold tests",
+    "brick": "Bricks (triathlon)"
   },
   "feedback": {
     "menuButton": "Bug or idea",
