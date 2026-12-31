@@ -122,6 +122,8 @@ def import_activities(
             imported += 1
         else:
             existing += 1
+    from endurance_api.services import achievements_engine
+    achievements_engine.evaluate_ingestion(db, owner_id, activity_ids=activity_ids)
     return ImportResult(
         imported=imported, existing=existing, skipped=skipped, activity_ids=activity_ids
     )

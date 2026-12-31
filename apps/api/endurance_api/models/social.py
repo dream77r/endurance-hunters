@@ -244,6 +244,52 @@ class UserAchievement(Base):
     awarded_on: Mapped[date] = mapped_column(Date)
     details: Mapped[dict[str, object]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+    occurrence_id: Mapped[str | None] = mapped_column(Text)
+    points: Mapped[int] = mapped_column(Integer, server_default=FetchedValue(), default=0)
+    kind: Mapped[str] = mapped_column(Text, server_default=FetchedValue(), default="legacy")
+    source: Mapped[str] = mapped_column(Text, server_default=FetchedValue(), default="legacy")
+    updated_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+
+
+class AchievementSettings(Base):
+    """Athlete-controlled progression preferences. No data is inferred."""
+
+    __tablename__ = "achievement_settings"
+    __table_args__ = (CheckConstraint("weekly_target_days BETWEEN 2 AND 5"),)
+    owner_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    weekly_target_days: Mapped[int] = mapped_column(SmallInteger, server_default=FetchedValue())
+    telegram_opt_in: Mapped[bool] = mapped_column(Boolean, server_default=FetchedValue())
+    in_app_enabled: Mapped[bool] = mapped_column(Boolean, server_default=FetchedValue())
+    updated_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+
+
+class AchievementRestDay(Base):
+    """An explicit rest day confirmation; only counted for weeks with a plan."""
+
+    __tablename__ = "achievement_rest_days"
+    owner_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    local_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    confirmed_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+
+
+class AchievementNotification(Base):
+    """One grouped in-app moment for genuine live awards."""
+
+    __tablename__ = "achievement_notifications"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "moment_key"),
+        UniqueConstraint("id", "owner_id"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    moment_key: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict[str, object]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PostWorkoutSurvey(Base):

@@ -7,6 +7,7 @@ import { milestones, recap, publicMedals, type Fact } from "../year";
 import { AwardShare } from "./AwardShare";
 import { DeviceConnectGuide } from "./DeviceConnectGuide";
 import { MedalCollection, medalLabels, sceneOf } from "./MedalCollection";
+import { isAchievementProgress, type AchievementProgressData } from "../achievements";
 import { drawYear, type YearPoster } from "./yearArt";
 
 const LazyVideoRecapModal = lazy(() => import("./VideoRecapModal"));
@@ -30,6 +31,7 @@ export function YearReview({ rarity }: Comparison) {
 function History({ rarity }: Comparison) {
   const { t } = useTranslation();
   const [rows, setRows] = useState<Fact[]>();
+  const [progress, setProgress] = useState<AchievementProgressData | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -38,12 +40,18 @@ function History({ rarity }: Comparison) {
       { signal: controller.signal }).then(setRows).catch(() => {
         if (!controller.signal.aborted) setFailed(true);
       });
+    apiRequest<unknown>("/achievements/progress?timezone=" + encodeURIComponent(zone),
+      { signal: controller.signal }).then(value => {
+        if (!controller.signal.aborted && isAchievementProgress(value)) setProgress(value);
+      }).catch(() => {
+        /* Progression is additive; the yearly album still renders without it. */
+      });
     return () => controller.abort();
   }, []);
   if (failed) return <p className="p-4" role="alert">{t("common.error")}</p>;
   if (!rows) return <p className="p-4" role="status">{t("common.loading")}</p>;
   return <div className="grid gap-4 p-3">
-    {rows.length ? <Review rows={rows} rarity={rarity} /> : <>
+    {rows.length ? <Review rows={rows} rarity={rarity} progress={progress} /> : <>
       <p>{t("year.empty")}</p>
       <DeviceConnectGuide />
     </>}
@@ -72,7 +80,7 @@ function Art({ poster }: { poster: YearPoster }) {
     className="mx-auto w-full max-w-[390px] rounded-xl"/>;
 }
 
-function Review({ rows, rarity }: { rows: Fact[] } & Comparison) {
+function Review({ rows, rarity, progress }: { rows: Fact[]; progress: AchievementProgressData | null } & Comparison) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [year, setYear] = useState(Number(rows.at(-1)!.day.slice(0, 4)));
@@ -160,6 +168,7 @@ function Review({ rows, rarity }: { rows: Fact[] } & Comparison) {
         )}
       </div>
     </div>
-    <MedalCollection rows={rows} list={list} allowed={permitted} initialRarity={rarity}/>
+    <MedalCollection rows={rows} list={list} allowed={permitted} initialRarity={rarity}
+      progress={progress}/>
   </>;
 }

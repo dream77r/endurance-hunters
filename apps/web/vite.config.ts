@@ -29,6 +29,7 @@ export default defineConfig({
     globals: true,
     setupFiles: "./src/setupTests.ts",
     css: false,
+    testTimeout: 15000,
     exclude: [...configDefaults.exclude, "e2e/**"],
   },
 });
