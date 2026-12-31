@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import "../i18n";
-import { WeightJournal } from "../components/WeightJournal";
+import { computeWeightYScale, WeightJournal } from "../components/WeightJournal";
 import { todayIso, isoDayOffset } from "../format";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -135,4 +135,27 @@ it("shows 90-day average even when there are no weigh-ins in the last 7 days", a
   expect(await screen.findByText(/Среднее за 90 дн\./)).toBeInTheDocument();
   expect(screen.getByText(/85 кг/)).toBeInTheDocument();
   expect(screen.queryByText(/Среднее за 7 дней/)).not.toBeInTheDocument();
+});
+
+it("builds readable Y-axis ticks and renders scale labels and average line on the weight chart", async () => {
+  expect(computeWeightYScale(84.6, 96.0)).toEqual({ min: 80, max: 100, ticks: [80, 85, 90, 95, 100] });
+  expect(computeWeightYScale(84.6, 87.4)).toEqual({ min: 84, max: 88, ticks: [84, 85, 86, 87, 88] });
+  expect(computeWeightYScale(84.6, 84.6)).toEqual({ min: 83, max: 87, ticks: [83, 84, 85, 86, 87] });
+
+  const today = todayIso();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    thresholds: [
+      { metric: "weight_kg", value: 96.0, effective_from: isoDayOffset(today, -300), source: "garmin" },
+      { metric: "weight_kg", value: 89.5, effective_from: isoDayOffset(today, -120), source: "garmin" },
+      { metric: "weight_kg", value: 84.6, effective_from: isoDayOffset(today, -4), source: "garmin" },
+    ],
+  })));
+  render(<WeightJournal />);
+  fireEvent.click(await screen.findByText("Дневник веса"));
+  fireEvent.change(await screen.findByLabelText("Период графика"), { target: { value: "365" } });
+  const chart = await screen.findByRole("img", { name: "Динамика веса" });
+  const yTicks = Array.from(chart.querySelectorAll("[data-y-tick]")).map(el => el.getAttribute("data-y-tick"));
+  expect(yTicks).toEqual(["80", "85", "90", "95", "100"]);
+  expect(chart.querySelector("[data-avg-line='true']")).toBeInTheDocument();
+  expect(chart.textContent).toContain("ср.");
 });
