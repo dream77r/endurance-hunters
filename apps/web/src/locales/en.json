@@ -3425,76 +3425,76 @@
     "trainingpeaks-alternative": {
       "heading": "Alternatives to TrainingPeaks for amateur triathletes and coaches",
       "shortTitle": "TrainingPeaks alternatives",
-      "intro": "If you are a self-coached runner, cyclist, or triathlete — or a coach managing a small roster — and want an alternative to per-athlete Premium fees, compare the real cloud and open-source options by weekly workflow.",
+      "intro": "If you coach yourself or run a small club and want to avoid paying a monthly Premium fee per athlete, compare the alternatives on three weekly tasks: coaching permissions, triathlon splits, and watch exports.",
       "table": {
         "headers": [
           "Platform",
           "Self-coached athlete",
           "Coach / small group",
-          "Self-host / license",
-          "Main trade-off"
+          "Code & hosting",
+          "Trade-off"
         ],
         "rows": [
           [
             "TrainingPeaks",
-            "Free Basic; paid Premium subscription",
+            "Free Basic; paid Premium",
             "Coach plan + monthly fee per coach-paid Premium athlete",
             "Proprietary SaaS",
-            "High recurring cost as roster grows; no open MCP"
+            "Cost scales with roster size; no open MCP"
           ],
           [
             "Intervals.icu",
             "Free core; Supporter ($4/mo) for ATP & MCP",
             "Free athlete coaching; team tools in Supporter",
             "Proprietary SaaS + Open API",
-            "Cloud-only; cannot self-host"
+            "Cloud-only"
           ],
           [
             "GoldenCheetah",
-            "100% free desktop software",
-            "Local profiles without a web coach portal",
+            "Free",
+            "Local desktop profiles",
             "GPL-3.0 (desktop)",
-            "No web UI, mobile PWA, or automatic multi-device sync"
+            "No web portal, PWA, or automatic multi-device sync"
           ],
           [
             "OpenAthlete",
             "Free self-hosted",
-            "Personal analytics and privacy focus",
+            "Individual analytics focus",
             "AGPL-3.0 (self-host)",
-            "Check required multi-coach roles and watch exports"
+            "Check required multi-coach roles and exports"
           ],
           [
             "Endurance Hunters",
-            "Free self-host + live demo without signup",
+            "Hosted web app, guest demo, or self-host",
             "Co-coach roles & Training Pods (2–6) with zero per-athlete fees",
-            "AGPL-3.0 (self-host / beta)",
+            "AGPL-3.0 Core; /ee cloud is proprietary",
             "v0.1: no plan marketplace or native mobile app yet"
           ]
         ]
       },
       "sections": [
         {
-          "title": "Working with a coach or a small training pod",
-          "body": "TrainingPeaks remains the standard if you rely on its commercial plan marketplace. If you train independently, share accountability in a 2–6 person group, or split coaching across swim, bike, and run specialists, Endurance Hunters lets athletes start in the ready-made web service with zero setup, or self-host and customize the open AGPL-3.0 Core for their own club — with co-coach roles and instant health-diary revocation. Paid managed-cloud conveniences (/ee) stay separate from the open core."
+          "title": "Coaching a roster or training in a small pod",
+          "body": "TrainingPeaks makes sense if you buy plans from its commercial marketplace or your coach already runs their business there. When an athlete works with separate swim and run coaches, or 2–6 friends share plan accountability, Endurance Hunters supports co-coach roles, instant health-diary revocation, and zero per-athlete fees. Athletes can use the ready-made web app with no setup, while clubs can host and customize the AGPL-3.0 Core themselves; paid managed-cloud conveniences (/ee) stay separate."
         },
         {
-          "title": "Triathlon planning without double-counting volume",
-          "body": "Multisport athletes need Swim, T1, Bike, T2, and Run stored as five ordered stages without inflating weekly totals, plus dated threshold versions for FTP, running pace, swim CSS, and per-sport LTHR. Endurance Hunters ships these in its AGPL core alongside guardrails that block beginner double-threshold auto-generation and flag weekly load jumps above 12%.",
+          "title": "Triathlon volume without double-counting",
+          "body": "Multisport races need Swim, T1, Bike, T2, and Run stored as five ordered stages so weekly hours are not counted twice. Thresholds (FTP, run pace, swim CSS, per-sport LTHR) keep dated versions so older workouts stay accurate. Built-in guardrails block beginner double-threshold auto-generation (<1 year experience) and require confirmation when weekly volume jumps more than 12%.",
           "link": "Calculate triathlon splits in your browser"
         },
         {
-          "title": "Sending structured workouts to watches and indoor trainers",
-          "body": "Before leaving TrainingPeaks, test your exact head unit or watch: Wahoo, for example, simplifies dual-target steps combining pace/power with heart rate and rejects nested repeats. Endurance Hunters checks Workout DSL against its watch compatibility matrix before exporting FIT, ZWO, ERG, MRC, or ICS.",
+          "title": "Checking watch limits before you export",
+          "body": "Head units and watches handle structured steps differently: Wahoo drops a second target when pace/power and heart rate are combined in one step and rejects nested repeats. Endurance Hunters runs a device compatibility check before exporting FIT, ZWO, ERG, MRC, or ICS.",
           "link": "Convert a workout to ZWO / ERG / MRC / FIT"
         },
         {
-          "title": "When to stay on TrainingPeaks or choose another tool",
-          "body": "Switch only when the trade-off fits your week: stay on TrainingPeaks if you buy marketplace plans; pick Intervals.icu for the widest cloud integrations today; pick GoldenCheetah for ANT+/BLE indoor trainer control and CdA analysis. Endurance Hunters v0.1 has no plan store or native mobile app yet, but keeps your data in your own PostgreSQL database with open MCP access.",
+          "title": "When another platform is the better call",
+          "body": "Stay on TrainingPeaks if its plan marketplace is central to your season. Choose Intervals.icu for the widest cloud integrations today, or GoldenCheetah for ANT+/BLE indoor trainer control and CdA work. Endurance Hunters v0.1 has no plan store or native mobile app yet — its edge is database ownership, calm morning check-ins, and open MCP access.",
           "link": "Deploy Endurance Hunters with Docker Compose"
         },
         {
-          "title": "A safe one-evening migration test",
-          "body": "Keep your existing account intact. Export a Strava ZIP or a few recent FIT files, import them into a local instance or the live demo, check your weekly totals and thresholds, and send one interval session to your watch. Move the full season only after the plan → watch → activity → morning-readiness loop works cleanly."
+          "title": "A one-evening sanity check",
+          "body": "Leave your existing account untouched. Import a Strava ZIP or a handful of recent FIT files, verify your weekly totals and thresholds, and push one interval workout to your watch. Move the full season only once the plan → watch → workout → morning-readiness loop works cleanly."
         }
       ],
       "action": "Run Endurance Hunters with Docker Compose",
@@ -3564,28 +3564,28 @@
     "docker-self-host": {
       "heading": "How to self-host Endurance Hunters with Docker Compose",
       "shortTitle": "Self-host with Docker Compose",
-      "intro": "Run your own endurance training diary on a small Linux VPS or home server in three commands: TimescaleDB PG17, FastAPI with a pure Rust core, and Caddy fit under 500 MB RAM (~195 MB idle) with no mandatory Redis.",
+      "intro": "If you do not want to run a server, use the hosted web app instead. If you want your own PostgreSQL database and the freedom to customize the AGPL-3.0 Core, here is the Docker Compose setup.",
       "sections": [
         {
-          "title": "Stack architecture and memory footprint",
-          "body": "The default docker-compose.yml runs three containers: PostgreSQL 17 + TimescaleDB (256 MB limit), Python 3.13 FastAPI with the Rust endurance_core module (176 MB), and Caddy serving the static PWA (48 MB). Background jobs use PostgreSQL SKIP LOCKED, so Redis is not required for self-hosting. If you prefer not to manage servers or code, you can use the ready-made online service instead. Self-hosting with Docker is for athletes and clubs who want direct control over their PostgreSQL data and the freedom to modify the AGPL-3.0 Core. HTTP binds to 127.0.0.1:8080 by default."
+          "title": "Containers and memory budget",
+          "body": "The default docker-compose.yml starts three services: PostgreSQL 17 with TimescaleDB (256 MB cap), Python 3.13 FastAPI with the Rust endurance_core module (176 MB), and Caddy serving the static PWA (48 MB). Idle memory sits around 195 MB. Background jobs run on PostgreSQL SKIP LOCKED, so Redis is not required. HTTP binds to 127.0.0.1:8080 by default."
         },
         {
-          "title": "Three steps to first boot",
-          "body": "1) Copy .env.example to .env and generate two distinct 64-hex secrets (openssl rand -hex 32) for SECRET_KEY and POSTGRES_PASSWORD. 2) Set DEMO_MODE=true to explore without email, or configure Resend HTTPS / SMTP STARTTLS and set DEMO_MODE=false for a private diary. 3) Run docker compose up -d --build and confirm http://localhost:8080/api/v1/public/status responds. For remote access and OAuth MCP, terminate HTTPS in front and set PUBLIC_ORIGIN."
+          "title": "Three steps to boot",
+          "body": "1) Copy .env.example to .env and put two distinct openssl rand -hex 32 values into SECRET_KEY and POSTGRES_PASSWORD. 2) Keep DEMO_MODE=true to explore without email, or configure Resend HTTPS / SMTP STARTTLS and set DEMO_MODE=false for a private diary. 3) Run docker compose up -d --build and check http://localhost:8080/api/v1/public/status. For remote access and OAuth MCP, put an HTTPS proxy in front and set PUBLIC_ORIGIN."
         },
         {
-          "title": "Self-hosted templates and companion integrations",
-          "body": "Alongside docker-compose.yml, the repository ships templates for CasaOS, Runtipi, Coolify, and GHCR images. The integrations hub also links the live Obsidian plugin, Raycast Store extension, and AI coach skills.",
+          "title": "Deploy templates and companion tools",
+          "body": "Alongside docker-compose.yml, the repository includes manifests for CasaOS, Runtipi, Coolify, and GHCR images. The integrations hub also links the live Obsidian plugin, Raycast Store extension, and AI assistant skills.",
           "link": "Browse integrations and self-hosted templates"
         },
         {
-          "title": "How it compares with Endurain, FitTrackee, and Workout Tracker in Docker",
-          "body": "If you want a lightweight route logger with OpenStreetMap and ActivityPub, check FitTrackee or Workout Tracker (Go). If a companion mobile recorder and shoe/chain gear-wear tracking are your top priority, look at Endurain. Choose Endurance Hunters when you want 1 Hz Rust physiology, season periodization with guardrails, watch workout exports, and an OAuth 2.1 MCP server."
+          "title": "How it compares with Endurain, FitTrackee, and Workout Tracker",
+          "body": "FitTrackee and Workout Tracker (Go) are compact route logs built around maps without season planning. Endurain fits athletes who want a companion mobile recorder and chain/shoe wear tracking. Endurance Hunters is aimed at athletes who want 1 Hz Rust physiology, guardrailed season planning, structured watch exports, and an MCP server."
         },
         {
-          "title": "Backups and honest self-host boundaries",
-          "body": "Take a PostgreSQL dump before upgrades and keep a copy of your raw activity files off-server. Under the Open-Core boundary, the AGPL-3.0 Core covers the diary, physiology, planning, pods, coach workspace, and MCP and can be modified freely, whereas the hosted Cloud layer (/ee — managed hosting, 1-click vendor OAuth for Wahoo/COROS/Oura/WHOOP, and billing) is proprietary and excluded from self-host. Security hardening and updates for a self-hosted server remain the operator's responsibility."
+          "title": "Backups, security, and the Core / EE boundary",
+          "body": "Dump PostgreSQL before upgrades and keep a copy of your raw FIT/GPX/TCX files off the VPS. Hardening, TLS, and updates on a self-hosted box remain the operator's job. The AGPL-3.0 Core covers the diary, physiology, planning, pods, coach workspace, and MCP; the proprietary hosted Cloud layer (/ee — managed hosting, 1-click vendor OAuth for Wahoo/COROS/Oura/WHOOP, and billing) is not part of self-host."
         }
       ],
       "action": "Migrate your Strava archive",
@@ -3600,28 +3600,28 @@
     "mcp-weekly-review": {
       "heading": "How to compare two training weeks with AI over MCP",
       "shortTitle": "Compare training weeks with AI and MCP",
-      "intro": "A practical workflow: connect your diary to an AI client with the minimal read:activities scope, compare two training weeks using a structured prompt, and double-check the math in 30 seconds.",
+      "intro": "Connect your diary with the minimal read:activities scope, run one exact prompt to compare two training weeks, and verify the numbers in 30 seconds.",
       "sections": [
         {
-          "title": "Connect with least-privilege permissions",
-          "body": "In an MCP client supporting Streamable HTTP and OAuth 2.1, add your diary URL ending with /api/mcp (for example https://endurance-hunters.org/api/mcp or your self-hosted domain). On the consent screen, verify the domain and grant only read:activities — comparing completed sessions does not require access to sleep, HRV, or calendar edits."
+          "title": "Connect read-only first",
+          "body": "In an MCP client supporting Streamable HTTP and OAuth 2.1, add your diary URL ending in /api/mcp (for example https://endurance-hunters.org/api/mcp or your self-hosted domain). Check the domain on the consent screen and grant only read:activities — comparing completed workouts does not need sleep, HRV, or calendar write access."
         },
         {
-          "title": "What the assistant sees (and what stays hidden)",
-          "body": "The get_training_history tool returns activities in reverse chronological order in pages of 50 (with limit and offset pagination), including condition tags and session RPE. Raw GPS tracks are excluded, and missing distance or heart-rate fields remain null rather than zero."
+          "title": "What the model receives",
+          "body": "The get_training_history tool returns sessions newest-first in pages of 50 (with limit and offset pagination), including condition tags and session RPE. Raw GPS tracks are stripped, and missing distance or heart-rate fields stay null rather than zero."
         },
         {
-          "title": "A prompt to try",
+          "title": "Prompt to copy",
           "body": "“Use get_training_history to compare my runs on June 1–7 and June 8–14, 2026 in Europe/London time. Page back with limit and offset until you cover the first week if necessary. Filter to running by date before summing. For each week give me run count, kilometres, total time, and longest run. Flag missing values separately. Leave my plan unchanged.”"
         },
         {
-          "title": "How to verify the answer (or skip AI entirely)",
-          "body": "If you ran 20 km in week one and 24 km in week two, the delta is +4 km (+20%, above the 12%/week guardrail). Check that no bike ride or adjacent-week session slipped into the sum and that missing distances were not treated as zero. If you just want a quick weekly table without connecting AI, use the browser-local summary tool.",
+          "title": "Sanity-check the math (or skip AI)",
+          "body": "If week one was 20 km and week two was 24 km, the jump is +4 km (+20%, above the 12%/week guardrail). Check that no bike ride or boundary-day run slipped into the total and that missing distances were not turned into zeros. If you just want a quick weekly table without connecting a model, build it locally in your browser.",
           "link": "Build a weekly summary in your browser without AI"
         },
         {
-          "title": "Moving from read-only review to safe plan edits",
-          "body": "When a weekly review shows accumulated fatigue, you can separately grant propose:plan so the assistant can submit a single-session edit (edit_workout) or whole-week draft (plan_week). Every proposal passes deterministic load guardrails and waits for your 1-click approval or undo inside the diary."
+          "title": "Optional next step: safe plan drafts (propose:plan)",
+          "body": "If the review shows mounting fatigue, you can separately grant propose:plan so the assistant can submit a single-session edit (edit_workout) or whole-week draft (plan_week). Every draft passes load guardrails and waits for your 1-click approval or undo."
         }
       ],
       "action": "Open AI connection instructions",
@@ -3686,100 +3686,100 @@
     "compare-training-diaries": {
       "heading": "Endurance Hunters, Intervals.icu, Runalyze, and open-source diaries",
       "shortTitle": "Compare endurance training diaries",
-      "intro": "An honest comparison of cloud and self-hosted training diaries for running, cycling, and triathlon: licenses, Garmin FIT import, season planning, MCP support, and real v0.1 limitations. You can verify any tool with a single workout file.",
+      "intro": "How cloud and self-hosted training diaries compare for running, cycling, and triathlon: file formats, Garmin FIT import, season planning, MCP access, and what each tool leaves out.",
       "table": {
         "headers": [
           "Platform",
           "Code & hosting",
-          "FIT / Garmin & export",
-          "Planning & AI / MCP",
-          "Main trade-offs"
+          "Files & watches",
+          "Planning & AI",
+          "Trade-offs"
         ],
         "rows": [
           [
             "Endurance Hunters",
-            "AGPL-3.0, self-host (Docker <500 MB RAM) or cloud beta",
+            "AGPL-3.0 Core (Docker) or hosted web app; /ee cloud is proprietary",
             "FIT/GPX/TCX, Strava ZIP, Intervals.icu bridge, FIT/ZWO/ERG/MRC/ICS export",
-            "Season planner, >12%/wk guardrails, free OAuth 2.1 MCP",
+            "Season planner, >12%/wk checks, OAuth 2.1 MCP in Core",
             "v0.1: web PWA only, no gear-wear tracker or race-time predictor"
           ],
           [
             "Intervals.icu",
-            "Closed source (cloud), Open API",
+            "Closed-source cloud, Open API",
             "Direct watch & platform sync, structured workout push",
             "Free calendar & zones; ATP and MCP Connector in Supporter",
-            "Cannot self-host; dense analytical UI for beginners"
+            "Cloud-only; dense dashboard for beginners"
           ],
           [
             "Runalyze",
-            "Closed source (cloud; legacy OSS frozen)",
+            "Closed-source cloud (legacy OSS archived)",
             "Watch sync and manual FIT/GPX/TCX upload",
-            "Effective VO2max, race predictions; advanced reports & MCP in paid tiers",
+            "Effective VO2max, race predictions; select reports & MCP in paid tiers",
             "Closed source; no multi-coach workspace or self-host"
           ],
           [
             "GoldenCheetah",
             "GPL-3.0, local desktop app",
             "FIT & bike computers, local desktop database",
-            "Deep cycling physics (CP/W', CdA), ANT+/BLE Train View, Python/R",
-            "No web coach workspace, mobile PWA, or MCP; steep learning curve"
+            "CP/W', CdA, ANT+/BLE Train View, Python/R",
+            "No web coach portal, mobile PWA, or MCP; steep setup"
           ],
           [
             "Endurain",
             "AGPL-3.0, self-host (Docker)",
             "FIT/GPX/TCX, Garmin/Strava sync, companion mobile app",
-            "Component-level shoe & bike gear wear tracking",
-            "Activity-log focus without season periodization or MCP"
+            "Shoe and bike component wear tracking",
+            "No season periodization or MCP"
           ],
           [
             "FitTrackee",
             "AGPL-3.0, self-host (Docker)",
             "GPX/FIT/TCX, OpenStreetMap, FitoTrack/OpenTracks",
-            "Maps, splits, optional ActivityPub federation",
-            "No endurance physiology (MMP/W'bal), season planning, or AI"
+            "Maps, splits, optional ActivityPub",
+            "No power/HR physiology or season planning"
           ],
           [
             "OpenAthlete",
             "AGPL-3.0, self-host (Docker)",
-            "Workout import, training load analytics, privacy focus",
-            "GDPR-oriented endurance diary and load metrics",
-            "Young OSS project; verify your specific watch and export formats"
+            "Workout import and training load analytics",
+            "Privacy and GDPR focus",
+            "Verify your watch model and export formats"
           ],
           [
             "Workout Tracker",
             "Open-source (Go), self-host (Docker)",
-            "GPX/TCX/FIT with Leaflet route maps",
-            "Lightweight personal activity log and statistics",
-            "No season planner, power/HR zone modeling, or workout export"
+            "GPX/TCX/FIT with Leaflet maps",
+            "Lightweight personal activity log",
+            "No season planner, power zones, or workout export"
           ]
         ]
       },
       "sections": [
         {
-          "title": "Endurance Hunters for owning your files and season plan",
-          "body": "If you have a Strava ZIP archive or FIT, GPX, and TCX files from your watch, Endurance Hunters decodes them with a pure Rust core (no proprietary Garmin FIT SDK) and keeps missing sensor samples as null instead of zeros. Going the other way, planned workouts pass a watch compatibility matrix (Garmin, Wahoo, COROS, Suunto, Apple Watch) and export to FIT, ZWO, ERG, MRC, or ICS. Everyday athletes do not need to code: you can use the ready-made online service (including the guest demo on the home page). When you want data ownership or custom workflows, you can self-host and modify the AGPL-3.0 Core via Docker; hosted Cloud convenience (/ee — managed hosting and partner OAuth relays) is a separate proprietary layer, not open source.",
+          "title": "Endurance Hunters: hosted web app or your own server",
+          "body": "You do not need to touch Docker to use it — open the hosted web app or the guest demo on the home page and start logging. If you want your own PostgreSQL database or custom tweaks, run and modify the AGPL-3.0 Core via Docker. Managed cloud convenience (/ee — hosted operations and 1-click vendor OAuth) is a separate proprietary layer, not open source. Incoming FIT, GPX, TCX, and Strava ZIP files parse in pure Rust without the proprietary Garmin FIT SDK, keeping missing sensor samples as null rather than zero. Planned sessions pass a watch compatibility check before exporting to FIT, ZWO, ERG, MRC, or ICS.",
           "link": "Inspect or convert a FIT/GPX/TCX file in your browser"
         },
         {
-          "title": "Intervals.icu for cloud analytics and broad integrations",
-          "body": "The free tier covers the training calendar, workout builder, power curves, and automatic interval detection. On its pricing page, full Strava history import, the Annual Training Plan builder, and the ready-made Intervals MCP Connector sit in the Supporter tier. If you need hundreds of cloud integrations and custom Plotly JS charts today, Intervals.icu is a mature choice — and Endurance Hunters can mirror it side by side via its built-in bridge."
+          "title": "Intervals.icu: deep charts and broad cloud sync",
+          "body": "The free tier already covers the training calendar, workout builder, power curves, and interval detection. Full Strava history import, the Annual Training Plan builder, and the Intervals MCP Connector require the Supporter tier. If you want hundreds of cloud integrations and custom Plotly JS charts right now, Intervals.icu is hard to beat — and Endurance Hunters can run alongside it through a two-way bridge."
         },
         {
-          "title": "Runalyze for running history and race-time predictions",
-          "body": "Runalyze excels at Effective VO2max estimates, race-time projections, and shoe tracking. New recordings arrive automatically while older FIT, GPX, and TCX files upload manually. Its pricing splits Free, Supporter, and Early Premium — check which tier covers specific reports (such as Best segments or MCP) before subscribing."
+          "title": "Runalyze: running shape and race-time projections",
+          "body": "Runalyze is built around Effective VO2max estimates, race finish projections, and shoe mileage tracking. New recordings sync automatically while older FIT, GPX, and TCX files upload manually. Check the Free, Supporter, and Early Premium table before paying — specific reports like Best segments and MCP access sit on higher tiers."
         },
         {
-          "title": "Open-source alternatives: GoldenCheetah, Endurain, FitTrackee, OpenAthlete, Workout Tracker",
-          "body": "Open-source endurance tools serve distinct workflows. GoldenCheetah (GPL-3.0) leads for desktop cycling physics, CdA aero modeling, and ANT+/BLE indoor trainer control. Endurain (AGPL-3.0) shines if you want a native mobile recorder and detailed gear-wear tracking. FitTrackee and Workout Tracker fit athletes who want a lightweight self-hosted map log without complex planning. OpenAthlete focuses on privacy-first self-hosted analytics. Endurance Hunters focuses on a calm morning decision screen, guardrailed periodization (>12%/week checks), and open MCP."
+          "title": "Other open-source options: where each one fits",
+          "body": "GoldenCheetah (GPL-3.0) is the desktop workhorse for cycling physics, CdA aero testing, and ANT+/BLE indoor trainer control. Pick Endurain (AGPL-3.0) if a companion mobile recorder and chain/shoe wear tracking come first. FitTrackee and Workout Tracker work well as simple self-hosted route logs without periodization tables. OpenAthlete targets privacy-focused self-hosted load analytics. Endurance Hunters focuses on a calm morning readiness view, >12%/week load guardrails, and OAuth 2.1 MCP."
         },
         {
-          "title": "Honest Endurance Hunters v0.1 limitations",
-          "body": "Check what matters to you today before migrating: v0.1 is a web PWA (no native mobile app or live BLE/ANT+ recording yet), does not track shoe/chain wear or predict race finish times, and managed hosting plus 1-click vendor OAuth relays for Wahoo/COROS/Oura/WHOOP belong to the proprietary hosted Cloud (/ee) rather than the open-source self-host build (the AGPL-3.0 Core uses file imports, the Intervals.icu bridge, and personal Garmin sync).",
+          "title": "Current v0.1 boundaries in Endurance Hunters",
+          "body": "Version 0.1 is a web PWA with no native mobile app or live BLE/ANT+ recording yet. It does not track gear wear or predict race finish times. Managed hosting and 1-click partner OAuth for Wahoo, COROS, Oura, and WHOOP belong to the proprietary cloud layer (/ee), not the self-hosted Core — self-hosted setups use file imports, the Intervals.icu bridge, and personal Garmin sync.",
           "link": "Step-by-step Docker Compose setup guide"
         },
         {
-          "title": "How to verify accuracy on a single ride before migrating a season",
-          "body": "Pick a 30 km ride with 60 minutes moving time and a 5-minute stop: moving speed is 30 km/h while elapsed speed is ~27.7 km/h. Upload that single file manually without parallel auto-sync, verify distance, laps, and zone totals against your thresholds, and test exporting one planned workout back to your watch. Always keep a separate backup of your raw watch files."
+          "title": "Test one ride before moving a full season",
+          "body": "Take a 30 km ride with 60 minutes moving time and a 5-minute stop: moving speed is 30 km/h while elapsed speed is about 27.7 km/h. Upload that single file manually with auto-sync off, check laps and zone totals against your thresholds, then export one planned workout back to your watch. Keep a separate archive of your original watch files."
         }
       ],
       "action": "Inspect FIT, GPX and TCX formats",
@@ -3835,29 +3835,29 @@
     "intervals-icu-alternative": {
       "heading": "Open-source self-hosted alternative to Intervals.icu",
       "shortTitle": "Intervals.icu alternative",
-      "intro": "Intervals.icu is a benchmark for free cloud endurance analytics, but its source code is closed and its MCP Connector and Annual Training Plan sit in the paid Supporter tier. Here is how AGPL-3.0 Endurance Hunters compares — and how both can run side by side.",
+      "intro": "Intervals.icu covers almost any cloud analytics workflow, but its backend is closed source and its MCP Connector and Annual Training Plan sit in Supporter. Here is how Endurance Hunters differs — and how to run both together.",
       "sections": [
         {
-          "title": "Cloud SaaS vs AGPL-3.0 self-hosted architecture",
-          "body": "Intervals.icu offers 1,200+ cloud integrations, custom Plotly JS charts, and a large forum, but you cannot inspect its backend or host it on your own server. With Endurance Hunters you can start immediately in the ready-made online service without coding, or self-host and customize the public AGPL-3.0 Core: your PostgreSQL + TimescaleDB database and raw files stay under your control, and the deterministic 1 Hz engine (NP, TSS, 13-window MMP, W'bal, decoupling, Durability) runs in pure Rust without the proprietary Garmin FIT SDK. Only the optional hosted Cloud convenience layer (/ee) is proprietary."
+          "title": "Closed cloud vs AGPL-3.0 Core",
+          "body": "Intervals.icu gives you 1,200+ integrations, custom JavaScript charts, and a huge community, but only runs on its hosted cloud. Endurance Hunters offers two paths: use the hosted web app without touching code, or self-host and modify the AGPL-3.0 Core on your own server. Every 1 Hz calculation (NP, TSS, 13-window MMP, W'bal, decoupling, Durability) runs in pure Rust without the Garmin FIT SDK. Only the optional hosted Cloud convenience layer (/ee) is proprietary."
         },
         {
-          "title": "A calm morning screen separated from deep charts",
-          "body": "Dense multi-chart dashboards can create daily decision fatigue. Endurance Hunters keeps My Morning focused on data freshness, sleep/HRV/RHR against your 30-day personal range, a 10-second check-in, and today's session, while PMC, zones, and power curves live separately under Trends → Pro Analytics.",
+          "title": "A quieter first screen",
+          "body": "My Morning leaves multi-series charts off the landing page: you see sleep, HRV, and resting heart rate against your 30-day personal range, a 10-second check-in, and today's session. PMC, zones, and power curves live separately under Trends → Pro Analytics.",
           "link": "Inspect FIT, GPX, or TCX files in your browser"
         },
         {
-          "title": "Run side by side with Intervals.icu without lock-in",
-          "body": "You do not have to abandon an existing workflow overnight. Endurance Hunters includes a two-way Intervals.icu bridge (OAuth or personal API key) so you can mirror activities, wellness, and calendar workouts while keeping an independent PostgreSQL copy — or evaluate fellow open-source tools like GoldenCheetah (desktop cycling) and OpenAthlete (self-hosted analytics)."
+          "title": "Run side by side via the built-in bridge",
+          "body": "You do not need a hard cutover. Endurance Hunters includes a two-way Intervals.icu bridge (OAuth or personal API key) so you can mirror activities, wellness, and calendar workouts into your own PostgreSQL copy. Other open-source options worth knowing include GoldenCheetah for desktop cycling and OpenAthlete for self-hosted load analytics."
         },
         {
-          "title": "Free OAuth 2.1 MCP server with physiological guardrails",
-          "body": "The built-in MCP server (/api/mcp) is part of the open AGPL core: connect ChatGPT, Claude, Codex, or OpenCode with scoped permissions, and review proposed plan edits (plan_week / edit_workout) checked by deterministic load guardrails with 1-click approve or undo.",
+          "title": "MCP included in the open core",
+          "body": "The /api/mcp endpoint (OAuth 2.1 PKCE) ships in the AGPL-3.0 Core. Connect ChatGPT, Claude, Codex, or OpenCode with narrow scopes; any plan edits (plan_week or edit_workout) pass >12% weekly load checks and wait for your 1-click approval or undo.",
           "link": "Open AI coach and MCP connection setup"
         },
         {
-          "title": "Where Intervals.icu is stronger today",
-          "body": "To be straightforward: if you need dozens of 1-click cloud device links, weather overlays, route matching, and custom JS chart scripting right now, Intervals.icu is much more mature. Endurance Hunters v0.1 is the better fit when open source (AGPL-3.0), self-hosting under 500 MB RAM, a calm morning view, planning guardrails, and free MCP matter most."
+          "title": "Where Intervals.icu still leads",
+          "body": "If you need dozens of 1-click cloud device links, weather overlays, route matching, and custom Plotly scripting today, Intervals.icu is far more mature. Endurance Hunters v0.1 makes more sense when open source, a <500 MB RAM self-hosted database, a calm morning screen, planning guardrails, and free MCP matter most."
         }
       ],
       "action": "Deploy Endurance Hunters with Docker",
@@ -3872,25 +3872,25 @@
     "chatgpt-claude-ai-coach": {
       "heading": "Connect your training log to ChatGPT, Claude and Codex via MCP",
       "shortTitle": "AI coach in ChatGPT & Claude",
-      "intro": "Link your Endurance Hunters diary to external AI assistants over Model Context Protocol (OAuth 2.1 PKCE) with narrow read/propose scopes, no raw GPS exposure, and 1-click approval for every plan change.",
+      "intro": "Instead of pasting watch screenshots and re-explaining your training block every chat, connect your diary over Model Context Protocol (OAuth 2.1 PKCE) with scoped permissions and 1-click plan approval.",
       "sections": [
         {
-          "title": "Why MCP beats pasting screenshots into chat",
-          "body": "Manual copy-pasting loses 4-to-12-week load trends, blurs missing sensor days with zeros, and hides your upcoming mesoblocks. Over MCP, your assistant queries structured training history, personal recovery ranges, and methodology guides directly, with absent sleep or HRV readings explicitly returned as null."
+          "title": "What gets lost in screenshots",
+          "body": "A single screenshot hides 4–12 week load trends, blurs skipped days with zero values, and leaves out your race calendar. Over MCP, the assistant reads structured training history, 30-day recovery ranges, and mesoblocks directly, with missing sleep or HRV returned explicitly as null."
         },
         {
-          "title": "Scoped OAuth permissions, privacy, and plan guardrails",
-          "body": "Scopes stay granular: you can grant read:activities without exposing sleep, HRV, or private notes, and raw GPS tracks are excluded from MCP responses. Assistants never silently overwrite your calendar — they submit plan_week or edit_workout drafts checked by deterministic guardrails (>12% weekly load jump checks, beginner blocks) that you approve or revert in one click.",
+          "title": "Scoped permissions, privacy, and 1-click undo",
+          "body": "Grant read:activities without exposing sleep, HRV, or private notes. Raw GPS tracks are excluded from MCP responses. Assistants cannot overwrite your calendar silently — they submit plan_week or edit_workout drafts checked by >12%/week load guardrails, which you approve or undo in one click.",
           "link": "Try a ready-made prompt for comparing two training weeks"
         },
         {
-          "title": "Open skills and companion tools that work without an account",
-          "body": "Beyond MCP, Endurance Hunters ships open skills for Codex, Claude Code, OpenCode, and BB, plus the live Obsidian plugin and Raycast Store extension. Pace, watts/kg, swim CSS, triathlon splits, and local file inspection work offline with zero account.",
+          "title": "Tools that work without an account or MCP",
+          "body": "For quick calculations (pace, watts/kg, swim CSS, triathlon splits, local GPX/TCX checks), you do not need an account: open skills for Codex, Claude Code, OpenCode, and BB, the Obsidian plugin, and the Raycast Store extension all run without signing in.",
           "link": "Browse all integrations, plugins and skills"
         },
         {
-          "title": "Requirements and honest limitations",
-          "body": "Remote OAuth 2.1 MCP on a self-hosted instance requires an HTTPS PUBLIC_ORIGIN and an MCP client supporting Streamable HTTP + OAuth (or local stdio transport). AI coaching suggestions are training aids — they depend on your logged data and never replace medical advice or an in-person coach when dealing with pain or illness."
+          "title": "Setup requirements and caveats",
+          "body": "MCP works on both the hosted web app and self-hosted setups (remote OAuth in self-host requires an HTTPS PUBLIC_ORIGIN and a Streamable HTTP client; local stdio is also supported). AI replies depend on your logged data and never replace medical advice when dealing with pain, fever, or persistent fatigue."
         }
       ],
       "action": "Open AI setup and MCP commands",
