@@ -4404,7 +4404,7 @@
     "kicker": "Seasonal challenge · 1–10 January",
     "headline": "One day, one point.",
     "rule": "We count distinct training days. Hours and multiple sessions in one day do not matter. Rest days are part of the plan.",
-    "restNote": "Rest is not lost progress. One eligible day is enough for that date to count.",
+    "restNote": "Rest days do not hinder your progress. One eligible day is enough for that date to count.",
     "privacy": "Only dates and levels are shown. Workouts, GPS, sleep and health stay in your diary.",
     "joinCta": "Find your rhythm",
     "joinedNote": "You are in rhythm. Open the challenge in your diary to see progress and the table.",
@@ -4431,6 +4431,7 @@
       "many": "days"
     },
     "sharePoster": "Share poster",
+    "localLink": "Local link · this address only",
     "posterAlt": "Find your rhythm challenge poster",
     "posterPrivacy": "The poster contains only the title, dates and levels. No workouts or routes.",
     "downloadPoster": "Download poster",

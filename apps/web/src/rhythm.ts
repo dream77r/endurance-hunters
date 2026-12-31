@@ -4,7 +4,10 @@ export type ChallengeLevel = { days: number; awarded?: boolean; awarded_at?: str
 export type LeveledChallenge = {
   mode?: string;
   levels?: ChallengeLevel[] | number[];
+  pilot_key?: string | null;
 };
+
+export const RHYTHM_PILOT_KEY = "ritm_2027";
 
 export function levelDays(item: LeveledChallenge): number[] {
   const values = (item.levels ?? []).map(level => typeof level === "number" ? level : level.days);
@@ -16,7 +19,9 @@ export function isLeveledActiveDays(item: LeveledChallenge): boolean {
 }
 
 export function isPilotShape(item: LeveledChallenge): boolean {
-  return item.mode === "active_days" && levelDays(item).join(",") === "3,5,7";
+  return item.pilot_key === RHYTHM_PILOT_KEY
+    && item.mode === "active_days"
+    && levelDays(item).join(",") === "3,5,7";
 }
 
 export function daysWord(days: number, language: string): string {
@@ -114,4 +119,83 @@ export function challengeInvitePath(item: { scope?: string; slug?: string; id: s
   return item.scope === "club" && item.slug
     ? "/c/" + encodeURIComponent(item.slug)
     : "/community?goal=" + encodeURIComponent(item.id);
+}
+
+export type LocationLike = { protocol: string; hostname: string; origin: string };
+export type PublicOrigin = { origin: string; local: boolean };
+
+function isLocalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return !host || host === "localhost" || host === "0.0.0.0" || host === "::1"
+    || host.startsWith("127.") || host.startsWith("10.")
+    || host.startsWith("192.168.") || host.startsWith("169.254.")
+    || /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    || host.endsWith(".localhost") || host.endsWith(".local");
+}
+
+function cleanOrigin(value: string): URL | null {
+  try {
+    const url = new URL(value.trim());
+    if (!["http:", "https:"].includes(url.protocol) || !url.hostname) return null;
+    if (url.username || url.password || url.search || url.hash) return null;
+    if (url.pathname !== "/" && url.pathname !== "") return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+/** Canonical public origin for posters and invitations; never a cloud fallback. */
+export function publicOriginDetails(
+  location?: LocationLike | null,
+  configured?: string,
+): PublicOrigin {
+  const loc = location === undefined
+    ? (typeof window !== "undefined" ? window.location : null)
+    : location;
+  const explicitValue = configured !== undefined
+    ? configured
+    : (import.meta.env.VITE_PUBLIC_ORIGIN ?? "");
+  const explicit = explicitValue.trim() ? cleanOrigin(explicitValue) : null;
+  if (explicit) {
+    return {
+      origin: explicit.origin.replace(/\/+$/, ""),
+      local: isLocalHost(explicit.hostname),
+    };
+  }
+  if (loc && loc.origin) {
+    const own = cleanOrigin(loc.origin);
+    if (own) {
+      return {
+        origin: own.origin.replace(/\/+$/, ""),
+        local: isLocalHost(own.hostname),
+      };
+    }
+  }
+  return { origin: "", local: true };
+}
+
+export function canonicalPublicOrigin(
+  location?: LocationLike | null,
+  configured?: string,
+): string {
+  return publicOriginDetails(location, configured).origin;
+}
+
+export function challengeInviteLink(
+  item: { scope?: string; slug?: string; id: string },
+  location?: LocationLike | null,
+  configured?: string,
+): { url: string; local: boolean } {
+  const details = publicOriginDetails(location, configured);
+  const path = challengeInvitePath(item);
+  return { url: details.origin ? details.origin + path : path, local: details.local };
+}
+
+export function challengeInviteUrl(
+  item: { scope?: string; slug?: string; id: string },
+  location?: LocationLike | null,
+  configured?: string,
+): string {
+  return challengeInviteLink(item, location, configured).url;
 }

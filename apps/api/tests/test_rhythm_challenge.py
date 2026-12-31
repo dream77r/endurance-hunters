@@ -232,10 +232,10 @@ def test_invite_template_ru_en_and_preview_never_joins_or_sends(
         assert response.status_code == 200, response.text
         data = response.json()
         assert data["locale"] == locale
-        expected_title = "Войти в ритм" if locale == "ru" else "Find your rhythm"
-        assert data["in_app"]["title"] == data["data"]["title"] == expected_title
+        assert data["data"]["pilot"] is False
+        assert data["in_app"]["title"] == data["data"]["title"] == "Войти в ритм"
         assert [level["days"] for level in data["in_app"]["levels"]] == [3, 5, 7]
-        assert expected_title in data["email"]["subject"]
+        assert "Войти в ритм" in data["email"]["subject"]
         assert "https://example.org/community?goal=rhythm" in data["email"]["html"]
         assert "https://example.org/community?goal=rhythm" in data["email"]["text"]
         assert "<a href=" in data["telegram"]["text"]
@@ -279,7 +279,7 @@ def test_pilot_payload_dry_run_and_future_metrics(client, signup, database) -> N
     assert payload["levels"] == [3, 5, 7] and payload["target_value"] == 7
     with Session(database) as db:
         dry = rhythm_pilot.ensure_pilot(db, UUID(owner), dry_run=True)
-    assert dry["action"] in ("dry-run", "date-unavailable")
+    assert dry["action"] in ("dry-run", "date-unavailable", "existing")
     assert "payload" in dry
 
     item = create(client, me, name="Войти в ритм")
@@ -318,6 +318,7 @@ def test_pilot_payload_dry_run_and_future_metrics(client, signup, database) -> N
     assert created.json()["starts_on"] == "2027-01-01"
     assert [level["days"] for level in created.json()["levels"]] == [3, 5, 7]
     assert created.json()["mode"] == "active_days"
+    assert client.delete(f"{CHALLENGES}/{created.json()['id']}", headers=me).status_code == 204
 
 
 def test_pilot_ensure_refuses_backdating_without_writes(database, monkeypatch) -> None:
@@ -333,3 +334,192 @@ def test_pilot_ensure_refuses_backdating_without_writes(database, monkeypatch) -
             text("SELECT count(*) FROM challenges WHERE slug=:slug"),
             {"slug": rhythm_pilot.PILOT_SLUG},
         ).scalar() == 0
+
+
+def test_active_days_progress_rank_and_totals_cap_at_top_tier(client, signup, database) -> None:
+    first, me = signup("rhythm-cap-one")
+    second, them = signup("rhythm-cap-two")
+    third, third_me = signup("rhythm-cap-three")
+    item = create(client, me)
+    path = f"{CHALLENGES}/{item['id']}"
+    join_challenge(client, them, item["id"])
+    join_challenge(client, third_me, item["id"])
+    for number in range(1, 11):
+        add_activity(database, first, start=aw(f"2026-01-{number:02d}"))
+    for number in range(1, 8):
+        add_activity(database, second, start=aw(f"2026-01-{number:02d}"))
+    for number in range(1, 9):
+        add_activity(database, third, start=aw(f"2026-01-{number:02d}"))
+    detail = client.get(path, headers=me).json()
+    assert detail["challenge"]["progress_value"] == 7
+    assert detail["entry"]["progress_value"] == 7
+    assert detail["entry"]["completed"] is True
+    assert detail["entry"]["awards"] == [3, 5, 7]
+    rows = detail["leaderboard"]
+    assert [row["progress_value"] for row in rows] == [7, 7, 7]
+    assert [row["place"] for row in rows] == [1, 1, 1]
+    assert [row["level"] for row in rows] == [7, 7, 7]
+    assert rows[0]["place"] == rows[1]["place"] == rows[2]["place"]
+    contributions = client.get(f"{path}/contributions?day=2026-01-10", headers=me).json()["rows"]
+    assert [row["total_value"] for row in contributions] == [7, 7, 7]
+    assert [row["place"] for row in contributions] == [1, 1, 1]
+    assert contributions[0]["day_value"] == 1  # real date remains personal history
+    day8 = client.get(f"{path}/contributions?day=2026-01-08", headers=me).json()["rows"]
+    assert day8[2]["day_value"] == 1 and day8[1]["day_value"] == 0
+    for headers in (them, third_me):
+        assert client.get(path, headers=headers).json()["challenge"]["progress_value"] == 7
+    with database.connect() as db:
+        rows = db.execute(
+            text("SELECT athlete_id, count(*), array_agg(days ORDER BY days) "
+                 "FROM challenge_awards WHERE challenge_id=:id GROUP BY athlete_id"),
+            {"id": item["id"]},
+        ).all()
+        assert len(rows) == 3
+        assert all(row[1:] == (3, [3, 5, 7]) for row in rows)
+
+
+def test_active_days_moscow_midnight_and_private_merged_child(client, signup, database) -> None:
+    owner, me = signup("rhythm-midnight")
+    item = create(
+        client, me, timezone="Europe/Moscow",
+        starts_on="2026-01-01", ends_on="2026-02-10",
+    )
+    path = f"{CHALLENGES}/{item['id']}"
+    add_activity(database, owner, start="2026-01-01T19:00:00Z")
+    add_activity(database, owner, start="2026-01-01T20:59:59Z")
+    add_activity(database, owner, start="2026-01-01T21:01:00Z")
+    detail = client.get(path, headers=me).json()
+    assert detail["challenge"]["progress_value"] == 2
+    for day, count in (("2026-01-01", 2), ("2026-01-02", 2)):
+        row = client.get(f"{path}/contributions?day={day}", headers=me).json()["rows"][0]
+        assert row["day_value"] == 1 and row["total_value"] == count
+
+    canonical = add_activity(database, owner, start=aw("2026-01-03"))
+    add_activity(
+        database, owner, start=aw("2026-01-03"), merged_into=canonical,
+        source="intervals_icu", private=True,
+    )
+    assert client.get(path, headers=me).json()["challenge"]["progress_value"] == 2
+    day3 = client.get(f"{path}/contributions?day=2026-01-03", headers=me).json()["rows"][0]
+    assert day3["day_value"] == 0
+    add_activity(database, owner, start=aw("2026-01-04"))
+    assert client.get(path, headers=me).json()["challenge"]["progress_value"] == 3
+
+
+def test_ensure_pilot_uses_challenge_timezone_and_repeat_is_read_only(
+    client, signup, database
+) -> None:
+    owner, me = signup("rhythm-ensure")
+    with Session(database) as db:
+        before_start = rhythm_pilot.ensure_pilot(
+            db, UUID(owner), timezone="Europe/Moscow",
+            now=datetime(2026, 12, 31, 20, 59, tzinfo=UTC), dry_run=True,
+        )
+        assert before_start["action"] == "dry-run"
+        after_start = rhythm_pilot.ensure_pilot(
+            db, UUID(owner), timezone="Europe/Moscow",
+            now=datetime(2027, 1, 1, 21, 1, tzinfo=UTC), dry_run=True,
+        )
+        assert after_start["action"] == "date-unavailable"
+        kiri_before = rhythm_pilot.ensure_pilot(
+            db, UUID(owner), timezone=KIRITIMATI,
+            now=datetime(2026, 12, 31, 9, 59, tzinfo=UTC), dry_run=True,
+        )
+        assert kiri_before["action"] == "dry-run"
+        kiri_after = rhythm_pilot.ensure_pilot(
+            db, UUID(owner), timezone=KIRITIMATI,
+            now=datetime(2027, 1, 1, 10, 1, tzinfo=UTC), dry_run=True,
+        )
+        assert kiri_after["action"] == "date-unavailable"
+        created = rhythm_pilot.ensure_pilot(
+            db, UUID(owner), timezone="Europe/Moscow",
+            now=datetime(2026, 12, 31, 21, 1, tzinfo=UTC), dry_run=False,
+        )
+        assert created["action"] == "created"
+        challenge_id = created["id"]
+        db.commit()
+    with Session(database) as db:
+        snapshot = db.execute(
+            text("""
+                SELECT name, slug, timezone, starts_on, ends_on, target_value, pilot_key
+                FROM challenges WHERE id=:id
+            """),
+            {"id": challenge_id},
+        ).one()
+        levels = db.execute(
+            text("SELECT days FROM challenge_levels WHERE challenge_id=:id ORDER BY days"),
+            {"id": challenge_id},
+        ).scalars().all()
+        repeated = rhythm_pilot.ensure_pilot(
+            db, UUID(owner), timezone="Asia/Tokyo", name="Changed",
+            now=datetime(2030, 1, 1, tzinfo=UTC), dry_run=False,
+        )
+        assert repeated["action"] == "existing"
+        assert repeated["id"] == challenge_id
+        assert repeated["pilot_key"] == "ritm_2027"
+        after = db.execute(
+            text("""
+                SELECT name, slug, timezone, starts_on, ends_on, target_value, pilot_key
+                FROM challenges WHERE id=:id
+            """),
+            {"id": challenge_id},
+        ).one()
+        assert after == snapshot and levels == [3, 5, 7]
+        assert db.execute(
+            text("SELECT count(*) FROM challenges WHERE pilot_key='ritm_2027'")
+        ).scalar() == 1
+        db.commit()
+    for locale, title in (("ru", "Войти в ритм"), ("en", "Find your rhythm")):
+        preview = client.get(
+            f"{CHALLENGES}/{challenge_id}/invite-preview", headers=me, params={"locale": locale}
+        )
+        assert preview.status_code == 200
+        assert preview.json()["data"]["title"] == title
+    with Session(database) as db:
+        db.execute(text("DELETE FROM challenges WHERE id=:id"), {"id": challenge_id})
+        db.commit()
+
+
+def test_custom_active_days_shape_is_not_the_seasonal_pilot(client, signup) -> None:
+    _, me = signup("rhythm-custom")
+    item = create(
+        client, me, name="Мой ритм", starts_on="2026-03-01", ends_on="2026-03-10"
+    )
+    assert item.get("pilot_key") is None
+    for locale in ("ru", "en"):
+        data = client.get(
+            f"{CHALLENGES}/{item['id']}/invite-preview", headers=me, params={"locale": locale}
+        ).json()
+        assert data["data"]["pilot"] is False
+        assert data["data"]["title"] == "Мой ритм"
+        assert data["in_app"]["title"] == "Мой ритм"
+        assert "Войти в ритм" not in data["email"]["subject"]
+        assert "Find your rhythm" not in data["email"]["subject"]
+    assert rhythm_pilot.is_pilot_shape("active_days", [3, 5, 7]) is False
+    assert rhythm_pilot.is_pilot_shape("active_days", [3, 5, 7], "ritm_2027") is True
+
+
+def test_ensure_pilot_refuses_ambiguous_lookalikes_without_writes(
+    client, signup, database
+) -> None:
+    owner, me = signup("rhythm-ambiguous")
+    lookalikes = [
+        create(client, me, name="Войти в ритм", starts_on="2027-01-01", ends_on="2027-01-10")
+        for _ in range(2)
+    ]
+    ids = [item["id"] for item in lookalikes]
+    with Session(database) as db:
+        result = rhythm_pilot.ensure_pilot(
+            db, UUID(owner), dry_run=False,
+            now=datetime(2026, 12, 31, 12, 0, tzinfo=UTC),
+        )
+        assert result["action"] == "ambiguous"
+        assert db.execute(
+            text("SELECT count(*) FROM challenges WHERE id = ANY(:ids)"),
+            {"ids": ids},
+        ).scalar() == 2
+        assert db.execute(
+            text("SELECT count(*) FROM challenges WHERE pilot_key='ritm_2027'")
+        ).scalar() == 0
+        db.execute(text("DELETE FROM challenges WHERE id = ANY(:ids)"), {"ids": ids})
+        db.commit()

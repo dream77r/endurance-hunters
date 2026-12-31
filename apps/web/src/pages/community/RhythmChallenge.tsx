@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { apiRequest, type ChallengeEntry } from "../../api";
 import {
-  challengeInvitePath,
+  challengeInviteLink,
   daysWord,
   formatChallengeDates,
   isPilotShape,
@@ -36,11 +36,9 @@ type InvitePreview = {
   telegram: { text: string; parse_mode: string; disable_web_page_preview: boolean };
 };
 
-function inviteUrl(item: Goal) {
-  return window.location.origin + challengeInvitePath(item);
-}
-
-function posterData(item: Goal, t: Translate, language: string): RhythmPosterData {
+function posterData(
+  item: Goal, t: Translate, language: string, link: { url: string; local: boolean },
+): RhythmPosterData {
   const dates = formatChallengeDates(item.starts_on, item.ends_on, language);
   const levels = levelDays(item).map(day => ({
     days: day,
@@ -57,7 +55,8 @@ function posterData(item: Goal, t: Translate, language: string): RhythmPosterDat
     rule: t("rhythm.rule"),
     levels,
     cta: t("rhythm.joinCta"),
-    url: inviteUrl(item),
+    url: link.url,
+    localLabel: link.local ? t("rhythm.localLink") : "",
     privacy: t("rhythm.privacy"),
     footer: t("rhythm.footer", { dates }),
   };
@@ -71,7 +70,7 @@ function canSend(file: File) {
   }
 }
 
-function RhythmPosterButton({ item }: { item: Goal }) {
+function RhythmPosterButton({ item, link }: { item: Goal; link: { url: string; local: boolean } }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const [output, setOutput] = useState<{ url: string; file: File }>();
@@ -79,7 +78,7 @@ function RhythmPosterButton({ item }: { item: Goal }) {
   const [busy, setBusy] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const language = i18n.language.startsWith("en") ? "en" : "ru";
-  const data = posterData(item, t, language);
+  const data = posterData(item, t, language, link);
   const key = JSON.stringify([language, data.title, data.dates, data.levels, data.url]);
 
   useEffect(() => {
@@ -153,7 +152,7 @@ function RhythmPosterButton({ item }: { item: Goal }) {
   </>;
 }
 
-function RhythmInvitePreview({ item }: { item: Goal }) {
+function RhythmInvitePreview({ item, link }: { item: Goal; link: { url: string; local: boolean } }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const [channel, setChannel] = useState<"in_app" | "email" | "telegram">("in_app");
@@ -165,7 +164,7 @@ function RhythmInvitePreview({ item }: { item: Goal }) {
   function load() {
     setLoading(true);
     setFailed(false);
-    const query = new URLSearchParams({ locale: language, url: inviteUrl(item) });
+    const query = new URLSearchParams({ locale: language, url: link.url });
     apiRequest<InvitePreview>(`/challenges/${encodeURIComponent(item.id)}/invite-preview?` + query)
       .then(result => {
         if (!result?.in_app?.levels?.length || !result.email?.html || !result.telegram?.text) throw new Error();
@@ -187,6 +186,7 @@ function RhythmInvitePreview({ item }: { item: Goal }) {
     </button>
     {open && <div className="mt-2 grid gap-2">
       <p className={MUTED}>{t("rhythm.previewNote")}</p>
+      {link.local && <p className={MUTED}>{t("rhythm.localLink")}</p>}
       <div className="goal-tabs" role="group" aria-label={t("rhythm.invitePreview")}>
         {(["in_app", "email", "telegram"] as const).map(key => <button type="button" key={key}
           aria-pressed={channel === key} onClick={() => setChannel(key)}>{t("rhythm.channel." + key)}</button>)}
@@ -250,6 +250,7 @@ export function RhythmHero({
   const dates = formatChallengeDates(item.starts_on, item.ends_on, language);
   const awarded = new Set(entry?.awards ?? []);
   const completed = state === "past" && done >= target;
+  const link = challengeInviteLink(item);
 
   return <header className="rhythm-hero">
     <div className={row}>
@@ -298,11 +299,12 @@ export function RhythmHero({
       <p className={MUTED}>{t("rhythm.restNote")}</p>
     </section>}
     <div className="rhythm-tools">
-      <RhythmPosterButton item={item} />
+      <RhythmPosterButton item={item} link={link} />
       {item.joined && item.scope !== "personal" && <span className={caption}>{t("rhythm.tableHint")}</span>}
     </div>
+    {link.local && <p className={MUTED}>{t("rhythm.localLink")}</p>}
     {item.joined && item.scope !== "personal" && <p className={MUTED}>{t("rhythm.manualNote")}</p>}
-    <RhythmInvitePreview item={item} />
+    <RhythmInvitePreview item={item} link={link} />
     <p className={MUTED}>{t("rhythm.privacy")}</p>
   </header>;
 }

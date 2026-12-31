@@ -73,6 +73,7 @@ class Score:
     day_value: float | None = None
     marked: bool = False
     has_marks: bool = False
+    raw_value: float | None = None
 
 
 def daily_scores(
@@ -263,6 +264,11 @@ def level_days(db: Session, challenge: Challenge) -> list[int]:
     )
 
 
+def active_days_cap(challenge: Challenge, levels: Sequence[int] = ()) -> float:
+    """Credited active days stop at the target/top tier; extra dates stay history."""
+    return float(max([challenge.target_value, *levels]))
+
+
 def awards_for_athletes(
     db: Session, challenge: Challenge, athletes: Sequence[UUID],
 ) -> dict[UUID, dict[int, datetime]]:
@@ -397,13 +403,16 @@ def _sport_score(
     zone = ZoneInfo(challenge.timezone)
     if challenge.mode == "active_days":
         days = active_day_map(db, challenge, athlete_id, zone=zone)
+        levels = level_days(db, challenge)
+        cap = active_days_cap(challenge, levels)
+        raw = float(len(days))
         as_of = datetime.now(zone).date()
         selected = day or as_of
         if selected < challenge.starts_on or selected > challenge.ends_on or selected > as_of:
             day_value = None
         else:
             day_value = 1.0 if selected in days else 0.0
-        return Score(float(len(days)), day_value)
+        return Score(min(raw, cap), day_value, raw_value=raw)
     activities = eligible_activities(db, challenge, athlete_id, zone=zone)
     children_by_canonical = (
         _merged_children(db, [activity.id for activity in activities])
@@ -559,10 +568,11 @@ def contributions(
         zone = ZoneInfo(challenge.timezone)
         as_of = datetime.now(zone).date()
         levels = level_days(db, challenge)
+        cap = active_days_cap(challenge, levels)
         day_maps = {
             uid: active_day_map(db, challenge, uid, zone=zone) for uid, _ in entries
         }
-        totals = [len(day_maps[uid]) for uid, _ in entries]
+        totals = [min(float(len(day_maps[uid])), cap) for uid, _ in entries]
         for number, (uid, nickname) in enumerate(entries, 1):
             days = day_maps[uid]
             total = totals[number - 1]
@@ -708,4 +718,6 @@ def public_showcase(db: Session, slug: str) -> dict[str, object] | None:
     }
     if levels:
         result["levels"] = [{"days": days} for days in levels]
+    if challenge.pilot_key is not None:
+        result["pilot_key"] = challenge.pilot_key
     return result
