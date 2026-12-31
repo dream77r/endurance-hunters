@@ -29,8 +29,16 @@ import {
   type PowerUnit,
 } from "../components/ProAnalyticsPanels";
 import { PeriodStatsView } from "../components/PeriodStatsView";
+import { ConsistencyHeatmapCard } from "../components/ConsistencyHeatmapCard";
+import {
+  IntervalBreakdownCard,
+  type IntervalBreakdown,
+} from "../components/IntervalBreakdownCard";
+import { PersonalRecordsCard } from "../components/PersonalRecordsCard";
 import { RacePredictionCard } from "../components/RacePredictionCard";
 import { SportIcon } from "../components/StatsIcons";
+import { buildConsistencyHeatmap } from "../lib/consistencyHeatmap";
+import { computePersonalRecords, type PrScope } from "../lib/personalRecords";
 import { computeRacePredictions } from "../lib/racePrediction";
 import { ChartFrame, MultiLineChart, RouteMap, ZoneBars } from "../components/charts";
 import { TrainingLoadChart, type DailyLoadPoint } from "../components/TrainingLoadChart";
@@ -58,6 +66,7 @@ type Performance = {
   analytics_threshold_date?: string | null;
   exclude_from_analytics?: boolean;
   warnings?: string[];
+  interval_breakdown?: IntervalBreakdown | null;
 };
 
 const WARNING_KEYS: Record<string, string> = {
@@ -100,6 +109,7 @@ export function ProAnalyticsPage({
   const [efTrend, setEfTrend] = useState<EfTrendSummary | null>(null);
   const [ftpSummary, setFtpSummary] = useState<FtpTteSummary | null>(null);
   const [powerUnit, setPowerUnit] = useState<PowerUnit>("w");
+  const [prScope, setPrScope] = useState<PrScope>("season");
   const [showPowerPanels, setShowPowerPanels] = useState(false);
   const today = todayIso();
   const locale = i18n.language;
@@ -423,6 +433,20 @@ export function ProAnalyticsPage({
             lockedScope="weeks"
           />
 
+          <ConsistencyHeatmapCard
+            model={buildConsistencyHeatmap(activities, today)}
+            locale={locale}
+          />
+
+          <PersonalRecordsCard
+            records={computePersonalRecords(activities, peaks, today, prScope)}
+            scope={prScope}
+            onScopeChange={setPrScope}
+            powerUnit={powerUnit}
+            weightKg={weightKg}
+            locale={locale}
+          />
+
           <RacePredictionCard
             prediction={computeRacePredictions(activities, thresholds, today)}
             locale={locale}
@@ -640,6 +664,10 @@ export function ProAnalyticsPage({
                 )}
                 {unmergeNotice && <p className={MUTED} role="status">{unmergeNotice}</p>}
               </section>
+
+              {result?.interval_breakdown && (
+                <IntervalBreakdownCard breakdown={result.interval_breakdown} />
+              )}
 
               <div className="session-charts-grid">
                 {hasSessionRichZones ? (
