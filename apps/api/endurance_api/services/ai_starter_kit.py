@@ -4,14 +4,14 @@ import json
 import shlex
 from dataclasses import asdict
 from datetime import date, timedelta
-from typing import cast
+from typing import cast, get_args
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from endurance_api.models.planning import MacroCycle, MesoBlock, PlannedWorkout
-from endurance_api.services import guardrails, planning
+from endurance_api.services import guardrails, knowledge, planning
 from endurance_api.services import methodology_catalog as catalog
 
 STDIO_ARGS = ("run", "--no-sync", "python", "-m", "endurance_api.mcp_server.server")
@@ -100,6 +100,9 @@ def guide(
     from_date: date | None = None,
     to_date: date | None = None,
     plan_id: UUID | None = None,
+    topic: knowledge.Topic | None = None,
+    discipline: knowledge.Discipline | None = None,
+    level: knowledge.Level | None = None,
 ):
     today = day or date.today()
     all_plans = planning.list_plans(db, owner)
@@ -165,6 +168,28 @@ def guide(
             .limit(60)
         ).all()
     )
+    axes = (
+        {
+            "season_structure": plan.season_structure,
+            "intensity_distribution": plan.intensity_distribution,
+            "workout_focus": plan.workout_focus,
+        }
+        if plan
+        else cast(dict[str, str], navigation["recommended"])
+    )
+    plan_level = knowledge.EXPERIENCE[experience]
+    # A filter can narrow an existing plan's level, never upgrade a beginner.
+    levels = get_args(knowledge.Level)
+    if level is None or (plan and levels.index(level) > levels.index(plan_level)):
+        level = plan_level
+    navigation["science_cards"] = knowledge.search_knowledge(
+        locale,
+        level=level,
+        discipline=discipline,
+        sports=(w.sport for w in workouts),
+        topic=topic,
+        axes=tuple(axes.values()),
+    )
     thresholds_obj = planning.thresholds_on(db, owner, today)
     thresholds_dict = asdict(thresholds_obj)
     target_prefs = thresholds_dict.pop("target_preferences")
@@ -186,13 +211,7 @@ def guide(
             }
             for b in meso_blocks
         ],
-        "axes": {
-            "season_structure": plan.season_structure,
-            "intensity_distribution": plan.intensity_distribution,
-            "workout_focus": plan.workout_focus,
-        }
-        if plan
-        else navigation["recommended"],
+        "axes": axes,
         "thresholds": thresholds_dict,
         "target_preferences": target_prefs,
         "methodology": navigation,

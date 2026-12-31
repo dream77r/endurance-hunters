@@ -22,7 +22,7 @@ from endurance_api.services import (
     coach_analytics,
     state_window,
 )
-from endurance_api.services.methodology_catalog import Locale
+from endurance_api.services.knowledge import Discipline, Level, Locale, Topic
 from endurance_api.services.scoped_tokens import Scope, require
 
 
@@ -42,6 +42,9 @@ class History(Arguments):
 
 class Guide(Arguments):
     locale: Locale = "ru"
+    topic: Topic | None = None
+    discipline: Discipline | None = None
+    level: Level | None = None
     day: date | None = None
     from_date: date | None = None
     to_date: date | None = None
@@ -67,7 +70,9 @@ TOOLS: dict[str, tuple[Scope, str, dict[str, Any]]] = {
         "read:plan",
         "Review training plans, thresholds, athlete facts and training methods in English or "
         "Russian. Use plan_id or a reference day to inspect a season's blocks and upcoming "
-        "workouts. from_date and to_date select up to 60 workout entries in an inclusive range.",
+        "workouts. from_date and to_date select up to 60 workout entries in an inclusive range. "
+        "Filter reviewed science cards by topic, discipline and level. Cite year and PMID/DOI. "
+        "Treat emerging practices as hypotheses, never as universal targets.",
         Guide.model_json_schema(),
     ),
     "propose_plan_diff": (
@@ -208,6 +213,9 @@ def invoke(db: Session, token: ApiToken, name: str, arguments: Any):
                 from_date=g.from_date,
                 to_date=g.to_date,
                 plan_id=g.plan_id,
+                topic=g.topic,
+                discipline=g.discipline,
+                level=g.level,
             ),
             "athlete_facts": visible_facts(
                 db, target_athlete_id, can_read_health and "read:wellness" in token.scopes

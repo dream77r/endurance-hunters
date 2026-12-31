@@ -41,6 +41,7 @@ build-backend = "maturin"
 [tool.maturin]
 manifest-path = "crates/endurance-core/Cargo.toml"
 module-name = "endurance_core"
+include = [{ path = "knowledge/cards/*.json", format = ["sdist", "wheel"] }]
 features = ["extension-module"]
 
 [tool.ruff]

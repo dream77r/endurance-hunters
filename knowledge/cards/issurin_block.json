@@ -1,0 +1,54 @@
+{
+  "id": "issurin_block",
+  "topic": "periodization",
+  "title": {
+    "ru": "Блоковая периодизация",
+    "en": "Block periodization"
+  },
+  "summary": {
+    "ru": "В небольших исследованиях блоки улучшали максимальное потребление кислорода и пиковую мощность сильнее традиционных программ. Качество исследований ограничено.",
+    "en": "Small studies favored blocks over traditional programs for maximal oxygen uptake and peak power. Study quality was limited."
+  },
+  "apply_when": {
+    "ru": "Когда подготовленный атлет хочет сосредоточиться на одном качестве.",
+    "en": "When a trained athlete wants to focus on one adaptation."
+  },
+  "avoid_when": {
+    "ru": "Избегать у новичков и без времени на разгрузку.",
+    "en": "Avoid for beginners or without room for recovery."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "31802956",
+      "doi": "10.2147/oajsm.s180408",
+      "year": 2019
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "block",
+    "pyramidal"
+  ],
+  "keywords": [
+    "блоков",
+    "periodiz",
+    "periodis",
+    "block training"
+  ]
+}

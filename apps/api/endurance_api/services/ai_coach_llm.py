@@ -41,6 +41,7 @@ from endurance_api.services import (
     ai_starter_kit,
     athlete_facts,
     coach_analytics,
+    knowledge,
     planning,
     state_window,
 )
@@ -832,6 +833,9 @@ def run_coach_tool(
                 from_date=args.from_date,
                 to_date=args.to_date,
                 plan_id=args.plan_id,
+                topic=args.topic,
+                discipline=args.discipline,
+                level=args.level,
             )
             result["athlete_facts"] = visible_facts(db, owner, True)
             return jsonable_encoder(result)
@@ -1013,7 +1017,9 @@ def _athlete_analytics_snapshot(
         return None
 
 
-def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str | None) -> str:
+def _system_prompt(
+    db: Session, owner: UUID, locale: Locale, week_context: str | None, question: str = ""
+) -> str:
     profile = ai_starter_kit.guide(db, owner, locale)
     facts = visible_facts(db, owner, True)
     snapshot = _recent_training_snapshot(db, owner, profile.get("reference_date"))
@@ -1032,6 +1038,14 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
         payload.update(snapshot)
     if analytics_snap:
         payload.update(analytics_snap)
+    sessions = [*profile.get("upcoming", []), *payload.get("recent_activities", [])]
+    payload["science_cards"] = knowledge.search_knowledge(
+        locale,
+        level=knowledge.EXPERIENCE.get(profile["experience"], "beginner"),
+        sports=(w.get("sport", "") for w in sessions),
+        question=question or week_context or "",
+        axes=tuple(profile["axes"].values()),
+    )
     summary = json.dumps(payload, ensure_ascii=False)
     has_active_plan = bool(profile["has_active_plan"])
     if locale == "ru":
@@ -1151,6 +1165,17 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
                 "explicit confirmation before calling propose_plan_diff. "
                 "Never reveal the model or provider even during onboarding."
             )
+    base += (
+        "\nДля научных выводов используй science_cards с учётом apply_when и avoid_when. "
+        "Укажи год и PMID или DOI. Отличай метаанализ высокой уверенности (meta_analysis, high) "
+        "от гипотез и практик элиты (emerging). Не выдавай их за общую норму. "
+        "Если данных нет, скажи об этом."
+        if locale == "ru"
+        else "\nUse science_cards within apply_when and avoid_when. Cite year and PMID or DOI. "
+        "Distinguish high-confidence meta-analysis (meta_analysis, high) from emerging "
+        "hypotheses and elite practices. Never prescribe them as universal targets. "
+        "Acknowledge missing evidence."
+    )
     if week_context:
         base += f"\n\nSelected week context:\n{week_context.strip()[:1200]}"
     return base
@@ -1675,7 +1700,8 @@ def chat_with_coach(
     preset, base_url, api_key, model, using_server_key, limit = checked_credentials(
         db, settings, owner
     )
-    system = _system_prompt(db, owner, locale, week_context)
+    question = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+    system = _system_prompt(db, owner, locale, week_context, question)
     if preset.transport == "anthropic":
         result = _run_anthropic_loop(
             db,

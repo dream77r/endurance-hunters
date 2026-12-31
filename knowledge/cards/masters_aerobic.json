@@ -1,0 +1,56 @@
+{
+  "id": "masters_aerobic",
+  "topic": "masters",
+  "title": {
+    "ru": "Аэробная форма спортсменок старше 40 лет",
+    "en": "Aerobic fitness in female Masters athletes"
+  },
+  "summary": {
+    "ru": "В поперечных исследованиях у спортсменок категории Masters старшие группы имели более низкий VO₂max даже при регулярных тренировках.",
+    "en": "In cross-sectional studies of female Masters athletes, older groups had lower VO₂max despite regular training."
+  },
+  "apply_when": {
+    "ru": "Для обсуждения личной динамики спортсменок 40+ с учётом дисциплины.",
+    "en": "For discussing individual trends in women aged 40+ in the context of their sport."
+  },
+  "avoid_when": {
+    "ru": "Не превращать различия между группами в прогноз ежегодного спада конкретного человека.",
+    "en": "Avoid turning group differences into a predicted yearly decline for an individual."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "43018928",
+      "doi": "10.1007/s40279-026-02565-7",
+      "year": 2026
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "endurance"
+  ],
+  "keywords": [
+    "возраст",
+    "ветеран",
+    "мастерс",
+    "masters",
+    "aging",
+    "ageing",
+    "older"
+  ]
+}

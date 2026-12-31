@@ -1,0 +1,54 @@
+{
+  "id": "carbohydrate_fueling",
+  "topic": "nutrition",
+  "title": {
+    "ru": "Углеводы и восстановление запасов энергии",
+    "en": "Carbohydrates and glycogen recovery"
+  },
+  "summary": {
+    "ru": "В испытаниях у бегунов и велосипедистов углеводы помогали восстановить запасы гликогена и поддержать интенсивность между занятиями.",
+    "en": "In runners and cyclists, carbohydrate intake helped replenish glycogen and sustain intensity across sessions."
+  },
+  "apply_when": {
+    "ru": "При подборе переносимого питания к длительным и повторным нагрузкам.",
+    "en": "When testing tolerable fueling for long or repeated efforts."
+  },
+  "avoid_when": {
+    "ru": "Не задавать единую дозу для всех и не пробовать новую схему впервые на старте.",
+    "en": "Avoid universal doses or trying a new strategy for the first time on race day."
+  },
+  "study_type": "systematic_review",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "40311929",
+      "doi": "10.1016/j.clnesp.2025.04.021",
+      "year": 2025
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "endurance"
+  ],
+  "keywords": [
+    "углевод",
+    "питани",
+    "гель",
+    "carb",
+    "fuel",
+    "nutrition"
+  ]
+}

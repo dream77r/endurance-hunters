@@ -1,0 +1,91 @@
+# Ready monthly GitHub Actions workflow for sports-science evidence collection.
+# Activate by moving to `.github/workflows/evidence-digest.yml` with a token/account
+# that has the GitHub `workflow` scope.
+
+name: evidence-digest
+
+on:
+  schedule:
+    # Monthly on the 1st at 06:00 UTC (switch to "0 6 * * 1" for weekly).
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      months:
+        description: "Lookback window in calendar months (1-12; 3 covers indexing lag)"
+        required: false
+        default: "3"
+      limit:
+        description: "Max results per provider before filtering (1-100)"
+        required: false
+        default: "50"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evidence-digest
+  cancel-in-progress: false
+
+jobs:
+  fetch-evidence:
+    name: Fetch PubMed & OpenAlex review candidates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+
+      - name: Restore seen-papers cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: knowledge/inbox/state/seen.json
+          key: evidence-seen-${{ github.run_id }}
+          restore-keys: |
+            evidence-seen-
+
+      - name: Collect candidates into knowledge/inbox
+        env:
+          MONTHS: ${{ inputs.months || '3' }}
+          LIMIT: ${{ inputs.limit || '50' }}
+        run: |
+          python3 scripts/fetch_evidence.py --months "$MONTHS" --limit "$LIMIT"
+
+      - name: Summarize review queue
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          digests = sorted(Path("knowledge/inbox").glob("*.json"))
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if not digests or not summary_path:
+              raise SystemExit(0)
+          data = json.loads(digests[-1].read_text(encoding="utf-8"))
+          lines = [
+              "## Sports-science review queue",
+              "",
+              f"- Window: `{data.get('start')}` .. `{data.get('end')}`",
+              f"- New candidates: **{len(data.get('papers', []))}**",
+              f"- Skipped known (cards/seen): `{data.get('skipped_known', 0)}`",
+              f"- Failed providers: `{data.get('failed_providers', [])}`",
+              "",
+              "Manual review is required before adding or updating any file in `knowledge/cards/`.",
+          ]
+          with open(summary_path, "a", encoding="utf-8") as handle:
+              handle.write("\n".join(lines) + "\n")
+          PY
+
+      - name: Upload review digest artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: evidence-digest-${{ github.run_id }}
+          path: knowledge/inbox/*.json
+          if-no-files-found: ignore
+          retention-days: 30

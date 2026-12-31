@@ -1,0 +1,54 @@
+{
+  "id": "hrv_guidance",
+  "topic": "hrv",
+  "title": {
+    "ru": "Вариабельность сердечного ритма",
+    "en": "HRV-guided training"
+  },
+  "summary": {
+    "ru": "Преимущество планирования по ВСР перед фиксированным планом по спортивным результатам мало, если вообще есть.",
+    "en": "Any advantage of heart rate variability guidance over a fixed plan for performance appears small."
+  },
+  "apply_when": {
+    "ru": "Как дополнительный сигнал вместе с самочувствием и личной динамикой при стабильном протоколе.",
+    "en": "Use as a secondary signal alongside perceived recovery and a consistently measured personal trend."
+  },
+  "avoid_when": {
+    "ru": "Не отменять и не усиливать занятие только по одному измерению.",
+    "en": "Avoid cancelling or intensifying a session on a single reading."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "34639599",
+      "doi": "10.3390/ijerph181910299",
+      "year": 2021
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "endurance"
+  ],
+  "keywords": [
+    "вариабельност",
+    "вср",
+    "hrv",
+    "heart rate variability"
+  ]
+}
