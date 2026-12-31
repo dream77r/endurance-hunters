@@ -132,7 +132,7 @@ def test_calendar_week_include_compliance_with_power_stream(client, signup, data
     r = client.post(
         "/api/v1/thresholds",
         headers=headers,
-        json={"metric": "ftp_watts", "value": 250.0, "effective_date": "2026-11-01"},
+        json={"metric": "ftp_watts", "value": 250.0, "effective_from": "2026-11-01"},
     )
     assert r.status_code == 201, r.text
 
@@ -192,11 +192,12 @@ def test_calendar_week_include_compliance_with_power_stream(client, signup, data
 
 def test_calendar_week_compliance_partial_and_duration_only_fallback(client, signup, database):
     athlete, headers = signup("compliance-partial")
-    client.post(
+    r = client.post(
         "/api/v1/thresholds",
         headers=headers,
-        json={"metric": "threshold_hr_bpm", "value": 170.0, "effective_date": "2026-11-01"},
+        json={"metric": "threshold_hr_bpm", "value": 170.0, "effective_from": "2026-11-01"},
     )
+    assert r.status_code == 201, r.text
     plan = make_plan(client, headers)
 
     # Day 1: HR fallback with early stop after 2 of 4 work intervals.
