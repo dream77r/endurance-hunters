@@ -99,7 +99,7 @@ def test_sport_specific_zone_fractions_and_lthr() -> None:
 def test_curated_workout_templates_parse_and_export_cleanly() -> None:
     ru_templates = methodology_catalog.template_catalog("ru")
     en_templates = methodology_catalog.template_catalog("en")
-    assert len(ru_templates) == 44
+    assert len(ru_templates) == 56
     assert all(t["sport"] != "strength" for t in ru_templates)
     assert [t["slug"] for t in ru_templates] == [t["slug"] for t in en_templates]
 
@@ -110,9 +110,23 @@ def test_curated_workout_templates_parse_and_export_cleanly() -> None:
         "run_test_30",
         "run_test_5k",
         "swim_test_css",
+        "bike_lt1_ons_180",
+        "bike_durability_210",
+        "bike_torque_tempo_150",
+        "bike_long_base_240",
+        "run_long_120",
+        "run_long_fast_finish_150",
+        "run_long_ons_blocks_120",
+        "swim_long_lt1_pwr_3000",
+        "swim_endurance_2500",
+        "brick_703_tempo",
+        "brick_race_sim",
+        "brick_im_long",
     } <= slugs
 
     # Every slug referenced by COLLECTIONS exists in the curated catalog.
+    collection_slugs = {c.slug for c in methodology_catalog.COLLECTIONS}
+    assert {"advanced_multiblock", "triathlon_bricks"} <= collection_slugs
     for collection in methodology_catalog.COLLECTIONS:
         for slug in collection.workouts:
             assert slug in slugs, f"Collection {collection.slug} references missing template {slug}"
@@ -129,6 +143,26 @@ def test_curated_workout_templates_parse_and_export_cleanly() -> None:
         cycling_threshold_hr_bpm=165.0,
         swimming_threshold_hr_bpm=158.0,
     )
+
+    by_slug = {t["slug"]: t for t in ru_templates}
+    assert by_slug["bike_lt1_ons_180"]["duration_sec"] == 180 * 60
+    assert by_slug["bike_durability_210"]["duration_sec"] == 210 * 60
+    assert by_slug["bike_torque_tempo_150"]["duration_sec"] == 150 * 60
+    assert by_slug["bike_long_base_240"]["duration_sec"] == 240 * 60
+    assert by_slug["run_long_120"]["duration_sec"] == 120 * 60
+    assert by_slug["run_long_fast_finish_150"]["duration_sec"] == 150 * 60
+    assert by_slug["run_long_ons_blocks_120"]["duration_sec"] == 120 * 60
+    assert by_slug["swim_long_lt1_pwr_3000"]["distance_m"] == 3000.0
+    assert by_slug["swim_endurance_2500"]["distance_m"] == 2500.0
+
+    # Brick templates carry paired cycling+running legs with summed total duration.
+    for brick_slug in ("brick_703_tempo", "brick_race_sim", "brick_im_long"):
+        item = by_slug[brick_slug]
+        assert item["category"] == "brick"
+        legs = item["brick_sessions"]
+        assert len(legs) == 2
+        assert [leg["sport"] for leg in legs] == ["cycling", "running"]
+        assert item["duration_sec"] == sum(leg["duration_sec"] or 0 for leg in legs)
 
     for ru_item, en_item in zip(ru_templates, en_templates, strict=True):
         assert ru_item["title"] and en_item["title"]
@@ -149,6 +183,28 @@ def test_curated_workout_templates_parse_and_export_cleanly() -> None:
                     cast(Any, workout_dsl.to_core_steps(parsed.steps)),
                 )
                 assert fit
+            for leg in ru_item["brick_sessions"]:
+                leg_parsed = workout_dsl.parse_workout(leg["dsl"], leg["sport"], thresh)
+                assert leg_parsed.steps
+                leg_garmin = garmin_connect_workout.build_garmin_workout(leg["title"], leg_parsed)
+                assert leg_garmin["workoutSegments"][0]["workoutSteps"]
+                leg_fit = endurance_core.encode_fit_workout(
+                    leg["title"],
+                    cast(Any, leg["sport"]),
+                    cast(Any, workout_dsl.to_core_steps(leg_parsed.steps)),
+                )
+                assert leg_fit
+
+
+def test_ai_coach_prompt_avoids_flat_z1_cycling_warmup_and_rest() -> None:
+    from endurance_api.services import ai_coach_llm
+
+    ru_prompt = ai_coach_llm.workout_authoring_rules("ru")
+    en_prompt = ai_coach_llm.workout_authoring_rules("en")
+    assert "55–65%" in ru_prompt or "55-65%" in ru_prompt
+    assert "55–65%" in en_prompt or "55-65%" in en_prompt
+    assert "брик" in ru_prompt.lower()
+    assert "brick" in en_prompt.lower()
 
 
 def test_sport_hr_thresholds_target_preferences_and_templates_api(

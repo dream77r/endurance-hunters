@@ -1312,7 +1312,7 @@ def test_system_prompt_and_error_hint_use_valid_workout_dsl_examples(
     for prompt in (ru_prompt, en_prompt):
         assert "15m Z1 + 3x" not in prompt
         assert "3x(10m Z4 + 5m Z1)" not in prompt
-        assert "3x(10m Z4 / 5m Z1)" in prompt
+        assert "3x(10m Z4 / 4m 58% FTP)" in prompt
 
     monkeypatch.setattr(llm.ai_proposals.PROPOSAL, "validate_python", lambda args: args)
 
@@ -1323,7 +1323,7 @@ def test_system_prompt_and_error_hint_use_valid_workout_dsl_examples(
     res = llm.run_coach_tool(None, uuid4(), "propose_plan_diff", {}, [])  # type: ignore[arg-type]
     assert "15m Z1 + 3x" not in res["error"]
     assert "3x(10m Z4 + 5m Z1)" not in res["error"]
-    assert "3x(10m Z4 / 5m Z1)" in res["error"]
+    assert "3x(10m Z4 / 4m 58% FTP)" in res["error"]
     assert "not '+'" in res["error"]
     parsed = workout_dsl.parse_workout(
         "15m Z1\n3x(10m Z4 / 5m Z1)\n10m Z1",

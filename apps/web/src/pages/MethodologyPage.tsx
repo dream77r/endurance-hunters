@@ -235,7 +235,9 @@ export function MethodologyCatalogue({
   const collectionSet = activeCollection ? new Set(activeCollection.workouts) : null;
   const sportFiltered = allTemplates.filter(
     (item) =>
-      (sportFilter === "all" || item.sport === sportFilter) &&
+      (sportFilter === "all" ||
+        item.sport === sportFilter ||
+        Boolean(item.brick_sessions?.some((leg) => leg.sport === sportFilter))) &&
       (!collectionSet || collectionSet.has(item.slug)),
   );
   const categories = [...new Set(sportFiltered.map((item) => item.category))];
@@ -423,7 +425,13 @@ export function MethodologyCatalogue({
                           <div className="min-w-0 flex-1">
                             <h4 className="lib-template-title">{item.title}</h4>
                             <div className="lib-template-meta">
-                              <span>{t(`sport.${item.sport}`)}</span>
+                              <span>
+                                {item.brick_sessions && item.brick_sessions.length > 0
+                                  ? [...new Set(item.brick_sessions.map((leg) => leg.sport))]
+                                      .map((s) => t(`sport.${s}`))
+                                      .join(" + ")
+                                  : t(`sport.${item.sport}`)}
+                              </span>
                               {durationText ? <span>· {durationText}</span> : null}
                               <span>· {t(`templateCategory.${item.category}`, { defaultValue: item.category })}</span>
                             </div>
@@ -435,7 +443,20 @@ export function MethodologyCatalogue({
 
                         <p className="lib-template-summary">{item.summary}</p>
 
-                        <WorkoutProfileBar dsl={item.dsl} />
+                        {item.brick_sessions && item.brick_sessions.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {item.brick_sessions.map((leg, idx) => (
+                              <div key={idx} className="space-y-0.5">
+                                <div className="text-[11px] font-medium text-[var(--eh-ink-2)]">
+                                  {leg.title}
+                                </div>
+                                <WorkoutProfileBar dsl={leg.dsl} />
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <WorkoutProfileBar dsl={item.dsl} />
+                        )}
 
                         {effort !== "base" ? (
                           <p className="lib-template-warn">
@@ -443,7 +464,22 @@ export function MethodologyCatalogue({
                           </p>
                         ) : null}
 
-                        {dslOpen && <code className="lib-template-dsl">{item.dsl}</code>}
+                        {dslOpen && (
+                          item.brick_sessions && item.brick_sessions.length > 0 ? (
+                            <div className="space-y-1.5">
+                              {item.brick_sessions.map((leg, idx) => (
+                                <div key={idx}>
+                                  <div className="text-[11px] font-medium text-[var(--eh-ink-2)]">
+                                    {leg.title}
+                                  </div>
+                                  <code className="lib-template-dsl">{leg.dsl}</code>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <code className="lib-template-dsl">{item.dsl}</code>
+                          )
+                        )}
 
                         <div className="lib-template-actions">
                           <Link
@@ -452,7 +488,7 @@ export function MethodologyCatalogue({
                           >
                             {t("methodology.scheduleTemplate")}
                           </Link>
-                          {canSaveTemplate ? (
+                          {canSaveTemplate && !(item.brick_sessions && item.brick_sessions.length > 0) ? (
                             <button
                               type="button"
                               className={`${SECONDARY_BUTTON} !min-h-[34px] !px-3 !py-1 text-xs`}
