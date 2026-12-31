@@ -184,6 +184,24 @@ Only a logged-in hub reviewer listed in `COMMUNITY_REVIEWERS` can use local `POS
 
 [Dedicated host setup](README.md#running-a-dedicated-community-hub) uses an isolated Compose project. The edge limits community requests to 8 MiB and overwrites the peer header. Enable `COMMUNITY_EDGE` only behind this edge with no exposed API port. The pairing budget is 60 requests per minute per peer across issuance, approval and exchange. The database retains short-lived keyed counters. Ordinary private proxies require their own limits. Run `./scripts/check-community.sh` to validate Compose and Caddy without deploying.
 
+### Local achievement progression
+
+Personal achievements stay on the diary server and reuse the existing `/stats`
+album (`MedalCollection`) plus a compact Today card. `services/achievements_engine.py`
+is the single catalog for 30 priority rules (regular, one-time, seasonal),
+points and 10 levels; old album visuals and old server keys map through
+`visual_id`/legacy keys and are not awarded twice. Occurrence ids make awards
+idempotent (lifetime keys are timezone independent, recurring rules use the
+closed local week, seasonal rules use the actual completed challenge entry id
+and calendar quarter). Migration `0055` adds stable award columns, settings,
+explicit rest-day confirmations and grouped in-app notification moments while
+preserving every legacy row; `POST /achievements/backfill` supports a silent
+dry-run/apply reconciliation and never deletes historical medals. Ingestion
+evaluates a bounded window transactionally after canonical save, historic rows
+stay silent, private/Strava personal awards are not shareable without current
+public eligibility, and Telegram is preview-only opt-in with no external send.
+No global score leaderboard, AI call or EE dependency is added.
+
 ## Coach evidence
 
 The API validates and caches versioned bilingual JSON in `knowledge/cards/`.

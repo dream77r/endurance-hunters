@@ -453,6 +453,7 @@ _METRICS = (
 
 def import_activities(db: Session, actor: UUID, rows: list) -> WorkoutReport:
     counts = WorkoutReport()
+    activity_ids: list[UUID] = []
     for row in rows:
         try:
             activity = Activity.model_validate(row)
@@ -488,8 +489,12 @@ def import_activities(db: Session, actor: UUID, rows: list) -> WorkoutReport:
         }
         if metrics:
             stored.garmin_metrics = {**(stored.garmin_metrics or {}), **metrics}
+        activity_ids.append(stored.id)
         if added and stored.merged_into_id is None:
             counts.imported += 1
         else:
             counts.existing += 1
+    if activity_ids:
+        from endurance_api.services import achievements_engine
+        achievements_engine.evaluate_ingestion(db, actor, activity_ids=activity_ids)
     return counts

@@ -741,15 +741,19 @@ def test_green_week_requires_adherence_without_overrun_or_burnout(
         params={"timezone": "Europe/Moscow", "week_start": "2026-11-02"},
     )
     assert awarded.status_code == 200, awarded.text
-    assert awarded.json()["awarded"] == [
-        {"achievement_key": "green_week_90pct", "category": "smart_discipline"}
-    ]
+    keys = [item["achievement_key"] for item in awarded.json()["awarded"]]
+    assert "green_week_90pct" in keys
+    green = next(item for item in awarded.json()["awarded"]
+                 if item["achievement_key"] == "green_week_90pct")
+    assert green["category"] == "smart_discipline"
     repeated = client.post(
         f"{ACHIEVEMENTS}/evaluate",
         headers=strong_headers,
         params={"timezone": "Europe/Moscow", "week_start": "2026-11-02"},
     )
-    assert repeated.json()["awarded"] == []
+    assert "green_week_90pct" not in [
+        item["achievement_key"] for item in repeated.json()["awarded"]
+    ]
     listing = client.get(ACHIEVEMENTS, headers=strong_headers).json()
     categories = {item["category"] for item in listing["catalog"]}
     assert categories == {"competition", "milestone", "smart_discipline"}
@@ -763,7 +767,9 @@ def test_green_week_requires_adherence_without_overrun_or_burnout(
         headers=weak_headers,
         params={"timezone": "Europe/Moscow", "week_start": "2026-11-02"},
     )
-    assert weak_award.json()["awarded"] == []
+    assert "green_week_90pct" not in [
+        item["achievement_key"] for item in weak_award.json()["awarded"]
+    ]
 
     overrun, overrun_headers = signup("green-overrun")
     _green_week_fixture(database, overrun, completed=9, hours=8000 / 3600)
@@ -772,7 +778,9 @@ def test_green_week_requires_adherence_without_overrun_or_burnout(
         headers=overrun_headers,
         params={"timezone": "Europe/Moscow", "week_start": "2026-11-02"},
     )
-    assert overrun_award.json()["awarded"] == []
+    assert "green_week_90pct" not in [
+        item["achievement_key"] for item in overrun_award.json()["awarded"]
+    ]
 
     tired, tired_headers = signup("green-tired")
     _green_week_fixture(database, tired, completed=9, hours=6000 / 3600)
@@ -789,7 +797,9 @@ def test_green_week_requires_adherence_without_overrun_or_burnout(
         headers=tired_headers,
         params={"timezone": "Europe/Moscow", "week_start": "2026-11-02"},
     )
-    assert tired_award.json()["awarded"] == []
+    assert "green_week_90pct" not in [
+        item["achievement_key"] for item in tired_award.json()["awarded"]
+    ]
 
 
 # --- Surveys, feedback and coach access ------------------------------------
@@ -1176,8 +1186,8 @@ def test_reviewer_regression_green_week_counts_planned_workouts_matched_by_activ
         params={"timezone": "UTC", "week_start": "2026-11-02"},
     )
     assert awarded.status_code == 200, awarded.text
-    assert awarded.json()["awarded"] == [
-        {"achievement_key": "green_week_90pct", "category": "smart_discipline"}
+    assert "green_week_90pct" in [
+        item["achievement_key"] for item in awarded.json()["awarded"]
     ]
 
     # Also verify CoachShowcase plan_adherence_pct reflects activity-matched planned sessions.
