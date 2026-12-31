@@ -6,16 +6,41 @@ import { INPUT, LABEL, MUTED, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../styles
 
 type Row = Pick<ThresholdVersion, "metric" | "value" | "effective_from" | "source">;
 type Preview = { kg: number; day: string | null };
+type SyncOut = {
+  created: number;
+  updated: number;
+  unchanged: number;
+  skipped: number;
+  days: number;
+  readings: number;
+};
 const byDate = (a: Row, b: Row) => a.effective_from.localeCompare(b.effective_from);
 
-function WeightHistory({ rows, edit }: { rows: Row[]; edit: (row: Row) => void }) {
+function WeightHistory({
+  rows,
+  days,
+  setDays,
+  edit,
+  onSyncGarmin,
+}: {
+  rows: Row[];
+  days: number;
+  setDays: (n: number) => void;
+  edit: (row: Row) => void;
+  onSyncGarmin: (syncDays: number) => void;
+}) {
   const { t, i18n } = useTranslation();
-  const [days, setDays] = useState(30);
   const today = todayIso();
   const start = days ? isoDayOffset(today, 1 - days) : rows[0].effective_from;
   const period = rows.filter(row => row.effective_from >= start);
   const week = rows.filter(row => row.effective_from >= isoDayOffset(today, -6));
-  const mean = week.length ? week.reduce((sum, row) => sum + row.value, 0) / week.length : null;
+  const periodMean = period.length
+    ? period.reduce((sum, row) => sum + row.value, 0) / period.length
+    : null;
+  const weekMean = week.length
+    ? week.reduce((sum, row) => sum + row.value, 0) / week.length
+    : null;
+  const syncDays = days || 365;
   const fmt = (n: number) => n.toLocaleString(i18n.language, { maximumFractionDigits: 2 });
   const kg = (n: number) => fmt(n) + " " + t("weightLog.kg");
   const values = period.map(row => row.value);
@@ -27,15 +52,26 @@ function WeightHistory({ rows, edit }: { rows: Row[]; edit: (row: Row) => void }
     y: 48 - 76 * (row.value - (low + high) / 2) / Math.max(1, high - low),
     row,
   }));
+  const meanLabel = days === 7
+    ? t("weightLog.mean")
+    : days
+      ? t("weightLog.meanDays", { n: days })
+      : t("weightLog.meanAll");
 
   return <div className="grid gap-2 border-t border-[var(--eh-border)] pt-3 text-sm">
-    {mean !== null && <div>{t("weightLog.mean")} <strong>{kg(mean)}</strong></div>}
+    {periodMean !== null && <div>{meanLabel} <strong>{kg(periodMean)}</strong></div>}
+    {days !== 7 && weekMean !== null && period.length > week.length && (
+      <div className={MUTED}>{t("weightLog.mean")} <strong>{kg(weekMean)}</strong></div>
+    )}
     <select className={INPUT} aria-label={t("weightLog.period")} value={days}
       onChange={event => setDays(Number(event.target.value))}>
       {[7, 30, 90, 365, 0].map(n => <option key={n} value={n}>
         {n ? t("weightLog.days", { n }) : t("weightLog.all")}
       </option>)}
     </select>
+    <button type="button" className={SECONDARY_BUTTON} onClick={() => onSyncGarmin(syncDays)}>
+      {t("weightLog.syncHistory", { n: syncDays })}
+    </button>
     {period.length === 0 ? <p className={MUTED}>{t("weightLog.empty")}</p> : <>
       <svg role="img" aria-label={t("weightLog.chart")} viewBox="0 0 300 96" className="w-full">
         {[10, 48, 86].map(y => <path key={y} d={`M6 ${y}H294`} stroke="var(--eh-border)" />)}
@@ -66,6 +102,7 @@ export function WeightJournal({ revision = 0 }: { revision?: number }) {
   const today = todayIso();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
+  const [days, setDays] = useState(30);
   const [day, setDay] = useState(today);
   const [value, setValue] = useState("");
   const [file, setFile] = useState<File>();
@@ -124,8 +161,37 @@ export function WeightJournal({ revision = 0 }: { revision?: number }) {
       }
       setNotice(t("weightLog.review"));
     } catch (error) {
-      if (error instanceof ApiError && error.status === 429) setNotice(t("weightLog.limit"));
-      else setNotice(t(image ? "weightLog.aiError" : "weightLog.garminError"));
+      if (error instanceof ApiError && error.status === 429) {
+        setNotice(t(image ? "weightLog.limit" : "weightLog.garminRateLimit"));
+      } else {
+        setNotice(t(image ? "weightLog.aiError" : "weightLog.garminError"));
+      }
+    } finally { setBusy(false); }
+  }
+
+  async function syncHistory(syncDays: number) {
+    if (!loaded || busy) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const result = await apiRequest<SyncOut>("/integrations/garmin/weight/sync", {
+        body: { days: syncDays, newest: today },
+      });
+      const fresh = await apiRequest<{ thresholds: Row[] }>("/thresholds");
+      setRows(fresh.thresholds.slice().sort(byDate));
+      if (result.created > 0 || result.updated > 0) {
+        setNotice(t("weightLog.syncDone", { created: result.created, updated: result.updated }));
+      } else if (result.readings > 0) {
+        setNotice(t("weightLog.syncUpToDate", { days: result.days }));
+      } else {
+        setNotice(t("weightLog.syncEmpty", { days: result.days }));
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 429) {
+        setNotice(t("weightLog.garminRateLimit"));
+      } else {
+        setNotice(t("weightLog.garminError"));
+      }
     } finally { setBusy(false); }
   }
 
@@ -169,6 +235,8 @@ export function WeightJournal({ revision = 0 }: { revision?: number }) {
           </label>
           <button type="button" className={SECONDARY_BUTTON} disabled={!day || day > today}
             onClick={() => void preview()}>{t("weightLog.garmin")}</button>
+          {!latest && <button type="button" className={SECONDARY_BUTTON}
+            onClick={() => void syncHistory(90)}>{t("weightLog.syncHistory", { n: 90 })}</button>}
           {choices.length > 0 && <div className="flex flex-wrap gap-2">
             {choices.map((kg, i) => <button key={i} type="button" className={SECONDARY_BUTTON}
               onClick={() => draft(day, kg)}>{fmt(kg)} {t("weightLog.kg")}</button>)}
@@ -191,7 +259,9 @@ export function WeightJournal({ revision = 0 }: { revision?: number }) {
           <button type="submit" disabled={!valid || !day || day > today || existing?.value === number}
             className={PRIMARY_BUTTON}>{t(existing ? "weightLog.replace" : "weightLog.save")}</button>
           <p role="status" className={MUTED}>{busy ? t("weightLog.wait") : notice}</p>
-          {latest && <WeightHistory rows={weights} edit={row => draft(row.effective_from, row.value)} />}
+          {latest && <WeightHistory rows={weights} days={days} setDays={setDays}
+            edit={row => draft(row.effective_from, row.value)}
+            onSyncGarmin={syncDays => void syncHistory(syncDays)} />}
         </fieldset>
       </form>
     </>}

@@ -15,7 +15,13 @@ from endurance_api.models.activity import Activity, ActivitySegmentLap
 from endurance_api.models.api_tokens import ApiToken
 from endurance_api.models.coaching import CoachAthleteLink
 from endurance_api.routers.state_window import state_window_out
-from endurance_api.services import ai_proposals, ai_starter_kit, athlete_facts, state_window
+from endurance_api.services import (
+    ai_proposals,
+    ai_starter_kit,
+    athlete_facts,
+    coach_analytics,
+    state_window,
+)
 from endurance_api.services.methodology_catalog import Locale
 from endurance_api.services.scoped_tokens import Scope, require
 
@@ -140,6 +146,11 @@ def history(
                     "distance_m": lap.distance_m,
                 }
             )
+    sample_aggs = (
+        coach_analytics.activity_sample_aggregates(db, [a.id for a in rows])
+        if rows
+        else {}
+    )
     by_sport: dict[str, dict[str, Any]] = {}
     activities = []
     for a in rows:
@@ -162,6 +173,7 @@ def history(
                 "rpe": a.rpe,
                 "interval_rpe": a.interval_rpe,
                 "stages": stages[a.id],
+                **coach_analytics.enrich_activity_summary(a, sample_aggs.get(a.id)),
             }
         )
     return {"activities": activities, "by_sport": by_sport}

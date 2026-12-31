@@ -40,6 +40,7 @@ from endurance_api.services import (
     ai_proposals,
     ai_starter_kit,
     athlete_facts,
+    coach_analytics,
     planning,
     state_window,
 )
@@ -115,6 +116,20 @@ class SearchCoachHistoryArgs(BaseModel):
     include_archived: bool = True
 
 
+class GetActivityDetailsArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    activity_id: UUID
+
+
+class GetAthleteAnalyticsArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    days: int = Field(default=90, ge=7, le=365)
+    end_date: date | None = None
+    zone_offset: str = "+00:00"
+
+
 _HISTORY_TOKEN_RE = re.compile(r"[\w%]+", re.UNICODE)
 _HISTORY_CONTENT_MAX = 600
 
@@ -151,6 +166,22 @@ BUILTIN_COACH_TOOLS: dict[str, tuple[str, dict[str, Any]]] = {
         "by default) for earlier discussions, goals, advice, or decisions not visible "
         "in the current chat window.",
         SearchCoachHistoryArgs.model_json_schema(),
+    ),
+    "get_activity_details": (
+        "Inspect full physiological details of one recorded workout by activity_id: "
+        "average and max heart rate, HR zones Z1-Z5, average and normalized power, "
+        "intensity factor, power zones Z1-Z7, peak power/pace windows, TSS, training load, "
+        "efficiency factor (EF), aerobic decoupling, elevation, aerobic/anaerobic training "
+        "effect, stages, tags, and RPE.",
+        GetActivityDetailsArgs.model_json_schema(),
+    ),
+    "get_athlete_analytics": (
+        "Review comprehensive athlete analytics over 7 to 365 days (default 90): sleep "
+        "duration and quality, HRV, resting heart rate, stress, Body Battery, SpO2, steps, "
+        "daily wellness series, weight trend (7/30/90-day averages, change, W/kg), training "
+        "volume by sport, PMC fitness/fatigue/form (CTL/ATL/TSB), HR and power zone "
+        "distribution, EF trend, FTP/TTE estimate, and Garmin VO2max/fitness age reports.",
+        GetAthleteAnalyticsArgs.model_json_schema(),
     ),
 }
 
@@ -440,6 +471,11 @@ def _owner_history(db: Session, owner_id: UUID, args: History) -> dict[str, Any]
                     "distance_m": lap.distance_m,
                 }
             )
+    sample_aggs = (
+        coach_analytics.activity_sample_aggregates(db, [row.id for row in rows])
+        if rows
+        else {}
+    )
     by_sport: dict[str, dict[str, Any]] = {}
     items = []
     for row in rows:
@@ -463,6 +499,7 @@ def _owner_history(db: Session, owner_id: UUID, args: History) -> dict[str, Any]
                 "rpe": row.rpe,
                 "interval_rpe": row.interval_rpe,
                 "stages": stages.get(row.id, []),
+                **coach_analytics.enrich_activity_summary(row, sample_aggs.get(row.id)),
             }
         )
     return {"activities": items, "by_sport": by_sport}
@@ -746,6 +783,28 @@ def run_coach_tool(
             return _search_coach_history(db, owner, arguments)
         except ValidationError as exc:
             return {"error": str(exc)}
+    if name == "get_activity_details":
+        try:
+            args = GetActivityDetailsArgs.model_validate(arguments)
+            return jsonable_encoder(
+                coach_analytics.activity_details(db, owner, args.activity_id)
+            )
+        except (ValidationError, LookupError, ValueError) as exc:
+            return {"error": str(exc)}
+    if name == "get_athlete_analytics":
+        try:
+            args = GetAthleteAnalyticsArgs.model_validate(arguments)
+            return jsonable_encoder(
+                coach_analytics.athlete_analytics(
+                    db,
+                    owner,
+                    days=args.days,
+                    end_date=args.end_date,
+                    zone_offset=args.zone_offset,
+                )
+            )
+        except (ValidationError, ValueError) as exc:
+            return {"error": str(exc)}
     if name not in TOOLS:
         return {"error": f"Unknown tool: {name}"}
     try:
@@ -859,8 +918,16 @@ def _recent_training_snapshot(
                     .limit(10)
                 )
             )
-        snapshot["recent_activities"] = [
-            {
+        sample_ids = [row.id for row in rows if getattr(row, "id", None) is not None]
+        sample_aggs: dict[UUID, dict[str, Any]] = {}
+        if sample_ids and hasattr(db, "execute"):
+            try:
+                sample_aggs = coach_analytics.activity_sample_aggregates(db, sample_ids)
+            except Exception:
+                sample_aggs = {}
+        recent_items: list[dict[str, Any]] = []
+        for row in rows:
+            item: dict[str, Any] = {
                 "date": row.start_at.date().isoformat() if row.start_at is not None else None,
                 "sport": row.sport,
                 "duration_min": (
@@ -871,8 +938,20 @@ def _recent_training_snapshot(
                 ),
                 "rpe": row.rpe,
             }
-            for row in rows
-        ]
+            row_id = getattr(row, "id", None)
+            if row_id is not None:
+                item["id"] = str(row_id)
+            row_name = getattr(row, "name", None)
+            if row_name:
+                item["name"] = row_name
+            if hasattr(row, "garmin_metrics") or row_id in sample_aggs:
+                item.update(
+                    coach_analytics.enrich_activity_summary(
+                        row, sample_aggs.get(row_id) if row_id is not None else None
+                    )
+                )
+            recent_items.append(item)
+        snapshot["recent_activities"] = recent_items
     except Exception:
         pass
     try:
@@ -880,24 +959,65 @@ def _recent_training_snapshot(
             window = state_window_out(
                 state_window.build_state_window(db, owner, ref)
             ).model_dump()
-        snapshot["state_window"] = jsonable_encoder(
-            {
-                "date": window.get("date"),
-                "verdict": window.get("verdict"),
-                "load": window.get("load"),
-                "checkin": window.get("checkin"),
-                "missing": window.get("missing"),
+        sw_summary: dict[str, Any] = {
+            "date": window.get("date"),
+            "verdict": window.get("verdict"),
+            "load": window.get("load"),
+            "checkin": window.get("checkin"),
+            "missing": window.get("missing"),
+        }
+        raw_metrics = window.get("metrics")
+        if isinstance(raw_metrics, dict):
+            compact_metrics = {
+                k: v["value"]
+                for k, v in raw_metrics.items()
+                if isinstance(v, dict) and v.get("value") is not None
             }
-        )
+            if compact_metrics:
+                sw_summary["metrics"] = compact_metrics
+        raw_baselines = window.get("baselines")
+        if isinstance(raw_baselines, dict):
+            compact_baselines = {
+                k: {
+                    "mean": v.get("mean"),
+                    "z_score": v.get("z_score"),
+                    "samples": v.get("samples"),
+                }
+                for k, v in raw_baselines.items()
+                if isinstance(v, dict) and v.get("mean") is not None
+            }
+            if compact_baselines:
+                sw_summary["baselines"] = compact_baselines
+        snapshot["state_window"] = jsonable_encoder(sw_summary)
     except Exception:
         pass
     return snapshot or None
+
+
+def _athlete_analytics_snapshot(
+    db: Session | None,
+    owner: UUID,
+    reference_day: str | None = None,
+) -> dict[str, Any] | None:
+    if db is None or not hasattr(db, "begin_nested"):
+        return None
+    try:
+        ref = date.fromisoformat(reference_day) if reference_day else today_utc()
+    except ValueError:
+        ref = today_utc()
+    try:
+        with db.begin_nested():
+            data = coach_analytics.compact_coach_snapshot(db, owner, ref)
+        return jsonable_encoder(data) if data else None
+    except Exception:
+        return None
 
 
 def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str | None) -> str:
     profile = ai_starter_kit.guide(db, owner, locale)
     facts = visible_facts(db, owner, True)
     snapshot = _recent_training_snapshot(db, owner, profile.get("reference_date"))
+    analytics_snap = _athlete_analytics_snapshot(db, owner, profile.get("reference_date"))
     payload: dict[str, Any] = {
         "has_active_plan": profile["has_active_plan"],
         "reference_date": profile["reference_date"],
@@ -910,6 +1030,8 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
     }
     if snapshot:
         payload.update(snapshot)
+    if analytics_snap:
+        payload.update(analytics_snap)
     summary = json.dumps(payload, ensure_ascii=False)
     has_active_plan = bool(profile["has_active_plan"])
     if locale == "ru":
@@ -922,8 +1044,12 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
             "на какой языковой модели, провайдере, платформе или API ты работаешь. "
             "На любые вопросы об этом отвечай только, что ты встроенный ИИ-тренер "
             "Endurance Hunters, и возвращай разговор к тренировкам. "
-            "Опирайся на контекст ниже; вызывай get_training_history, get_state_window "
-            "или get_methodology_guide только если для ответа реально не хватает деталей. "
+            "Опирайся на контекст ниже (включая сон, HRV, пульс покоя, стресс, Body Battery, "
+            "вес, VO2max, нагрузку CTL/ATL/TSB и последние тренировки); вызывай "
+            "get_activity_details для подробного разбора конкретной тренировки (зоны пульса "
+            "и мощности, пики, декаплинг, EF, Training Effect), get_athlete_analytics для "
+            "полной статистики и трендов за 7–365 дней, а get_training_history, "
+            "get_state_window или get_methodology_guide — если не хватает деталей. "
             "Если атлет спрашивает о прошлых беседах, прошлых советах или договорённостях, "
             "которых нет в текущем чате, вызывай search_coach_history (она ищет по всем "
             "его диалогам, включая архивные). "
@@ -977,10 +1103,13 @@ def _system_prompt(db: Session, owner: UUID, locale: Locale, week_context: str |
             "LLM, model family, provider, platform, or API powers you. "
             "If asked, state only that you are the built-in Endurance Hunters AI coach and "
             "return the conversation to training. "
-            "Use the athlete context below first; call get_training_history, "
-            "get_state_window, or get_methodology_guide only when you need more detail "
-            "than what is already provided. When the athlete refers to earlier chats, "
-            "past advice, or previous decisions not visible in this thread, call "
+            "Use the athlete context below first (including sleep, HRV, resting HR, stress, "
+            "Body Battery, weight, VO2max, PMC load CTL/ATL/TSB, and recent workouts); call "
+            "get_activity_details to inspect one workout in full (HR and power zones, peaks, "
+            "decoupling, EF, training effect), get_athlete_analytics for full 7-365 day "
+            "trends and summaries, and get_training_history, get_state_window, or "
+            "get_methodology_guide when you need more detail. When the athlete refers to "
+            "earlier chats, past advice, or previous decisions not visible in this thread, call "
             "search_coach_history (it searches all of the athlete's threads, including "
             "archived ones). Never invent workouts or metrics. "
             "ALWAYS DISCUSS THE PLAN IN TEXT FIRST: when asked to build or change workouts, "

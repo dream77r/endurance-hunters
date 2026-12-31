@@ -252,7 +252,12 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
         "extended_windows_sec": list(EXTENDED_WINDOWS_SEC),
         "extended_power_watts": best_extended_power,
         "average_power_watts": average if average is not None else garmin.get("avgPower"),
-        "average_hr_bpm": round(average_hr, 1) if average_hr is not None else None,
+        "average_hr_bpm": (
+            round(average_hr, 1) if average_hr is not None else garmin.get("averageHR")
+        ),
+        "max_hr_bpm": (
+            round(max(measured_hr), 1) if measured_hr else garmin.get("maxHR")
+        ),
         "np_watts": resolved_np,
         "intensity_factor": intensity if intensity is not None else garmin.get("intensityFactor"),
         "ef": ef,
@@ -263,6 +268,11 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
         "hr_zone_basis": hr_zone_basis if has_hr_zones else None,
         "score": score if score is not None else garmin.get("trainingStressScore"),
         "training_load": garmin.get("activityTrainingLoad"),
+        "elevation_gain_m": garmin.get("elevationGain"),
+        "calories": garmin.get("calories"),
+        "aerobic_training_effect": garmin.get("aerobicTrainingEffect"),
+        "anaerobic_training_effect": garmin.get("anaerobicTrainingEffect"),
+        "vo2max": garmin.get("vO2MaxValue"),
         "drift_pct": drift,
         "samples": len(rows),
         "warnings": warnings,

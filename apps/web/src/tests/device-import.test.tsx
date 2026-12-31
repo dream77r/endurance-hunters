@@ -228,6 +228,52 @@ it("reuses a saved Garmin credential, controls auto refresh and opens daily repo
   await waitFor(() => expect(screen.getByRole("button", { name: "Загрузить занятия и показатели" })).toBeDisabled());
 });
 
+it("imports 90 days of Garmin history in 30-day chunks without triggering daily report fan-out", async () => {
+  const requests: { oldest: string; newest: string; extended: boolean }[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string, options: RequestInit) => {
+    if (path.endsWith("/garmin/status")) {
+      return Response.json({
+        personal: true,
+        can_save_key: true,
+        saved_key: true,
+        extended: true,
+        auto_sync: true,
+      });
+    }
+    if (path.endsWith("/garmin/personal")) {
+      requests.push(JSON.parse(String(options.body)));
+      return Response.json({
+        created: 3,
+        updated: 0,
+        unchanged: 0,
+        skipped: 0,
+        workouts: { imported: 2, existing: 0, skipped: 0 },
+        hrv_nights: 10,
+        hrv_unavailable: false,
+        report_count: 0,
+        unavailable: [],
+        rate_limited: false,
+      });
+    }
+    if (path.includes("/garmin/reports?") || path.includes("/garmin/metrics?")) {
+      return Response.json({});
+    }
+    return Response.json({ linked: false, providers: [], tokens: [], items: [] });
+  }));
+  render(<SettingsIntegrationsPage hasSession />);
+  fireEvent.click(await screen.findByText(i18n.t("garmin.options")));
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("garmin.last90") }));
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("garmin.readPersonal") }));
+  await waitFor(() => expect(requests).toHaveLength(3));
+  for (const body of requests) {
+    expect(body.extended).toBe(false);
+    const spanDays =
+      (Date.parse(body.newest) - Date.parse(body.oldest)) / 86400000 + 1;
+    expect(spanDays).toBeGreaterThanOrEqual(1);
+    expect(spanDays).toBeLessThanOrEqual(30);
+  }
+});
+
 it("keeps manual Garmin JSON import and measurements available without Garmin Connect", async () => {
   const requests: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (path: string) => {

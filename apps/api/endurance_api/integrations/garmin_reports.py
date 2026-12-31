@@ -115,6 +115,18 @@ class HealthReports:
                     raise
                 if status == 429:
                     self.note_rate_limit(exc.response)
+                elif kind == "weight" and status in (400, 404):
+                    try:
+                        self.keep(kind, read(f"/weight-service/weight/range/{day}/{day}", {}))
+                    except httpx.HTTPStatusError as fallback_exc:
+                        if fallback_exc.response.status_code == 401:
+                            raise
+                        if fallback_exc.response.status_code == 429:
+                            self.note_rate_limit(fallback_exc.response)
+                        elif fallback_exc.response.status_code != 404:
+                            self.unavailable.append(kind)
+                    except (httpx.RequestError, ValueError):
+                        self.unavailable.append(kind)
                 elif status != 404:
                     self.unavailable.append(kind)
             except (httpx.RequestError, ValueError):

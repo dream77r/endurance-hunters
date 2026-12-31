@@ -98,14 +98,20 @@ export function GarminPanel({ hasSession, connect, connecting, reloadActivities 
     let missedHrv = false;
     const missing = new Set<string>();
     try {
-      for (let date = end; date >= start; date = isoDayOffset(date, -1)) {
-        setMessage(t("garmin.progress", { date, count: completed }));
+      let chunkEnd = end;
+      while (chunkEnd >= start) {
+        const chunkStart = extended
+          ? chunkEnd
+          : isoDayOffset(chunkEnd, -29) > start
+            ? isoDayOffset(chunkEnd, -29)
+            : start;
+        setMessage(t("garmin.progress", { date: chunkEnd, count: completed }));
         const save = !useSaved && !!status?.can_save_key && remember;
         const res = await apiRequest<Counts & {
           workouts: typeof workouts; hrv_unavailable: boolean; hrv_nights: number;
           report_count: number; unavailable: string[]; rate_limited: boolean;
         }>("/integrations/garmin/personal", {
-          body: { oldest: extended ? date : start, newest: date, extended,
+          body: { oldest: chunkStart, newest: chunkEnd, extended,
             ...(useSaved ? {} : { api_key: key.trim(), remember_key: save }) },
         });
         if (save) {
@@ -121,8 +127,9 @@ export function GarminPanel({ hasSession, connect, connecting, reloadActivities 
         for (const kind of res.unavailable || []) missing.add(kind);
         completed++;
         if (res.rate_limited) throw new ApiError(429, null);
-        if (!extended) break;
-        if (date > start && import.meta.env.MODE !== "test") {
+        if (chunkStart <= start) break;
+        chunkEnd = isoDayOffset(chunkStart, -1);
+        if (import.meta.env.MODE !== "test") {
           await new Promise(resolve => setTimeout(resolve, 1200));
         }
       }
@@ -227,6 +234,9 @@ export function GarminPanel({ hasSession, connect, connecting, reloadActivities 
           <button className="text-sm font-semibold text-[var(--eh-salmon-deep)] underline underline-offset-4" type="button" disabled={busy}
             onClick={() => { const today = todayIso(); setOldest(isoDayOffset(today, -29)); setNewest(today); }}>
             {t("garmin.last30")}</button>
+          <button className="text-sm font-semibold text-[var(--eh-salmon-deep)] underline underline-offset-4" type="button" disabled={busy}
+            onClick={() => { const today = todayIso(); setOldest(isoDayOffset(today, -89)); setNewest(today); setDetailed(false); }}>
+            {t("garmin.last90")}</button>
         </div>
         <div className="grid gap-2 border-t border-[var(--eh-border)] pt-2.5 text-xs text-[var(--eh-ink-2)]">
           {status.can_save_key && <label className="inline-flex items-center gap-2 text-sm text-[var(--eh-ink-2)]">
@@ -236,7 +246,7 @@ export function GarminPanel({ hasSession, connect, connecting, reloadActivities 
             onChange={e => setDetailed(e.target.checked)} /> {t("garmin.detailed")}</label>}
           <div className="flex flex-wrap gap-2">
             <label className={LABEL}>{t("settings.intervalsOldest")}<input className={INPUT} type="date" required value={oldest} max={newest} onChange={e => setOldest(e.target.value)} /></label>
-            <label className={LABEL}>{t("settings.intervalsNewest")}<input className={INPUT} type="date" required min={oldest} max={oldest ? isoDayOffset(oldest, 30) : undefined} value={newest} onChange={e => setNewest(e.target.value)} /></label>
+            <label className={LABEL}>{t("settings.intervalsNewest")}<input className={INPUT} type="date" required min={oldest} max={oldest ? isoDayOffset(oldest, 89) : undefined} value={newest} onChange={e => setNewest(e.target.value)} /></label>
           </div>
         </div>
       </form>
@@ -267,11 +277,16 @@ export function GarminPanel({ hasSession, connect, connecting, reloadActivities 
             onChange={e => setDetailed(e.target.checked)} /> {t("garmin.detailed")}</label>}
           <div className="flex flex-wrap gap-2">
             <label className={LABEL}>{t("settings.intervalsOldest")}<input className={INPUT} type="date" required value={oldest} max={newest} onChange={e => setOldest(e.target.value)} /></label>
-            <label className={LABEL}>{t("settings.intervalsNewest")}<input className={INPUT} type="date" required min={oldest} max={oldest ? isoDayOffset(oldest, 30) : undefined} value={newest} onChange={e => setNewest(e.target.value)} /></label>
+            <label className={LABEL}>{t("settings.intervalsNewest")}<input className={INPUT} type="date" required min={oldest} max={oldest ? isoDayOffset(oldest, 89) : undefined} value={newest} onChange={e => setNewest(e.target.value)} /></label>
           </div>
-          <button className="justify-self-start text-sm underline" type="button" disabled={busy}
-            onClick={() => { const today = todayIso(); setOldest(isoDayOffset(today, -29)); setNewest(today); }}>
-            {t("garmin.last30")}</button>
+          <div className="flex flex-wrap gap-3">
+            <button className="justify-self-start text-sm underline" type="button" disabled={busy}
+              onClick={() => { const today = todayIso(); setOldest(isoDayOffset(today, -29)); setNewest(today); }}>
+              {t("garmin.last30")}</button>
+            <button className="justify-self-start text-sm underline" type="button" disabled={busy}
+              onClick={() => { const today = todayIso(); setOldest(isoDayOffset(today, -89)); setNewest(today); setDetailed(false); }}>
+              {t("garmin.last90")}</button>
+          </div>
           <button className={SECONDARY_BUTTON} disabled={busy || (!key.trim() && !status.saved_key)}>{t("garmin.readPersonal")}</button>
         </form>
       </div>}
