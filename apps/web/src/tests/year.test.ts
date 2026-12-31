@@ -20,7 +20,7 @@ it("uses a single outing for distance awards and Monday weeks across New Year", 
 it("distinguishes lifetime totals, distinct days and three sports on the same day", () => {
   const rides = Array(20).fill(run);
   const list = milestones([...rides, { ...run, sport: "swim" }, { ...run, sport: "bike" }]);
-  expect(list).toHaveLength(56);
+  expect(list).toHaveLength(57);
   expect(list.find(a => a.id === "totalRun100000")?.value).toBe(100000);
   expect(list.find(a => a.id === "days30")?.value).toBe(1);
   expect(list.find(a => a.id === "trio")?.value).toBe(1);

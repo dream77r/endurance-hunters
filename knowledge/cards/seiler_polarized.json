@@ -1,0 +1,56 @@
+{
+  "id": "seiler_polarized",
+  "topic": "polarization",
+  "title": {
+    "ru": "Поляризация интенсивности",
+    "en": "Polarized intensity distribution"
+  },
+  "summary": {
+    "ru": "Поляризация дала небольшое преимущество по пиковому потреблению кислорода, особенно у хорошо тренированных атлетов в коротких программах. В гонке на время преимущества не выявили.",
+    "en": "Polarization modestly favored peak oxygen uptake, especially in short programs for highly trained athletes. Time trials showed no clear advantage."
+  },
+  "apply_when": {
+    "ru": "При выборе между схемами распределения лёгких и интенсивных занятий.",
+    "en": "When comparing ways to distribute easy and hard sessions."
+  },
+  "avoid_when": {
+    "ru": "Не назначать всем строгое соотношение 80/20.",
+    "en": "Do not impose a fixed 80/20 split on everyone."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "high",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "38717713",
+      "doi": "10.1007/s40279-024-02034-z",
+      "year": 2024
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "polarized_80_20",
+    "linear",
+    "endurance"
+  ],
+  "keywords": [
+    "поляриз",
+    "polariz",
+    "polaris",
+    "80/20"
+  ]
+}

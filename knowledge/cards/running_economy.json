@@ -1,0 +1,52 @@
+{
+  "id": "running_economy",
+  "topic": "strength",
+  "title": {
+    "ru": "Силовая подготовка и экономичность бега",
+    "en": "Strength work and running economy"
+  },
+  "summary": {
+    "ru": "Тяжёлые силовые упражнения и плиометрика могут улучшать экономичность бега. Эффект зависит от скорости теста.",
+    "en": "Heavy resistance work and plyometrics can improve running economy. Effects vary with test speed."
+  },
+  "apply_when": {
+    "ru": "При оценке затрат сил на заданном темпе у бегунов на средние и длинные дистанции.",
+    "en": "When assessing the cost of a given pace in middle- and long-distance runners."
+  },
+  "avoid_when": {
+    "ru": "Не обещать одинаковый эффект на всех скоростях или автоматический рекорд.",
+    "en": "Avoid promising the same effect at every speed or an automatic race best."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "38165636",
+      "doi": "10.1007/s40279-023-01978-y",
+      "year": 2024
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "strength_power",
+    "speed"
+  ],
+  "keywords": [
+    "экономичност",
+    "плиометр",
+    "силов",
+    "economy",
+    "plyometric",
+    "strength"
+  ]
+}

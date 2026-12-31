@@ -1,0 +1,58 @@
+{
+  "id": "hydration",
+  "topic": "hydration",
+  "title": {
+    "ru": "Питьё на дистанции",
+    "en": "Hydration during exercise"
+  },
+  "summary": {
+    "ru": "В среднем питьё помогало в тестах до отказа. Влияние на результат при свободном темпе и оптимальные дозы жидкости и натрия неясны. Уверенность очень низкая.",
+    "en": "Drinking favored time to exhaustion on average. Self-paced performance and optimal fluid and sodium doses remain unclear. Certainty was very low."
+  },
+  "apply_when": {
+    "ru": "Для обсуждения переносимости питья в условиях целевого старта.",
+    "en": "When discussing drinking tolerance under expected race conditions."
+  },
+  "avoid_when": {
+    "ru": "Не выводить из этих исследований единую норму воды или соли в час.",
+    "en": "Avoid deriving a universal hourly water or salt target from these trials."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "emerging",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "43010950",
+      "doi": "10.3389/fnut.2026.1968824",
+      "year": 2026
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "endurance"
+  ],
+  "keywords": [
+    "гидратац",
+    "пить",
+    "вода",
+    "воды",
+    "жидкост",
+    "hydration",
+    "drink",
+    "fluid"
+  ]
+}

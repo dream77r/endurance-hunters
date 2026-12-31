@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { apiRequest } from "../api";
@@ -8,6 +8,33 @@ import { CARD, SECONDARY_BUTTON } from "../styles";
 import { nearest, records, streaks, type Fact, type Hit, type Milestone } from "../year";
 import { AwardShare, Rarity } from "./AwardShare";
 import { patchUrl, type Scene } from "./awardArt";
+import {
+  achievementText,
+  formatAchievementProgress,
+  type AchievementCollectionItem,
+  type AchievementProgressData,
+} from "../achievements";
+const LazyAchievementProgressPanel = lazy(() =>
+  import("./AchievementProgressPanel").then(module => ({ default: module.AchievementProgressPanel })),
+);
+
+const NEW_GROUP_ORDER = ["regular", "seasonal", "milestones", "legacy"] as const;
+type NewGroup = typeof NEW_GROUP_ORDER[number];
+
+function newGroupFor(item: AchievementCollectionItem): NewGroup {
+  if (item.kind === "regular") return "regular";
+  if (item.kind === "seasonal") return "seasonal";
+  if (item.kind === "one_time") return "milestones";
+  return "legacy";
+}
+
+function newSceneFor(item: AchievementCollectionItem): Scene {
+  if (item.key === "challenge_finish" || item.key === "season_challenge_collection" ||
+      item.key === "challenge_finisher") return "finish";
+  if (item.group === "multisport") return "crew";
+  if (item.group === "days" || item.group === "regular") return "week";
+  return "finish";
+}
 
 const scenes: Record<string, Scene> = {
   run: "run", bike: "ride", swim: "swim", weeks: "week", sessions: "finish",
@@ -125,8 +152,9 @@ function Progress({ item, value }: { item: Milestone; value: number }) {
   </>;
 }
 
-export function MedalCollection({ rows, list, allowed, initialRarity }: {
+export function MedalCollection({ rows, list, allowed, initialRarity, progress }: {
   rows: Fact[]; list: Milestone[]; allowed: Milestone[]; initialRarity?: Record<string, number>;
+  progress?: AchievementProgressData | null;
 }) {
   const { t, i18n } = useTranslation();
   const { name, title, distance, range, date } = medalLabels(t, i18n.language);
@@ -153,9 +181,23 @@ export function MedalCollection({ rows, list, allowed, initialRarity }: {
   const close = nearest(list, active);
   const bests = records(rows).filter(item => item.best);
   const shown = list.filter(a => !filter || a.hits[0]?.row.day.startsWith(filter + "-"));
-  const earned = shown.filter(a => a.hits.length).length;
-  const years = [...new Set(rows.map(r => r.day.slice(0,4)))].reverse();
+  const byVisual = new Map((progress?.collection ?? [])
+    .filter(item => item.visual_id)
+    .map(item => [item.visual_id as string, item]));
+  const newItems = (progress?.collection ?? []).filter(item => !item.visual_id);
+  const shownNew = newItems.filter(item => !filter ||
+    (item.awarded_on ?? "").startsWith(filter + "-") ||
+    item.awarded_dates.some(day => day.startsWith(filter + "-")));
+  const earned = shown.filter(a => a.hits.length).length +
+    shownNew.filter(item => item.earned).length;
+  const totalItems = list.length + newItems.length;
+  const years = [...new Set([
+    ...rows.map(r => r.day.slice(0, 4)),
+    ...newItems.flatMap(item => item.awarded_dates.map(day => day.slice(0, 4))),
+  ])].filter(Boolean).sort().reverse();
+  const language = i18n.resolvedLanguage ?? i18n.language ?? "ru";
   return <section className={CARD + " min-w-0 max-sm:px-3"}>
+    {progress && <Suspense fallback={null}><LazyAchievementProgressPanel progress={progress}/></Suspense>}
     {bests.length > 0 && <h3>{t("year.best")}</h3>}
     {bests.map(({ sport, best, previous }) => best?.meters ?
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 text-sm" key={sport}>
@@ -176,7 +218,7 @@ export function MedalCollection({ rows, list, allowed, initialRarity }: {
         </div>)}
       </div>
     </div>}
-    <h3 className="mt-4">{filter ? t("medal.unlocked", { year: filter }) : t("year.collection")} · {earned} / {list.length}</h3>
+    <h3 className="mt-4">{filter ? t("medal.unlocked", { year: filter }) : t("year.collection")} · {earned} / {totalItems}</h3>
     <div className="my-3 flex flex-wrap gap-2">
       {["", ...years].map(y => <button key={y} aria-pressed={filter === y} className={SECONDARY_BUTTON +
         " aria-pressed:border-[var(--eh-salmon)] aria-pressed:text-[var(--eh-salmon-deep)]"}
@@ -201,13 +243,22 @@ export function MedalCollection({ rows, list, allowed, initialRarity }: {
           {items.map(a => {
             const hit = a.hits[0];
             const value = kind === "weeks" ? active : a.value;
-            const share = allowed.includes(a);
+            const meta = byVisual.get(a.id);
+            const share = allowed.includes(a) &&
+              (!meta || meta.kind === "legacy" || meta.can_share);
+            const metaPoints = meta ? (meta.earned ? meta.earned_points : meta.points) : 0;
             return <li key={a.id} className="flex min-w-0 flex-col items-center gap-2 rounded-xl bg-[var(--eh-subtle)] p-2 text-center text-sm">
               <button disabled={!hit} aria-label={title(a)} onClick={() => setDetail(a)}
                 className="grid w-full justify-items-center gap-1 enabled:cursor-pointer">
                 <img width="96" height="96" alt="" src={patchUrl(sceneOf(a), a.level)} className={hit ? "" : "opacity-40 grayscale"}/>
                 <strong>{name(a)}</strong>
               </button>
+              {meta && (meta.points > 0 || meta.kind !== "legacy") && <span className="text-xs text-[var(--eh-ink-2)]">
+                {t("achievements.pointsShort", { points: metaPoints })}
+              </span>}
+              {meta && (meta.points > 0 || meta.kind !== "legacy") && <span className="text-xs text-[var(--eh-ink-2)]">
+                {achievementText(meta.how_to, language)}
+              </span>}
               {special && <span className="text-xs">{t("year." + a.id + "Hint")}</span>}
               {hit ? <>
                 <span className="text-xs">✓ {range(hit)}</span>
@@ -221,6 +272,63 @@ export function MedalCollection({ rows, list, allowed, initialRarity }: {
         </ul>
       </details>;
     })}
-    {detail && <Detail item={detail} close={() => setDetail(undefined)} share={allowed.includes(detail)} rarity={stats?.[detail.id]}/>}
+    {NEW_GROUP_ORDER.map(group => {
+      const items = shownNew.filter(item => newGroupFor(item) === group);
+      if (!items.length) return null;
+      const allInGroup = newItems.filter(item => newGroupFor(item) === group);
+      return <details key={"new-" + group + filter} open={!!filter}
+        className="mt-3 border-t border-[var(--eh-border)] pt-3">
+        <summary className="cursor-pointer">
+          {t("achievements.group." + group)} · {items.filter(item => item.earned).length} / {allInGroup.length}
+        </summary>
+        <p className="my-2 text-xs text-[var(--eh-ink-2)]">
+          {t("achievements.groupHint." + group)}
+        </p>
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+          {items.map(item => {
+            const day = item.awarded_on ? date(item.awarded_on) : undefined;
+            const points = item.earned ? item.earned_points : item.points;
+            return <li key={item.key} data-achievement-key={item.key}
+              className={"flex min-w-0 flex-col items-center gap-2 rounded-xl p-2 text-center text-sm " +
+                (item.earned ? "bg-[var(--eh-blush)]" : "bg-[var(--eh-subtle)]")}>
+              <img width="96" height="96" alt=""
+                src={patchUrl(newSceneFor(item), Math.min(8, item.points))}
+                className={item.earned ? "" : "opacity-40 grayscale"}/>
+              <strong>{achievementText(item.title, language)}</strong>
+              <span className="text-xs text-[var(--eh-ink-2)]">
+                {t("achievements.pointsShort", { points })}
+              </span>
+              <span className="text-xs">
+                {item.earned
+                  ? (item.occurrences > 1 && item.kind === "regular"
+                    ? t("achievements.renewal", { count: item.occurrences })
+                    : t("achievements.earned"))
+                  : t("achievements.available")}
+              </span>
+              {day && <span className="text-xs">✓ {day}</span>}
+              <span className="text-xs text-[var(--eh-ink-2)]">
+                {achievementText(item.how_to, language)}
+              </span>
+              {!item.earned && item.progress && <span className="text-xs">
+                {formatAchievementProgress(item.progress, language, t)}
+              </span>}
+              {item.earned && <AwardShare date={item.awarded_on ?? undefined}
+                level={Math.min(8, item.points)} scene={newSceneFor(item)}
+                title={achievementText(item.title, language)} localOnly={!item.can_share}
+                headline={achievementText(item.title, language)}
+                caption={item.earned_points > 0
+                  ? t("achievements.shareCaption", { points: item.earned_points })
+                  : t("achievements.shareCaptionNoPoints")}/>}
+            </li>;
+          })}
+        </ul>
+      </details>;
+    })}
+    {detail && (() => {
+      const detailMeta = byVisual.get(detail.id);
+      const detailShare = allowed.includes(detail) &&
+        (!detailMeta || detailMeta.kind === "legacy" || detailMeta.can_share);
+      return <Detail item={detail} close={() => setDetail(undefined)} share={detailShare} rarity={stats?.[detail.id]}/>;
+    })()}
   </section>;
 }

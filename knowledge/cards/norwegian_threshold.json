@@ -1,0 +1,54 @@
+{
+  "id": "norwegian_threshold",
+  "topic": "threshold",
+  "title": {
+    "ru": "Субпороговая работа и норвежская школа",
+    "en": "Subthreshold work and the Norwegian school"
+  },
+  "summary": {
+    "ru": "Источник описывает интервалы элитных бегунов под контролем лактата. «Golden Zone» Баккена 2.3–3.0 mmol/L — ориентир из тренерской практики. Статья не подтверждает эти точные границы.",
+    "en": "The paper describes lactate-guided intervals in elite runners. Bakken’s “Golden Zone” of 2.3–3.0 mmol/L is a coaching heuristic. The paper does not validate those specific bounds."
+  },
+  "apply_when": {
+    "ru": "Только для обсуждения с тренером у продвинутых и элитных бегунов с индивидуальными измерениями.",
+    "en": "Only for discussion with a coach by advanced or elite runners with individual measurements."
+  },
+  "avoid_when": {
+    "ru": "Не назначать новичкам, не подменять этим диапазоном личные пороги или зоны пульса.",
+    "en": "Never prescribe to beginners or use this range to define individual thresholds or heart rate zones."
+  },
+  "study_type": "practice_school",
+  "evidence_level": "emerging",
+  "applies_to": {
+    "levels": [
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "36900796",
+      "doi": "10.3390/ijerph20053782",
+      "year": 2023
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "norwegian_threshold",
+    "block"
+  ],
+  "keywords": [
+    "баккен",
+    "bakken",
+    "golden zone",
+    "субпорог",
+    "двойной порог",
+    "порог",
+    "лактат",
+    "threshold",
+    "lactate"
+  ]
+}

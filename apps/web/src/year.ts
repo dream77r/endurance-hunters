@@ -29,7 +29,7 @@ export function recap(history: Fact[], year: number) {
 export const distances = {
   run: [1000, 5000, 10000, 21097.5, 42195, 50000, 100000],
   bike: [10000, 25000, 50000, 100000, 160934.4, 200000],
-  swim: [500, 1000, 1500, 1900, 3800, 5000, 10000],
+  swim: [500, 1000, 1500, 1900, 2000, 3800, 5000, 10000],
 };
 
 export function records(history: Fact[]) {

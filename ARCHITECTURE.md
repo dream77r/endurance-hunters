@@ -183,3 +183,48 @@ A directed course has 2–500 vertices, legs of 0.5–2,000 m, endpoints at leas
 Only a logged-in hub reviewer listed in `COMMUNITY_REVIEWERS` can use local `POST /segments`, `GET /segments/review?offset=0` and `POST /segments/review/{id}`. Reviewers must independently confirm origin, athlete, time and category against a timing sheet or other independent evidence. They cannot decide their own attempts. The decision includes a reason and the expected status to prevent stale rejection of an approved record. Only approved best times count. Ties share a place. Open, personal, KOM and QOM standings update on withdrawal or reversal. A decision erases GPS and evidence. Access to unresolved attempts expires after 30 days and the background worker clears their payloads. Operators should also limit backup retention.
 
 [Dedicated host setup](README.md#running-a-dedicated-community-hub) uses an isolated Compose project. The edge limits community requests to 8 MiB and overwrites the peer header. Enable `COMMUNITY_EDGE` only behind this edge with no exposed API port. The pairing budget is 60 requests per minute per peer across issuance, approval and exchange. The database retains short-lived keyed counters. Ordinary private proxies require their own limits. Run `./scripts/check-community.sh` to validate Compose and Caddy without deploying.
+
+### Local achievement progression
+
+Personal achievements stay on the diary server and reuse the existing `/stats`
+album (`MedalCollection`) plus a compact Today card. `services/achievements_engine.py`
+is the single catalog for 30 priority rules (regular, one-time, seasonal),
+points and 10 levels; old album visuals and old server keys map through
+`visual_id`/legacy keys and are not awarded twice. Occurrence ids make awards
+idempotent (lifetime keys are timezone independent, recurring rules use the
+closed local week, seasonal rules use the actual completed challenge entry id
+and calendar quarter). Migration `0055` adds stable award columns, settings,
+explicit rest-day confirmations and grouped in-app notification moments while
+preserving every legacy row; `POST /achievements/backfill` supports a silent
+dry-run/apply reconciliation and never deletes historical medals. Ingestion
+evaluates a bounded window transactionally after canonical save, historic rows
+stay silent, private/Strava personal awards are not shareable without current
+public eligibility, and Telegram is preview-only opt-in with no external send.
+No global score leaderboard, AI call or EE dependency is added.
+
+## Coach evidence
+
+The API validates and caches versioned bilingual JSON in `knowledge/cards/`.
+The Docker builder includes these files in the maturin wheel. The runtime
+reads installed data when the source directory is absent. Rebuild and restart
+after review. The public methodology catalog keeps URL strings in `sources`
+and adds structured PMID, DOI and publication year in `references`.
+
+The built-in coach and MCP share `search_knowledge`. The existing
+`get_methodology_guide` tool still requires `read:plan` and live coaching ACLs.
+Optional `topic`, `discipline` and `level` filters narrow
+`methodology.science_cards` to at most three matches. A plan caps the level.
+Without a plan or explicit level, retrieval defaults to beginner. An explicit
+discipline takes priority. Otherwise the multisport topic or triathlon keywords
+in the question take precedence over upcoming workouts. The owner prompt can also use recent
+activities and ranks by words in the latest question and plan axes.
+Evidence confidence is editorial. An emerging coaching practice cannot be
+classified as a meta-analysis or recommended to beginners.
+
+Run `python3 scripts/fetch_evidence.py --months 3` (or `--months 12` for initial
+backfill) to collect review candidates with PMID/DOI deduplication across
+`knowledge/cards/` and `knowledge/inbox/state/seen.json`.
+[Manual review](knowledge/inbox/README.md) separates drafts from runtime data.
+A ready monthly read-only GitHub Actions workflow lives in
+`knowledge/inbox/evidence-digest.yml` (1st of each month, 3-month window,
+artifact-only output); the runtime never calls research APIs or auto-publishes cards.

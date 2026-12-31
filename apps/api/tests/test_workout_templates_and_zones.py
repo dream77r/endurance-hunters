@@ -131,7 +131,7 @@ def test_curated_workout_templates_parse_and_export_cleanly() -> None:
         for slug in collection.workouts:
             assert slug in slugs, f"Collection {collection.slug} references missing template {slug}"
 
-    science_ids = {card.id for card in methodology_catalog.SCIENCE_CARDS}
+    science_ids = {str(card["id"]) for card in methodology_catalog.science_catalog("en")}
     full_thresholds = workout_dsl.Thresholds(
         ftp_watts=250.0,
         cycling_cp_watts=260.0,
@@ -320,24 +320,22 @@ def test_sport_hr_thresholds_target_preferences_and_templates_api(
 
 def test_science_cards_use_verified_pubmed_sources() -> None:
     """Every methodology science card points to verified primary sports-science PMIDs."""
-    expected_sources = {
-        "seiler_polarized": (
-            "https://pubmed.ncbi.nlm.nih.gov/20861519/",
-            "https://pubmed.ncbi.nlm.nih.gov/24550842/",
-        ),
-        "issurin_block": (
-            "https://pubmed.ncbi.nlm.nih.gov/20199119/",
-        ),
-        "norwegian_threshold": (
-            "https://pubmed.ncbi.nlm.nih.gov/36900796/",
-        ),
-        "mujika_taper": (
-            "https://pubmed.ncbi.nlm.nih.gov/12840640/",
-        ),
-        "concurrent_strength": (
-            "https://pubmed.ncbi.nlm.nih.gov/23914932/",
-            "https://pubmed.ncbi.nlm.nih.gov/24532151/",
-        ),
+    expected_core_sources = {
+        "seiler_polarized": ["https://pubmed.ncbi.nlm.nih.gov/38717713/"],
+        "issurin_block": ["https://pubmed.ncbi.nlm.nih.gov/31802956/"],
+        "norwegian_threshold": ["https://pubmed.ncbi.nlm.nih.gov/36900796/"],
+        "mujika_taper": ["https://pubmed.ncbi.nlm.nih.gov/37163550/"],
+        "concurrent_strength": ["https://pubmed.ncbi.nlm.nih.gov/37847373/"],
     }
-    actual = {card.id: card.sources for card in methodology_catalog.SCIENCE_CARDS}
-    assert actual == expected_sources
+    catalog = methodology_catalog.science_catalog("en")
+    actual = {str(card["id"]): card["sources"] for card in catalog}
+    for card_id, urls in expected_core_sources.items():
+        assert actual[card_id] == urls
+    for card in catalog:
+        sources = cast(list[str], card["sources"])
+        references = cast(list[dict[str, object]], card["references"])
+        assert sources and len(sources) == len(references)
+        assert all(
+            url.startswith(("https://pubmed.ncbi.nlm.nih.gov/", "https://doi.org/"))
+            for url in sources
+        )

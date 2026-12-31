@@ -1,0 +1,54 @@
+{
+  "id": "cycle_run_transition",
+  "topic": "multisport",
+  "title": {
+    "ru": "Бег после велосипеда",
+    "en": "Running off the bike"
+  },
+  "summary": {
+    "ru": "В большинстве исследований бег после велоэтапа давался хуже отдельного бега. Выигрыш от изменения каденса неясен.",
+    "en": "Most studies found worse running performance after cycling than in standalone runs. Benefits of changing cadence remain unclear."
+  },
+  "apply_when": {
+    "ru": "При сопоставлении темпа на связке и на отдельной пробежке.",
+    "en": "When comparing brick-session pace with a standalone run."
+  },
+  "avoid_when": {
+    "ru": "Не назначать универсальный каденс перед транзитной зоной.",
+    "en": "Avoid prescribing one ideal cadence before transition."
+  },
+  "study_type": "systematic_review",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "35871903",
+      "doi": "10.1016/j.jsams.2022.07.006",
+      "year": 2022
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "endurance",
+    "speed"
+  ],
+  "keywords": [
+    "триатлон",
+    "мультиспорт",
+    "после вело",
+    "транзит",
+    "triathlon",
+    "brick",
+    "multisport"
+  ]
+}

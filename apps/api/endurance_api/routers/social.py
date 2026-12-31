@@ -1060,13 +1060,36 @@ def public_challenge(slug: str, db: DB, response: Response) -> dict[str, object]
 # --- Achievements -----------------------------------------------------------
 
 
+def _validated_timezone(timezone: str) -> str:
+    try:
+        ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise _social_error(422, "Invalid social input") from exc
+    return timezone
+
+
 @router.get("/achievements")
-def list_achievements(actor: Actor, db: DB) -> dict[str, object]:
+def list_achievements(
+    actor: Actor, db: DB,
+    timezone: Annotated[str, Query(max_length=64)] = "UTC",
+) -> dict[str, object]:
+    _validated_timezone(timezone)
     history = achievements_engine.earned(db, actor)
     keys = {str(item["achievement_key"]) for item in history}
+    if "challenge_finish" in keys:
+        keys.add("challenge_finisher")
+    mapped_finish = any(
+        item["achievement_key"] == "challenge_finisher"
+        and isinstance(item.get("occurrence_id"), str)
+        and str(item["occurrence_id"]).startswith("challenge_finish:entry:")
+        for item in history
+    )
+    if mapped_finish:
+        keys.add("challenge_finisher")
     return {
         "catalog": achievements_engine.catalog_for(db, actor, keys),
         "earned": history,
+        "progress": achievements_engine.progress(db, actor, timezone_name=timezone),
     }
 
 
@@ -1077,14 +1100,107 @@ def evaluate_achievements(
     week_start: Annotated[date | None, Query()] = None,
     timezone: Annotated[str, Query(max_length=64)] = "UTC",
 ) -> dict[str, object]:
-    try:
-        ZoneInfo(timezone)
-    except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise _social_error(422, "Invalid social input") from exc
+    _validated_timezone(timezone)
     awarded = achievements_engine.evaluate(
         db, actor, week_start=week_start, timezone_name=timezone
     )
     return {"awarded": awarded}
+
+
+class AchievementSettingsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    weekly_target_days: int | None = Field(default=None, ge=2, le=5)
+    telegram_opt_in: bool | None = None
+    in_app_enabled: bool | None = None
+
+
+class RestDayIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    local_date: date
+
+
+@router.get("/achievements/progress")
+@router.get("/achievements/collection")
+def achievements_progress(
+    actor: Actor,
+    db: DB,
+    timezone: Annotated[str, Query(max_length=64)] = "UTC",
+) -> dict[str, object]:
+    _validated_timezone(timezone)
+    return achievements_engine.progress(db, actor, timezone_name=timezone)
+
+
+@router.put("/achievements/settings")
+def update_achievement_settings(
+    body: AchievementSettingsIn, actor: Actor, db: DB,
+) -> dict[str, object]:
+    return achievements_engine.update_settings(
+        db, actor,
+        weekly_target_days=body.weekly_target_days,
+        telegram_opt_in=body.telegram_opt_in,
+        in_app_enabled=body.in_app_enabled,
+    )
+
+
+@router.post("/achievements/rest-day")
+def confirm_achievement_rest_day(
+    body: RestDayIn, actor: Actor, db: DB,
+    timezone: Annotated[str, Query(max_length=64)] = "UTC",
+) -> dict[str, object]:
+    _validated_timezone(timezone)
+    as_of = datetime.now(UTC).astimezone(ZoneInfo(timezone)).date()
+    if body.local_date > as_of:
+        raise _social_error(422, "Invalid social input")
+    return achievements_engine.confirm_rest_day(db, actor, body.local_date)
+
+
+@router.post("/achievements/backfill")
+def backfill_achievements(
+    actor: Actor,
+    db: DB,
+    dry_run: Annotated[bool, Query()] = True,
+    timezone: Annotated[str, Query(max_length=64)] = "UTC",
+) -> dict[str, object]:
+    _validated_timezone(timezone)
+    return achievements_engine.backfill(
+        db, actor, dry_run=dry_run, timezone_name=timezone
+    )
+
+
+@router.get("/achievements/notifications")
+def achievement_notifications(actor: Actor, db: DB) -> list[dict[str, object]]:
+    return achievements_engine.list_notifications(db, actor)
+
+
+@router.post("/achievements/notifications/{notification_id}/read")
+def read_achievement_notification(
+    notification_id: UUID, actor: Actor, db: DB,
+) -> dict[str, object]:
+    found = achievements_engine.mark_notification_read(db, actor, notification_id)
+    if not found:
+        raise _social_error(404, "Notification not found")
+    return {"read": True}
+
+
+@router.get("/achievements/telegram-preview")
+def telegram_achievement_preview(
+    actor: Actor,
+    db: DB,
+    timezone: Annotated[str, Query(max_length=64)] = "UTC",
+) -> dict[str, object]:
+    _validated_timezone(timezone)
+    return achievements_engine.telegram_preview(db, actor, timezone_name=timezone)
+
+
+@router.post("/achievements/telegram-test")
+def telegram_achievement_test(
+    actor: Actor,
+    db: DB,
+    timezone: Annotated[str, Query(max_length=64)] = "UTC",
+) -> dict[str, object]:
+    _validated_timezone(timezone)
+    # Preview only: this release performs no outbound network request.
+    return achievements_engine.telegram_preview(db, actor, timezone_name=timezone)
 
 
 # --- Owner and coach access to one activity ---------------------------------

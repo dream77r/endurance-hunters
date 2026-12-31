@@ -1,0 +1,55 @@
+{
+  "id": "wearable_threshold",
+  "topic": "threshold",
+  "title": {
+    "ru": "Лактатный порог на часах",
+    "en": "Watch estimates of lactate threshold"
+  },
+  "summary": {
+    "ru": "В обзоре лишь три исследования показали валидность оценки лактатного порога. Результат зависит от устройства и протокола.",
+    "en": "Only three studies in the review demonstrated valid lactate threshold estimates. Device and protocol matter."
+  },
+  "apply_when": {
+    "ru": "Для обсуждения примерной интенсивности бега при повторяемых условиях.",
+    "en": "For discussing approximate running intensity under repeatable conditions."
+  },
+  "avoid_when": {
+    "ru": "Не считать оценку часов измерением лактата крови или основанием для двойного порога.",
+    "en": "Do not equate an estimate with blood lactate measurement or use it to justify double threshold sessions."
+  },
+  "study_type": "systematic_review",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "41477023",
+      "doi": "10.3389/fspor.2025.1707991",
+      "year": 2025
+    }
+  ],
+  "last_reviewed": "2026-12-25",
+  "related_axes": [
+    "sweet_spot",
+    "norwegian_threshold"
+  ],
+  "keywords": [
+    "часы",
+    "датчик",
+    "порог",
+    "лактат",
+    "watch",
+    "wearable",
+    "threshold",
+    "lactate"
+  ]
+}
