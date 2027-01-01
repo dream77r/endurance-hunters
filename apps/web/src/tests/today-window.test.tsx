@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
@@ -881,5 +881,162 @@ describe("Today collapsible readiness and workout compliance", () => {
     expect(document.querySelectorAll("[data-step-status='missed']")).toHaveLength(1);
     expect(screen.getByText("Evening jog")).toBeVisible();
     expect(screen.getByText("✓ Вне плана")).toBeVisible();
+  });
+});
+
+describe("Today workout purpose", () => {
+  const today = todayIso();
+  const yesterday = isoDayOffset(today, -1);
+  const tomorrow = isoDayOffset(today, 1);
+
+  function week(planned: any[], goal?: string) {
+    return {
+      owner: "me", role: "owner",
+      plan: {
+        id: "p", name: "Season",
+        start: isoDayOffset(today, -14), end: isoDayOffset(today, 28),
+        ...(goal ? { goal } : {}),
+      },
+      blocks: [{ name: "Build", start: isoDayOffset(today, -7), end: isoDayOffset(today, 7) }],
+      days: [{ date: today, planned, actual: [], matches: [] }],
+    };
+  }
+
+  function mockToday(sessions: any[], weekBody: any, methodology?: unknown) {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const path = String(url);
+      if (path.includes("/calendar/sessions")) return Response.json(sessions);
+      if (path.includes("/calendar/week")) return Response.json(weekBody);
+      if (path.includes("/methodology")) {
+        return Response.json(methodology ?? { templates: [], science: [] });
+      }
+      if (path.endsWith("/plans")) return Response.json({ plans: [] });
+      if (path.includes("/activities")) return Response.json({ items: [] });
+      if (path.includes("/integrations/")) return Response.json({});
+      return Response.json({
+        date: today, checkin: null, metrics: {}, baselines: {},
+        verdict: { code: "ready", intensity: "as_planned", reasons: [], signals_used: 3 },
+        load: { day: { planned_seconds: null, actual_seconds: null }, week: {} },
+      });
+    }));
+  }
+
+  function card(index: number) {
+    const items = document.querySelectorAll<HTMLDetailsElement>(".today-session-item");
+    expect(items.length).toBeGreaterThan(index);
+    return items[index];
+  }
+
+  beforeEach(async () => {
+    await i18n.changeLanguage("ru");
+    window.localStorage.clear();
+  });
+  afterEach(async () => {
+    await i18n.changeLanguage("ru");
+    vi.unstubAllGlobals();
+  });
+
+  it("gives each of two pre-scheduled sessions its own full analysis and weekly role", async () => {
+    const easy = { id: "easy", sport: "running", owner: "me", plan_id: "p", name: "Easy run", dsl: "45m Z2", version: "v1" };
+    const hard = { id: "hard", sport: "running", owner: "me", plan_id: "p", name: "Threshold run", dsl: "3x (8m Z4 / 3m Z1)", version: "v1" };
+    mockToday([easy, hard], week([
+      { ...easy, duration_sec: 2700, status: "planned" },
+      { ...hard, duration_sec: 3300, status: "planned" },
+    ], "endurance"));
+    render(<TodayWindowPage hasSession />);
+    await screen.findByText("Easy run");
+    expect(document.querySelectorAll(".today-session-item")).toHaveLength(2);
+
+    const easyCard = card(0);
+    fireEvent.click(within(easyCard).getByText("Easy run"));
+    const easyText = within(easyCard);
+    for (const label of ["Зачем эта тренировка", "Что развивает", "До тренировки", "Во время тренировки", "После тренировки", "На что обратить внимание"]) {
+      expect(easyText.getByText(label)).toBeVisible();
+    }
+    expect(easyText.getByText(/более интенсивная работа/)).toBeVisible();
+    expect(easyText.getByText(/Связь с целью/).closest("p")).toHaveTextContent("Выносливость");
+    expect(easyText.getByText(/Неделя 3/)).toBeVisible();
+    expect(easyText.getByText(/45 мин из 100 мин/)).toBeVisible();
+
+    const hardCard = card(1);
+    fireEvent.click(within(hardCard).getByText("Threshold run"));
+    const hardText = within(hardCard);
+    expect(hardText.getByText(/Сегодня в плане интенсивная работа/)).toBeVisible();
+    expect(hardText.getByText(/Учимся держать ровное усилие/)).toBeVisible();
+    expect(hardText.getByText(/Связь с целью/).closest("p")).toHaveTextContent("Выносливость");
+    expect(hardText.getByText(/55 мин из 100 мин/)).toBeVisible();
+    expect(easyText.queryByText(/Учимся держать ровное усилие/)).toBeNull();
+  });
+
+  it("keeps the purpose and weekly role for a session moved to today", async () => {
+    const moved = { id: "moved", sport: "running", owner: "me", plan_id: "p", name: "Tempo run", dsl: "2x (10m Z3 / 5m Z1)", version: "v2" };
+    const body = week([{ ...moved, duration_sec: 3600, status: "planned" }], "speed");
+    body.days.unshift({ date: yesterday, planned: [], actual: [], matches: [] });
+    body.days.push({ date: tomorrow, planned: [], actual: [], matches: [] });
+    mockToday([moved], body);
+    render(<TodayWindowPage hasSession />);
+    await screen.findByText("Tempo run");
+    const movedCard = card(0);
+    fireEvent.click(within(movedCard).getByText("Tempo run"));
+    const movedText = within(movedCard);
+    expect(movedText.getByText(/Учимся удерживать устойчивый темп/)).toBeVisible();
+    expect(movedText.getByText(/Роль в неделе/).closest("p")).toHaveTextContent("На эту неделю по плану только это занятие");
+    expect(movedText.getByText(/Связь с целью/).closest("p")).toHaveTextContent("Скорость");
+    expect(movedText.getByText(/60 мин из 60 мин/)).toBeVisible();
+  });
+
+  it.each(["ru", "en"])("does not invent a goal when the plan has none (%s)", async (lang) => {
+    await i18n.changeLanguage(lang);
+    const easy = { id: "easy", sport: "running", owner: "me", plan_id: "p", name: "Easy run", dsl: "45m Z2", version: "v1" };
+    mockToday([easy], week([{ ...easy, duration_sec: 2700, status: "planned" }]));
+    render(<TodayWindowPage hasSession />);
+    await screen.findByText("Easy run");
+    const easyCard = card(0);
+    fireEvent.click(within(easyCard).getByText("Easy run"));
+    const easyText = within(easyCard);
+    if (lang === "ru") {
+      expect(easyText.queryByText("Связь с целью")).toBeNull();
+      expect(easyText.getByText(/Роль в неделе/).closest("p")).toBeVisible();
+      expect(easyText.getByText("Что развивает")).toBeVisible();
+      expect(easyText.queryByText(/Выносливость|Скорость|Сила и мощность/)).toBeNull();
+    } else {
+      expect(easyText.queryByText("Link to your goal")).toBeNull();
+      expect(easyText.getByText(/Role in the week/).closest("p")).toBeVisible();
+      expect(easyText.getByText("What it develops")).toBeVisible();
+      expect(easyText.queryByText(/Endurance|Speed|Strength and power/)).toBeNull();
+    }
+  });
+
+  it.each(["ru", "en"])("shows no workout analysis on a rest day without sessions (%s)", async (lang) => {
+    await i18n.changeLanguage(lang);
+    mockToday([], week([], "endurance"));
+    render(<TodayWindowPage hasSession />);
+    expect(await screen.findByText(i18n.t("morning.noSessions"))).toBeVisible();
+    expect(document.querySelector(".today-session-item")).toBeNull();
+    expect(screen.queryByText(i18n.t("purpose.why"))).toBeNull();
+    expect(screen.queryByText(i18n.t("purpose.role"))).toBeNull();
+  });
+
+  it("opens research inside a Today workout without nested details", async () => {
+    const run = { id: "run", sport: "running", owner: "me", plan_id: "p", name: "Threshold run", dsl: "3x (8m Z4 / 3m Z1)", version: "v1" };
+    mockToday([run], week([{ ...run, duration_sec: 2100, status: "planned" }], "speed"), {
+      templates: [{
+        slug: "threshold-run", title: "Threshold run", sport: "running",
+        dsl: "3x (8m Z4 / 3m Z1)", summary: "Контроль порога", category: "threshold",
+        science_ids: ["study"], duration_sec: 2100, distance_m: null, brick_sessions: null,
+      }],
+      science: [{
+        id: "study", title: "Работа у порога", summary: "Обзор", evidence_level: "moderate",
+        sources: ["https://pubmed.ncbi.nlm.nih.gov/36900796/"], related_axes: [],
+      }],
+    });
+    render(<TodayWindowPage hasSession />);
+    await screen.findByText("Threshold run");
+    const runCard = card(0);
+    fireEvent.click(within(runCard).getByText("Threshold run"));
+    expect(await within(runCard).findByText("Контроль порога")).toBeVisible();
+    expect(document.querySelectorAll("details details")).toHaveLength(0);
+    fireEvent.click(within(runCard).getByRole("button", { name: "Исследования" }));
+    expect(within(runCard).getByText("Работа у порога")).toBeVisible();
   });
 });

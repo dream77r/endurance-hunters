@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { WorkoutPurpose } from "../components/WorkoutPurpose";
 import i18n from "../i18n";
@@ -17,9 +17,9 @@ it("connects the session to the current block, goal and active week volume", () 
   render(<WorkoutPurpose item={session} week={week} day={day} />);
   expect(screen.getByText(/Неделя 2/)).toHaveTextContent("Build");
   expect(screen.queryByText(/Base/)).toBeNull();
-  expect(screen.getByText(/Скорость/)).toHaveTextContent("10 km");
+  expect(screen.getByText("10 km · Скорость")).toBeVisible();
   expect(screen.getByText(/28 мин из 28/)).toBeVisible();
-  expect(screen.getByText(/порог/i)).toBeVisible();
+  expect(screen.getByText(/вблизи порога/)).toBeVisible();
 });
 
 it("does not invent intensity or dates for a custom workout", async () => {
@@ -78,4 +78,49 @@ it("keeps running threshold evidence out of cycling sessions", () => {
   expect(screen.getByText("Бегуны")).toBeInTheDocument();
   rerender(<WorkoutPurpose item={{ ...session, sport: "cycling" }} science={science} />);
   expect(screen.queryByText("Бегуны")).toBeNull();
+});
+
+it.each([
+  "recovery", "endurance", "tempo", "threshold", "vo2", "sprint",
+  "fast", "strength", "brick", "test", "custom",
+])("explains qualities and feelings before, during and after for %s", (category) => {
+  render(<WorkoutPurpose item={{ ...session, category }} />);
+  for (const label of ["Зачем эта тренировка", "Что развивает", "До тренировки", "Во время тренировки", "После тренировки", "На что обратить внимание"]) {
+    expect(screen.getByText(label)).toBeVisible();
+  }
+  for (const value of Array.from(document.querySelectorAll("dd"))) expect(value.textContent?.trim()).toBeTruthy();
+});
+
+it("links the session to a known goal and stays silent without a goal", () => {
+  const noGoal = { ...week, plan: { ...week.plan, goal: undefined } };
+  const { rerender } = render(<WorkoutPurpose item={session} week={noGoal} day={day} />);
+  expect(screen.queryByText("Связь с целью")).toBeNull();
+  expect(screen.queryByText(/Скорость/)).toBeNull();
+  rerender(<WorkoutPurpose item={session} week={week} day={day} />);
+  expect(screen.getByText(/Связь с целью/).closest("p")).toHaveTextContent("Скорость");
+  expect(screen.getByText(/Работа на темпе/)).toBeVisible();
+  rerender(<WorkoutPurpose item={session} week={{ ...week, plan: { ...week.plan, goal: "unknown" } }} day={day} />);
+  expect(screen.queryByText("Связь с целью")).toBeNull();
+  expect(screen.queryByText(/goal\.unknown/)).toBeNull();
+});
+
+it("shows the weekly role for a single session and the English fields", async () => {
+  await i18n.changeLanguage("en");
+  const only = { ...session, id: "easy", dsl: "45m Z2", duration_sec: 2700 };
+  const easyWeek = { ...week, days: [{ date: day, actual: [], planned: [only] }] };
+  render(<WorkoutPurpose item={only} week={easyWeek} day={day} />);
+  expect(screen.getByText(/Role in the week/).closest("p")).toHaveTextContent("Easy work builds volume");
+  expect(screen.getByText(/Link to your goal/).closest("p")).toHaveTextContent("Speed");
+  for (const label of ["Why this session matters", "What it develops", "Before the session", "During the session", "After the session", "What to watch for"]) {
+    expect(screen.getByText(label)).toBeVisible();
+  }
+});
+
+it("keeps research in a nested-safe toggle when embedded in a Today workout", () => {
+  const science = [{ id: "norwegian_threshold", title: "Работа у порога", summary: "Обзор",
+    evidence_level: "moderate" as const, sources: [], related_axes: [] }];
+  render(<WorkoutPurpose item={session} science={science} embedded />);
+  expect(document.querySelectorAll("details details")).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Исследования" }));
+  expect(screen.getByText("Работа у порога")).toBeVisible();
 });

@@ -520,6 +520,13 @@ test.describe("smoke", () => {
       await expect(workout).toContainText(COPY[locale].duration);
       await workout.locator("summary").first().click();
       await expect(workout.getByText(locale === "ru" ? "Зачем эта тренировка" : "Why this session matters")).toBeVisible();
+      for (const label of locale === "ru"
+        ? ["Что развивает", "До тренировки", "Во время тренировки", "После тренировки", "На что обратить внимание"]
+        : ["What it develops", "Before the session", "During the session", "After the session", "What to watch for"]) {
+        await expect(workout.getByText(label, { exact: true })).toBeVisible();
+      }
+      await expect(workout.getByText(locale === "ru" ? /Роль в неделе/ : /Role in the week/)).toBeVisible();
+      await expect(workout.getByText(locale === "ru" ? /Связь с целью/ : /Link to your goal/)).toBeVisible();
       await expect(workout.getByText(locale === "ru" ? /Неделя 5/ : /Week 5/)).toBeVisible();
       await expect(workout.getByText(/Demo season/)).toBeVisible();
       expect(errors).toEqual([]);
