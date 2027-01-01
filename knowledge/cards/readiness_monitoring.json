@@ -1,0 +1,57 @@
+{
+  "id": "readiness_monitoring",
+  "topic": "hrv",
+  "title": {
+    "ru": "Оценка готовности к тренировке",
+    "en": "Assessing readiness to train"
+  },
+  "summary": {
+    "ru": "Единого стандарта оценки готовности нет: сочетание субъективных отметок усталости, сна и стресса с объективными маркерами (ВСР, пульс покоя, субмаксимальные пробы) даёт более полную картину. При этом большинство метрик отражают восстановление, а не предсказывают результат тренировки.",
+    "en": "There is no single standardized measure of training readiness: combining subjective fatigue, sleep and stress ratings with objective markers (HRV, resting HR, submaximal indices) gives broader context. Most tools track recovery rather than reliably predicting performance."
+  },
+  "apply_when": {
+    "ru": "При интерпретации утренних показателей восстановления вместе с самочувствием и контекстом нагрузки.",
+    "en": "When interpreting morning recovery metrics alongside subjective feel and recent training load."
+  },
+  "avoid_when": {
+    "ru": "Не считать одно значение готовности точным прогнозом темпа, мощности или исхода гонки.",
+    "en": "Do not treat a single readiness reading as a reliable predictor of pace, power or race outcome."
+  },
+  "study_type": "systematic_review",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "42926133",
+      "doi": "10.1123/ijspp.2025-0699",
+      "year": 2026
+    }
+  ],
+  "last_reviewed": "2027-01-01",
+  "related_axes": [
+    "endurance"
+  ],
+  "keywords": [
+    "готовност",
+    "самочувств",
+    "восстановлен",
+    "усталост",
+    "readiness",
+    "fatigue",
+    "morning check"
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "id": "concurrent_strength_women",
+  "topic": "strength",
+  "title": {
+    "ru": "Силовые и выносливость у женщин",
+    "en": "Concurrent strength and endurance training in women"
+  },
+  "summary": {
+    "ru": "В метаанализе 10 РКИ с участием женщин добавление силовой работы к выносливости заметно повышало максимальную силу ног без явного ухудшения выносливости, VO₂max и экономичности бега. Уверенность оценок от очень низкой до умеренной, а эффект интерференции полностью не исключён.",
+    "en": "Across 10 randomized trials in women, adding strength work to endurance training substantially improved maximal lower-body strength without clear harm to endurance performance, VO₂max or running economy. Certainty ranged from very low to moderate and interference was not ruled out."
+  },
+  "apply_when": {
+    "ru": "При планировании силовых тренировок у спортсменок в циклических видах спорта.",
+    "en": "When planning resistance sessions for female endurance athletes."
+  },
+  "avoid_when": {
+    "ru": "Не обещать прямого прироста VO₂max от силовых и не считать совмещение полностью равным чисто силовой программе.",
+    "en": "Do not promise direct VO₂max gains from lifting or assume concurrent training fully matches strength-only gains."
+  },
+  "study_type": "meta_analysis",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "beginner",
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "doi": "10.3390/life16122054",
+      "year": 2026
+    }
+  ],
+  "last_reviewed": "2027-01-01",
+  "related_axes": [
+    "strength_power",
+    "endurance"
+  ],
+  "keywords": [
+    "женщин",
+    "женск",
+    "спортсменк",
+    "силов",
+    "сила",
+    "women",
+    "female",
+    "woman",
+    "strength",
+    "concurrent"
+  ]
+}

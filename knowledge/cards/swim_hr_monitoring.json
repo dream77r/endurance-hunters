@@ -1,0 +1,53 @@
+{
+  "id": "swim_hr_monitoring",
+  "topic": "hrv",
+  "title": {
+    "ru": "Пульсометрия и зоны интенсивности в плавании",
+    "en": "Heart rate monitoring in competitive swimming"
+  },
+  "summary": {
+    "ru": "Пульсометрия может дополнять оценку аэробной нагрузки у пловцов, но хуже отражает короткие высокоинтенсивные отрезки. Данных недостаточно для назначения интенсивности только по пульсу или универсальных пульсовых зон в воде.",
+    "en": "Heart rate monitoring can complement aerobic load tracking in swimmers, but is less informative during short, high-intensity efforts. Current evidence does not support HR-only prescription or universal heart rate zones in the pool."
+  },
+  "apply_when": {
+    "ru": "При выборе ориентира нагрузки в бассейне между темпом (CSS), субъективным усилием и пульсом.",
+    "en": "When choosing between pace (CSS), perceived effort and heart rate targets in pool sessions."
+  },
+  "avoid_when": {
+    "ru": "Не строить короткие быстрые серии в плавании исключительно по пульсу и не переносить беговые зоны ЧСС в воду.",
+    "en": "Do not prescribe short high-intensity swim repeats by heart rate alone or transfer running HR zones to swimming."
+  },
+  "study_type": "systematic_review",
+  "evidence_level": "emerging",
+  "applies_to": {
+    "levels": [
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "swimming",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "doi": "10.3390/app0004524791",
+      "year": 2026
+    }
+  ],
+  "last_reviewed": "2027-01-01",
+  "related_axes": [
+    "endurance",
+    "speed"
+  ],
+  "keywords": [
+    "пульс в плаван",
+    "чсс в плаван",
+    "зоны пульса в плаван",
+    "swim hr",
+    "swim heart rate",
+    "swimming heart rate",
+    "pool heart rate"
+  ]
+}
