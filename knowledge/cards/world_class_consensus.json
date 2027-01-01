@@ -1,0 +1,61 @@
+{
+  "id": "world_class_consensus",
+  "topic": "periodization",
+  "title": {
+    "ru": "Принципы подготовки атлетов мирового класса",
+    "en": "Endurance training in world-class athletes"
+  },
+  "summary": {
+    "ru": "Консенсус экспертов по 8 олимпийским видам выносливости выделяет общие принципы периодизации и показывает, что объём и модели тренировок сильно зависят от механики вида спорта. Научные данные лишь частично совпадают с практикой мирового уровня.",
+    "en": "An expert consensus across 8 Olympic endurance sports identifies shared periodization principles and shows that volume and session models depend heavily on sport-specific mechanical loading. Published studies only partly match world-class practice."
+  },
+  "apply_when": {
+    "ru": "При сравнении структуры объёмов и моделей подготовки между дисциплинами у опытных спортсменов.",
+    "en": "When comparing volume structures and training models across disciplines for experienced athletes."
+  },
+  "avoid_when": {
+    "ru": "Не переносить объёмы элиты на любителей и не копировать часы велоспорта или лыж в бег без учёта ударной нагрузки.",
+    "en": "Do not copy world-class volumes to amateurs or transfer cycling and skiing hours directly to running without accounting for impact load."
+  },
+  "study_type": "consensus",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running",
+      "cycling",
+      "swimming",
+      "nordic_ski",
+      "multisport"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "43254014",
+      "doi": "10.1123/ijspp.2026-0353",
+      "year": 2026
+    }
+  ],
+  "last_reviewed": "2027-01-01",
+  "related_axes": [
+    "linear",
+    "block",
+    "pyramidal",
+    "polarized_80_20",
+    "endurance"
+  ],
+  "keywords": [
+    "элитн",
+    "мирового класса",
+    "олимпи",
+    "консенсус",
+    "ударн",
+    "world-class",
+    "olympic",
+    "consensus",
+    "mechanical load"
+  ]
+}

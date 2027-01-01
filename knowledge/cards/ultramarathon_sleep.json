@@ -1,0 +1,52 @@
+{
+  "id": "ultramarathon_sleep",
+  "topic": "sleep",
+  "title": {
+    "ru": "Стратегии сна в ультрамарафоне",
+    "en": "Sleep strategies in ultramarathon running"
+  },
+  "summary": {
+    "ru": "В наблюдательных исследованиях ультрамарафонцев более длительный и качественный сон до старта связывали с более быстрым финишем и лучшей когнитивной работой. Более долгий сон на дистанции сопровождался более долгим общим временем финиша из-за остановок и протяжённости гонки.",
+    "en": "In observational studies of ultramarathon runners, longer and better-quality pre-race sleep was associated with faster finish times and better cognitive function. Longer intra-race sleep correlated with slower overall finish times due to non-moving time and longer events."
+  },
+  "apply_when": {
+    "ru": "При планировании режима сна в неделю перед ультрамарафоном и обсуждении остановок на многочасовых стартах.",
+    "en": "When planning sleep extension before an ultramarathon and weighing rest stops during multi-night races."
+  },
+  "avoid_when": {
+    "ru": "Не трактовать наблюдательные связи как доказанную причину и не отказываться от сна на дистанции в ущерб безопасности.",
+    "en": "Do not treat observational links as proven causation or skip intra-race sleep when safety is at risk."
+  },
+  "study_type": "systematic_review",
+  "evidence_level": "moderate",
+  "applies_to": {
+    "levels": [
+      "intermediate",
+      "advanced",
+      "elite"
+    ],
+    "disciplines": [
+      "running"
+    ]
+  },
+  "sources": [
+    {
+      "pmid": "42952135",
+      "doi": "10.1177/19417381261494498",
+      "year": 2026
+    }
+  ],
+  "last_reviewed": "2027-01-01",
+  "related_axes": [
+    "endurance"
+  ],
+  "keywords": [
+    "ультрамарафон",
+    "ультра",
+    "суточн",
+    "ultramarathon",
+    "ultra",
+    "sleep extension",
+    "sleep banking"
+  ]
+}

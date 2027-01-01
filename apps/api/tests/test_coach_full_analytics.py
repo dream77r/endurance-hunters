@@ -77,7 +77,7 @@ def test_garmin_import_activities_keeps_hr_elevation_te_vo2max(monkeypatch):
 def test_coach_analytics_tools_and_snapshot_on_real_db(database):
     owner_id = uuid4()
     other_id = uuid4()
-    today = date(2026, 12, 31)
+    today = date.today()
 
     with Session(database) as db, db.begin():
         db.add(User(id=owner_id, email="coach-full@example.com"))
@@ -91,35 +91,35 @@ def test_coach_analytics_tools_and_snapshot_on_real_db(database):
                     owner_id=owner_id,
                     metric="ftp_watts",
                     value=250.0,
-                    effective_from=date(2026, 10, 1),
+                    effective_from=today - timedelta(days=91),
                     source="manual",
                 ),
                 ThresholdVersion(
                     owner_id=owner_id,
                     metric="threshold_hr_bpm",
                     value=168.0,
-                    effective_from=date(2026, 10, 1),
+                    effective_from=today - timedelta(days=91),
                     source="manual",
                 ),
                 ThresholdVersion(
                     owner_id=owner_id,
                     metric="weight_kg",
                     value=86.0,
-                    effective_from=date(2026, 10, 15),
+                    effective_from=today - timedelta(days=77),
                     source="garmin",
                 ),
                 ThresholdVersion(
                     owner_id=owner_id,
                     metric="weight_kg",
                     value=85.0,
-                    effective_from=date(2026, 11, 20),
+                    effective_from=today - timedelta(days=41),
                     source="garmin",
                 ),
                 ThresholdVersion(
                     owner_id=owner_id,
                     metric="weight_kg",
                     value=84.6,
-                    effective_from=date(2026, 12, 27),
+                    effective_from=today - timedelta(days=4),
                     source="garmin",
                 ),
             ]
@@ -163,11 +163,13 @@ def test_coach_analytics_tools_and_snapshot_on_real_db(database):
                     (:owner, :day, 'fitness_age', CAST('{"fitnessAge": 31.5}' AS jsonb)),
                     (:owner, :day, 'weight_goal', CAST('[{"goalValue": 80000}]' AS jsonb))
             """),
-            {"owner": owner_id, "day": date(2026, 12, 30), "vo2": vo2_json},
+            {"owner": owner_id, "day": today - timedelta(days=1), "vo2": vo2_json},
         )
 
         # Detailed cycling activity with 1 Hz samples + Garmin summary metrics.
-        act_start = datetime(2026, 12, 29, 8, 0, tzinfo=UTC)
+        act_start = datetime.combine(
+            today - timedelta(days=2), datetime.min.time(), tzinfo=UTC
+        ).replace(hour=8)
         activity = Activity(
             owner_id=owner_id,
             sport="bike",
@@ -260,7 +262,7 @@ def test_coach_analytics_tools_and_snapshot_on_real_db(database):
             db,
             owner_id,
             "get_athlete_analytics",
-            {"days": 90, "end_date": "2026-12-31"},
+            {"days": 90, "end_date": today.isoformat()},
             [],
         )
         assert analytics["recovery"]["sleep_minutes_avg"] == 455.0
@@ -291,7 +293,9 @@ def test_coach_analytics_tools_and_snapshot_on_real_db(database):
             owner_id=owner_id,
             sport="run",
             name="Easy Run",
-            start_at=datetime(2026, 12, 30, 8, 0, tzinfo=UTC),
+            start_at=datetime.combine(
+                today - timedelta(days=1), datetime.min.time(), tzinfo=UTC
+            ).replace(hour=8),
             duration_sec=1800.0,
             distance_m=5000.0,
             tags=[],

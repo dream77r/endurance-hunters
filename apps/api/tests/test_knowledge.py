@@ -437,3 +437,65 @@ def test_monthly_evidence_workflow_is_read_only_and_bounded():
     assert "knowledge/inbox/state/seen.json" in text
     assert "contents: write" not in text
     assert "git push" not in text
+
+
+def test_jan_2027_curated_cards_retrieval_and_boundaries():
+    cards = {card.id: card for card in knowledge.load_cards()}
+    assert len(cards) >= 25
+    expected_new = {
+        "world_class_consensus",
+        "readiness_monitoring",
+        "ultramarathon_sleep",
+        "concurrent_strength_women",
+        "swim_hr_monitoring",
+    }
+    assert expected_new <= set(cards)
+
+    consensus = cards["world_class_consensus"]
+    assert consensus.study_type == "consensus"
+    assert set(consensus.applies_to.levels) == {"advanced", "elite"}
+    assert consensus.sources[0].pmid == "43254014"
+
+    # Beginners never receive the world-class consensus card.
+    beginner_hits = knowledge.search_knowledge(
+        "en", level="beginner", discipline="running", question="world-class consensus volume"
+    )
+    assert all(h["id"] != "world_class_consensus" for h in beginner_hits)
+
+    # Experienced athletes get it for consensus/world-class questions.
+    adv_hits = knowledge.search_knowledge(
+        "ru", level="advanced", discipline="running", question="Консенсус по объёмам элитных"
+    )
+    assert adv_hits[0]["id"] == "world_class_consensus"
+
+    # Readiness monitoring surfaces on readiness queries without displacing HRV guidance.
+    readiness_hits = knowledge.search_knowledge(
+        "en", level="intermediate", discipline="running", question="How to assess morning readiness"
+    )
+    assert readiness_hits[0]["id"] == "readiness_monitoring"
+
+    # Ultramarathon sleep card targets running ultra queries.
+    ultra_hits = knowledge.search_knowledge(
+        "ru", level="intermediate", discipline="running", question="Как спать перед ультрамарафоном"
+    )
+    assert ultra_hits[0]["id"] == "ultramarathon_sleep"
+
+    # Women's concurrent strength card uses DOI-only verified source.
+    women_hits = knowledge.search_knowledge(
+        "en", level="intermediate", discipline="running", question="Strength training for women"
+    )
+    assert women_hits[0]["id"] == "concurrent_strength_women"
+    assert women_hits[0]["sources"] == ["https://doi.org/10.3390/life16122054"]
+
+    # Swim HR card is emerging and restricted to swimming/multisport intermediate+.
+    swim_hits = knowledge.search_knowledge(
+        "ru",
+        level="intermediate",
+        discipline="swimming",
+        question="Как использовать пульс в плавании",
+    )
+    assert swim_hits[0]["id"] == "swim_hr_monitoring"
+    run_hr_hits = knowledge.search_knowledge(
+        "ru", level="intermediate", discipline="running", question="Какой пульс держать на беге"
+    )
+    assert all(h["id"] != "swim_hr_monitoring" for h in run_hr_hits)
