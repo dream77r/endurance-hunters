@@ -5,6 +5,7 @@ import { apiRequest, type Methodology, type WorkoutTemplateItem } from "./api";
 function libraryItem(item: WorkoutTemplateItem) {
   return {
     id: item.slug, slug: item.slug, name: item.title, sport: item.sport,
+    alternateName: item.alternate_title,
     dsl: item.dsl, summary: item.summary, category: item.category,
     scienceIds: item.science_ids, durationSec: item.duration_sec,
     distanceM: item.distance_m, brickSessions: item.brick_sessions,

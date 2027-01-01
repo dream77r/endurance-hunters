@@ -166,6 +166,8 @@ def test_curated_workout_templates_parse_and_export_cleanly() -> None:
 
     for ru_item, en_item in zip(ru_templates, en_templates, strict=True):
         assert ru_item["title"] and en_item["title"]
+        assert ru_item["alternate_title"] == en_item["title"]
+        assert en_item["alternate_title"] == ru_item["title"]
         assert ru_item["summary"] and en_item["summary"]
         assert ru_item["min_level"] in methodology_catalog.EXPERIENCE_LEVELS
         for sid in ru_item["science_ids"]:

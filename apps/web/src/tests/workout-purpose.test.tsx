@@ -62,3 +62,20 @@ it("links the cycling interval study without attributing the exact set to it", (
   expect(screen.getByRole("link")).toHaveAttribute("href", "https://pubmed.ncbi.nlm.nih.gov/21812820/");
   expect(screen.getByText(/35 велосипедистов/)).toBeVisible();
 });
+
+it("keeps the template purpose when the athlete switches languages", () => {
+  const ride = { ...session, sport: "cycling", name: "Long ride", dsl: "90m Z2\n10s Z5" };
+  const templates = [{ ...ride, name: "Длительная", alternateName: "Long ride",
+    category: "endurance", summary: "Сохраняем ровный темп" }];
+  render(<WorkoutPurpose item={ride} templates={templates} />);
+  expect(screen.getByText("Сохраняем ровный темп")).toBeVisible();
+});
+
+it("keeps running threshold evidence out of cycling sessions", () => {
+  const science = [{ id: "norwegian_threshold", title: "Бегуны", summary: "Обзор",
+    evidence_level: "moderate" as const, sources: [], related_axes: [] }];
+  const { rerender } = render(<WorkoutPurpose item={session} science={science} />);
+  expect(screen.getByText("Бегуны")).toBeInTheDocument();
+  rerender(<WorkoutPurpose item={{ ...session, sport: "cycling" }} science={science} />);
+  expect(screen.queryByText("Бегуны")).toBeNull();
+});

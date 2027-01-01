@@ -468,6 +468,7 @@ export type WorkoutTemplateItem = {
   category: "recovery" | "endurance" | "tempo" | "threshold" | "vo2" | "sprint" | "test" | "brick";
   min_level: "beginner_lt_1y" | "amateur_1_3y" | "experienced_5y_plus";
   title: string;
+  alternate_title?: string;
   summary: string;
   dsl: string;
   duration_sec: number | null;

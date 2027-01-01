@@ -7,6 +7,7 @@ type Item = {
   sport: string;
   dsl: string;
   name?: string | null;
+  alternateName?: string;
   id?: string;
   category?: string;
   summary?: string;
@@ -27,7 +28,8 @@ function categoryFor(item: Item) {
 
 function templateFor(item: Item, templates: Item[]) {
   if (item.category) return item;
-  return templates.find(template => template.sport === item.sport && template.name === item.name &&
+  return templates.find(template => template.sport === item.sport && !!item.name &&
+    (template.name === item.name || template.alternateName === item.name) &&
     targetChannelsForSport(item.sport).some(channel =>
       applyTemplateChannel(template.dsl, item.sport, channel) === item.dsl));
 }
@@ -68,10 +70,11 @@ export function WorkoutPurpose({ item, week, day, templates = [], science = [] }
   const role = weeklyRole();
   const related: Record<string, string[]> = {
     strength: ["concurrent_strength"], brick: ["cycle_run_transition"],
-    threshold: ["norwegian_threshold"], custom: [],
+    threshold: item.sport === "running" ? ["norwegian_threshold"] : [], custom: [],
   };
   const ids = template?.scienceIds?.length ? template.scienceIds : related[kind] ?? ["seiler_polarized"];
-  const cards = science.filter(card => ids.includes(card.id));
+  const cards = science.filter(card => ids.includes(card.id) &&
+    (card.id !== "norwegian_threshold" || item.sport === "running"));
   const cyclingIntervals = item.sport === "cycling" && (kind === "threshold" || kind === "vo2");
   const why = kind === "threshold" && item.sport === "cycling"
     ? t("purpose.bikeThreshold") : template?.summary || t(key + ".why");
