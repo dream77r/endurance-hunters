@@ -162,12 +162,34 @@ describe("achievement progression UI", () => {
     }));
     render(<AchievementSummaryCard />);
     expect(await screen.findByText(/Уровень 3/)).toBeVisible();
-    expect(screen.getAllByText(/Бег 5 км/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Новые награды: 1/)).toBeVisible();
+    expect(screen.getAllByText("Бег 5 км")).toHaveLength(1);
+    const view = screen.getByRole("button", { name: "Посмотреть награду" });
+    expect(view).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(view);
+    expect(screen.getByText("Одна тренировка бега 5 км.")).toBeVisible();
+    expect(screen.getByText(/\+1 балл$/)).toBeVisible();
+    expect(read).toBe(false);
     fireEvent.click(screen.getByText("Прочитано"));
     await waitFor(() => expect(read).toBe(true));
-    expect(screen.queryByText(/Новые награды: 1/)).toBeNull();
+    expect(screen.queryByText("Новая награда")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Посмотреть награду" }));
+    expect(screen.getByText("Одна тренировка бега 5 км.")).toBeVisible();
     expect(screen.getByRole("link", { name: "Вся коллекция" })).toHaveAttribute("href", "/stats");
+  });
+
+  it("expands every award in a notification together, including regular awards", async () => {
+    const data = sample();
+    const batch = data.unread_notifications[0].payload;
+    const regular = data.collection[1];
+    batch.awards.unshift({ ...regular, awarded_on: "2026-12-29" });
+    batch.points = 2;
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(data)));
+    render(<AchievementSummaryCard />);
+    fireEvent.click(await screen.findByRole("button", { name: "Посмотреть награды" }));
+    expect(screen.getByText("Три разные даты отметок.")).toBeVisible();
+    expect(screen.getByText("Одна тренировка бега 5 км.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Свернуть" }));
+    expect(screen.queryByText("Три разные даты отметок.")).toBeNull();
   });
 
   it("integrates progress into the existing YearReview album without creating a second page", async () => {

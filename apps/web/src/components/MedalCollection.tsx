@@ -7,7 +7,9 @@ import { Link } from "../router";
 import { CARD, SECONDARY_BUTTON } from "../styles";
 import { nearest, records, streaks, type Fact, type Hit, type Milestone } from "../year";
 import { AwardShare, Rarity } from "./AwardShare";
-import { patchUrl, type Scene } from "./awardArt";
+import { patchUrl } from "./awardArt";
+import { newSceneFor, sceneOf, scenes } from "./awardScene";
+export { sceneOf } from "./awardScene";
 import {
   achievementText,
   formatAchievementProgress,
@@ -28,20 +30,7 @@ function newGroupFor(item: AchievementCollectionItem): NewGroup {
   return "legacy";
 }
 
-function newSceneFor(item: AchievementCollectionItem): Scene {
-  if (item.key === "challenge_finish" || item.key === "season_challenge_collection" ||
-      item.key === "challenge_finisher") return "finish";
-  if (item.group === "multisport") return "crew";
-  if (item.group === "days" || item.group === "regular") return "week";
-  return "finish";
-}
-
-const scenes: Record<string, Scene> = {
-  run: "run", bike: "ride", swim: "swim", weeks: "week", sessions: "finish",
-  days: "week", special: "finish", totalRun: "run", totalBike: "ride", totalSwim: "swim",
-};
 const colors = { run: "#ed6248", swim: "#20a6d7", ride: "#e39c26", week: "#15a585", finish: "#e85584", crew: "#9463cf" };
-export const sceneOf = (a: Milestone) => scenes[a.kind];
 const distanceGoal = (kind: string) => kind.startsWith("total") || ["run","bike","swim"].includes(kind);
 
 export function medalLabels(t: TFunction, lang: string) {
