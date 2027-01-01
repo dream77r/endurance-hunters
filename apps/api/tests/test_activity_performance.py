@@ -51,6 +51,10 @@ def test_private_activity_uses_dated_threshold_and_core_reference(client, signup
     assert data["drift_pct"] == pytest.approx(ref["decoupling_pct"])
     assert data["power_watts"] == list(ref["mmp_watts"])
     assert data["threshold_date"] == "2026-11-01"
+    series = data["heart_rate_series"]
+    assert len(series) == 120
+    assert series[0] == {"t": 0, "bpm": 120.0}
+    assert series[-1] == {"t": 119, "bpm": 135.0}
     with database.begin() as db:
         db.execute(
             text("""UPDATE activity_samples SET power_w =

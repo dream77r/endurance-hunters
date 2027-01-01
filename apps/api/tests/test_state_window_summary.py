@@ -55,6 +55,8 @@ def test_period_recovery_summary_empty_returns_nones(client: TestClient, signup)
     assert body["hrv_metric"] is None
     assert body["resting_hr_avg"] is None
     assert body["stress_avg"] is None
+    assert len(body["days"]) == 7
+    assert all(day["sleep_minutes"] is None and day["hrv_ms"] is None for day in body["days"])
 
 
 def test_period_recovery_summary_respects_priority_and_separates_hrv_kinds(
@@ -103,6 +105,28 @@ def test_period_recovery_summary_respects_priority_and_separates_hrv_kinds(
     assert body["hrv_days"] == 2
     assert body["stress_avg"] == 28.0
     assert body["stress_days"] == 1
+    # Daily series carries only measured days and never invents zeros.
+    assert [day["date"] for day in body["days"]] == [
+        "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17",
+        "2026-12-18", "2026-12-19", "2026-12-20",
+    ]
+    assert body["days"][0] == {
+        "date": "2026-12-14",
+        "sleep_minutes": 480.0,
+        "hrv_ms": 60.0,
+        "resting_hr": 46.0,
+        "stress": None,
+    }
+    assert body["days"][1] == {
+        "date": "2026-12-15",
+        "sleep_minutes": 420.0,
+        "hrv_ms": 50.0,
+        "resting_hr": 50.0,
+        "stress": 28.0,
+    }
+    assert body["days"][2]["sleep_minutes"] is None
+    assert body["days"][2]["hrv_ms"] is None
+    assert body["days"][2]["stress"] is None
 
 
 def test_period_recovery_summary_validates_bounds(client: TestClient, signup) -> None:

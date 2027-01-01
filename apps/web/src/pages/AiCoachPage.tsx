@@ -10,10 +10,12 @@ export function AiCoachPage({ hasSession }: { hasSession: boolean }) {
     new URLSearchParams(window.location.search).get("onboarding") === "1";
   const demo = hasSession && isDemoSession();
   return (
-    <main className="journal-page max-w-3xl space-y-4">
-      <header>
-        <h2>{t("aiChat.pageTitle")}</h2>
-        <p className={`mt-1 ${MUTED}`}>{t("aiChat.pageSubtitle")}</p>
+    <main className="journal-page journal-coach ai-coach-shell">
+      <header className="stats-page-head">
+        <div>
+          <h2>{t("aiChat.pageTitle")}</h2>
+          <p className="stats-page-sub">{t("aiChat.pageSubtitle")}</p>
+        </div>
       </header>
       {demo ? (
         <section className={`${CARD} space-y-2 p-6`}>

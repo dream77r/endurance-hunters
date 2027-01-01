@@ -134,6 +134,18 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
     has_hr_zones = False
     measured_power = [r[1] for r in rows if r[1] is not None]
     measured_hr = [r[2] for r in rows if r[2] is not None]
+    hr_points = [(r[0], round(float(r[2]), 1)) for r in rows if r[2] is not None]
+    if len(hr_points) > 120:
+        bucket = (len(hr_points) + 119) // 120
+        hr_series = []
+        for start in range(0, len(hr_points), bucket):
+            chunk = hr_points[start:start + bucket]
+            hr_series.append({
+                "t": chunk[len(chunk) // 2][0],
+                "bpm": round(sum(bpm for _, bpm in chunk) / len(chunk), 1),
+            })
+    else:
+        hr_series = [{"t": sec, "bpm": bpm} for sec, bpm in hr_points]
     average = sum(measured_power) / len(measured_power) if measured_power else None
     average_hr = sum(measured_hr) / len(measured_hr) if measured_hr else None
     normalized = intensity = None
@@ -272,6 +284,7 @@ def workout_metrics(db: Session, activity: Activity) -> dict[str, Any]:
         "average_hr_bpm": (
             round(average_hr, 1) if average_hr is not None else garmin.get("averageHR")
         ),
+        "heart_rate_series": hr_series or None,
         "max_hr_bpm": (
             round(max(measured_hr), 1) if measured_hr else garmin.get("maxHR")
         ),

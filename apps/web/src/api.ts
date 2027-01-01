@@ -244,6 +244,14 @@ export type StateWindow = {
   missing: string[];
 };
 
+export type PeriodRecoveryDay = {
+  date: string;
+  sleep_minutes: number | null;
+  hrv_ms: number | null;
+  resting_hr: number | null;
+  stress: number | null;
+};
+
 export type PeriodRecoverySummary = {
   start: string;
   end: string;
@@ -277,6 +285,7 @@ export type PeriodRecoverySummary = {
   planned_distance_m?: number | null;
   planned_sessions?: number;
   completed_planned_sessions?: number;
+  days?: PeriodRecoveryDay[];
 };
 
 export type Plan = {

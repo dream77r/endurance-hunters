@@ -182,6 +182,15 @@ MAX_SUMMARY_DAYS = 366
 
 
 @dataclass(frozen=True)
+class RecoveryDay:
+    date: date
+    sleep_minutes: float | None
+    hrv_ms: float | None
+    resting_hr: float | None
+    stress: float | None
+
+
+@dataclass(frozen=True)
 class PeriodRecoverySummary:
     start: date
     end: date
@@ -215,6 +224,7 @@ class PeriodRecoverySummary:
     planned_distance_m: float | None
     planned_sessions: int
     completed_planned_sessions: int
+    days: list[RecoveryDay]
 
 
 def morning_freshness(
@@ -794,6 +804,25 @@ def period_recovery_summary(
     stress_avg, stress_med, stress_min, stress_max, stress_days = _stats(
         by_metric["daytime_stress"]
     )
+
+    def _day_value(day: date, metric: str | None) -> float | None:
+        if metric is None:
+            return None
+        row = chosen.get((day, metric))
+        return round(float(row.value), 1) if row is not None else None
+
+    daily: list[RecoveryDay] = []
+    for offset in range(days_total):
+        day = start + timedelta(days=offset)
+        daily.append(
+            RecoveryDay(
+                date=day,
+                sleep_minutes=_day_value(day, "sleep_duration_minutes"),
+                hrv_ms=_day_value(day, hrv_metric),
+                resting_hr=_day_value(day, "resting_heart_rate_bpm"),
+                stress=_day_value(day, "daytime_stress"),
+            )
+        )
     sleep_score_avg, _, _, _, sleep_score_days = _stats(by_metric["sleep_score"])
     battery_avg, _, _, _, battery_days = _stats(by_metric["body_battery_at_wake"])
 
@@ -858,4 +887,5 @@ def period_recovery_summary(
         planned_distance_m=planned_distance_m,
         planned_sessions=planned_sessions,
         completed_planned_sessions=completed_planned_sessions,
+        days=daily,
     )

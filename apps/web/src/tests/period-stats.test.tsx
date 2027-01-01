@@ -184,6 +184,41 @@ describe("periodStats pure aggregator", () => {
     expect(dedupWeek.totals.activityCount).toBe(4);
     expect(dedupWeek.totals.totalDurationSec).toBe(16200);
   });
+
+  it("keeps observed volume-only discrepancy honest instead of inventing workouts", () => {
+    // Production symptom: 4 workouts / 5 h 11 min shown without distance, sports
+    // or a key workout. That came from daily recorded volume, not activity rows.
+    const volumeOnly = [
+      { date: "2026-12-21", minutes: 110, ctl: null, atl: null, tsb: null },
+      { date: "2026-12-22", minutes: 75, ctl: null, atl: null, tsb: null },
+      { date: "2026-12-23", minutes: 65, ctl: null, atl: null, tsb: null },
+      { date: "2026-12-24", minutes: 61, ctl: null, atl: null, tsb: null },
+    ];
+    const summary = buildPeriodSummary("week", "2026-12-27", 0, [], volumeOnly, "ru");
+    expect(summary.hasData).toBe(false);
+    expect(summary.totals.activityCount).toBe(0);
+    expect(summary.totals.totalDurationSec).toBeNull();
+    expect(summary.totals.totalDistanceM).toBeNull();
+    expect(summary.totals.activeDays).toBe(0);
+    expect(summary.bySport).toEqual([]);
+    expect(summary.longestSession).toBeNull();
+    expect(summary.days.every((day) => day.count === 0 && day.minutes === 0)).toBe(true);
+
+    // With real rows the same duration, distance, sports and key session appear.
+    const real = [
+      makeActivity({ id: "r1", sport: "bike", name: "Tempo Ride", start_at: "2026-12-21T07:00:00Z", duration_sec: 6600, distance_m: 46800 }),
+      makeActivity({ id: "r2", sport: "run", name: "Easy Run", start_at: "2026-12-22T07:00:00Z", duration_sec: 4500, distance_m: 12400 }),
+      makeActivity({ id: "r3", sport: "bike", name: "Intervals", start_at: "2026-12-23T07:00:00Z", duration_sec: 3900, distance_m: 29600 }),
+      makeActivity({ id: "r4", sport: "swim", name: "Technique", start_at: "2026-12-24T07:00:00Z", duration_sec: 3660, distance_m: 2500 }),
+    ];
+    const full = buildPeriodSummary("week", "2026-12-27", 0, real, volumeOnly, "ru");
+    expect(full.totals.activityCount).toBe(4);
+    expect(full.totals.totalDurationSec).toBe(18660); // 5 h 11 min
+    expect(full.totals.totalDistanceM).toBe(91300);
+    expect(full.bySport.map((row) => row.sport)).toEqual(["bike", "run", "swim"]);
+    expect(full.longestSession?.name).toBe("Tempo Ride");
+    expect(full.longestSession?.distanceM).toBe(46800);
+  });
 });
 
 describe("drawPeriodShareCard Canvas renderer", () => {

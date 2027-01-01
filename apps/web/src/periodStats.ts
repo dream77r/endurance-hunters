@@ -32,6 +32,7 @@ export type SportBreakdownRow = {
 };
 
 export type DaySessionSlice = {
+  id: string;
   sport: SportGroup;
   minutes: number;
   distanceM: number;
@@ -287,6 +288,7 @@ function summarizeWindow(
     }
 
     const sessionSlice = {
+      id: activity.id,
       sport,
       minutes: Math.max(1, Math.round(sec / 60)),
       distanceM: dist,
@@ -335,33 +337,10 @@ function summarizeWindow(
     }
   }
 
-  // Fallback to recorded-volume daily minutes if a day has volume minutes without activity rows.
-  for (const row of volume) {
-    if (row.date < start || row.date > end) continue;
-    if (row.minutes == null || !Number.isFinite(row.minutes) || row.minutes <= 0) continue;
-    if (!byDate.has(row.date)) {
-      const sec = row.minutes * 60;
-      byDate.set(row.date, {
-        seconds: sec,
-        distanceM: 0,
-        count: 1,
-        dominantSport: "other",
-        longestSec: sec,
-        sessions: [
-          {
-            sport: "other",
-            minutes: Math.max(1, Math.round(row.minutes)),
-            distanceM: 0,
-            name: null,
-            startAt: "",
-          },
-        ],
-      });
-      durationSum += sec;
-      hasDuration = true;
-      count += 1;
-    }
-  }
+  // Recorded-volume minutes are context for load charts, never a substitute for
+  // workout rows: fabricating "other" sessions would invent distance, sports and
+  // a key workout. Missing activity details stay missing instead of zeros.
+  void volume;
 
   return {
     totals: {
@@ -403,7 +382,7 @@ export function buildPeriodSummary(
     const sessions: DaySessionSlice[] = agg
       ? [...agg.sessions]
           .sort((a, b) => a.startAt.localeCompare(b.startAt))
-          .map(({ sport, minutes, distanceM, name }) => ({ sport, minutes, distanceM, name }))
+          .map(({ id, sport, minutes, distanceM, name }) => ({ id, sport, minutes, distanceM, name }))
       : [];
     days.push({
       date,

@@ -374,7 +374,6 @@ export function ProAnalyticsPage({
       {hasSession && !loaded && <p role="status">{t("common.loading")}</p>}
       {(failed || resultFailed) && <p className={MUTED} role="alert">{t("common.error")}</p>}
 
-      {hasSession && tab === "summary" && <YearReview />}
       {hasSession && tab === "summary" && (
         <PeriodStatsView
           activities={activities}
@@ -382,6 +381,7 @@ export function ProAnalyticsPage({
           today={today}
           locale={locale}
           hasSession={hasSession}
+          banner={<YearReview />}
         />
       )}
 
