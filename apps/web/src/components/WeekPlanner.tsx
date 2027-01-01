@@ -5,7 +5,6 @@ import {
   ApiError,
   apiRequest,
   type BrickLeg,
-  type Methodology,
   type Proposal,
   type TargetPreferences,
   type UserProfile,
@@ -20,6 +19,9 @@ import {
   targetChannelsForSport,
   type TemplateChannel,
 } from "../workoutTemplates";
+import { useWorkoutLibrary } from "../useWorkoutLibrary";
+import { WorkoutProfileBar } from "./WorkoutProfileBar";
+import { WorkoutPurpose } from "./WorkoutPurpose";
 import { LoadPicker } from "./LoadPicker";
 import { GarminPlanDetails } from "./GarminPlanDetails";
 import { SessionFeedback } from "./SessionFeedback";
@@ -35,6 +37,7 @@ type LibraryItem = Template & {
   id: string;
   slug?: string;
   summary?: string;
+  scienceIds?: string[];
   category?: string;
   durationSec?: number | null;
   distanceM?: number | null;
@@ -68,7 +71,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
 }) {
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<Template>({ name: "", sport: "running", dsl: "30m Z2" });
-  const [curated, setCurated] = useState<LibraryItem[]>([]);
+  const { curated, science } = useWorkoutLibrary();
   const [custom, setCustom] = useState<LibraryItem[]>([]);
   const [templatesFailed, setTemplatesFailed] = useState(false);
   const [templateSport, setTemplateSport] = useState<string>("all");
@@ -106,7 +109,6 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   const personal = custom.filter(canUse);
   const items = [...stock, ...personal];
 
-  const locale = (i18n.resolvedLanguage ?? i18n.language ?? "ru").startsWith("en") ? "en" : "ru";
   const sessions = week.days.flatMap(d => d.planned.filter(s => s.status === "planned").map(session => ({ session, day: d.date })));
   const formatDay = (date: string, options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(new Date(date + "T12:00:00Z"));
@@ -205,29 +207,6 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
   const recordings = week.days.reduce((count, day) => count + day.actual.length, 0);
   const copyRows = weekRows(week);
 
-  useEffect(() => {
-    const abort = new AbortController();
-    void apiRequest<Methodology>(`/methodology?locale=${locale}`, { signal: abort.signal, auth: false })
-      .then(data => {
-        if (abort.signal.aborted || !Array.isArray(data?.templates) || data.templates.length === 0) return;
-        setCurated(
-          data.templates.map(item => ({
-            id: item.slug,
-            slug: item.slug,
-            name: item.title,
-            sport: item.sport,
-            dsl: item.dsl,
-            summary: item.summary,
-            category: item.category,
-            durationSec: item.duration_sec,
-            distanceM: item.distance_m,
-            brickSessions: item.brick_sessions,
-          })),
-        );
-      })
-      .catch(() => { /* fallback presets remain available */ });
-    return () => abort.abort();
-  }, [locale]);
   useEffect(() => {
     if (week.role !== "owner" || isDemoSession()) return;
     const abort = new AbortController();
@@ -544,8 +523,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
         : day.matches && !fact ? "calendar.unmatchedPlan" : "calendar.planned";
       const contents = <><strong>{planTitle}</strong>
         <small>{t(status)} · {duration(s.duration_sec)}</small></>;
-      const card = !writable ? <div className="wk-card" data-sport={s.sport}>{contents}</div>
-        : <button className="wk-card" data-sport={s.sport} draggable={!pending && s.status === "planned"} disabled={pending}
+      const card = <button className="wk-card" data-sport={s.sport} draggable={writable && !pending && s.status === "planned"} disabled={pending}
           onDragStart={e => dragStart(e, { session: s, day: day.date })} onDragEnd={() => { drag.current = null; setHover(""); }}
           onClick={() => open({ kind: "session", session: s, day: day.date })}>{contents}</button>;
       return fact ? <div key={s.id} className="wk-match" role="group" aria-label={label}>
@@ -829,7 +807,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
         <p className="text-sm text-[var(--eh-warn)]">
           {t("effort." + templateLoad(panel.item) + "Hint")}
         </p>
-        {panel.item.summary && <p className="wk-hint">{panel.item.summary}</p>}
+        <WorkoutPurpose item={panel.item} week={week} day={panel.day} science={science} />
         {panel.item.brickSessions && panel.item.brickSessions.length > 0 ? (
           <div className="space-y-2">
             {panel.item.brickSessions.map((leg, idx) => {
@@ -880,9 +858,11 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
       </>}
       {panel.kind === "session" && <>
         <p className="wk-hint">{formatDay(panel.day, { weekday: "long", day: "numeric", month: "long" })} · {duration(panel.session.duration_sec)}</p>
+        {panel.session.status !== "skipped" && <WorkoutProfileBar dsl={panel.session.dsl} />}
         <p className="wk-dsl">{panel.session.dsl}</p>
-        {matchEditor(panel.session, panel.day)}
-        {panel.session.status === "planned" && <><div className="wk-actions">{(["copy", "move", "edit"] as const).map(kind => <button key={kind} className={SECONDARY_BUTTON}
+        {panel.session.status !== "skipped" && <WorkoutPurpose item={panel.session} week={week} day={panel.day} templates={curated} science={science} />}
+        {writable && matchEditor(panel.session, panel.day)}
+        {writable && panel.session.status === "planned" && <><div className="wk-actions">{(["copy", "move", "edit"] as const).map(kind => <button key={kind} className={SECONDARY_BUTTON}
           onClick={() => open({ ...panel, kind }, kind === "copy" ? isoDayOffset(panel.day, 1) : panel.day)}>{t("planner."+kind)}</button>)}
           <button disabled={pending} className={SECONDARY_BUTTON} onClick={() => void run(async () => {
             const item = await apiRequest<LibraryItem>("/calendar/templates", { body: { name: panelTitle, sport: panel.session.sport, dsl: panel.session.dsl } });
@@ -890,7 +870,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
           })}>{t("planner.saveTemplate")}</button>
           <button className={SECONDARY_BUTTON} disabled={pending} onClick={() => open({ ...panel, kind: "remove" })}>{t("planner.removeSession")}</button></div>
         <WeekDeviceExport owner={week.role === "owner"} base={base+"/workouts/"+panel.session.id} version={panel.session.version}/></>}
-        <SessionFeedback path={base+"/workouts/"+panel.session.id+"/feedback"} athlete={week.role === "owner"}/></>}
+        {writable && <SessionFeedback path={base+"/workouts/"+panel.session.id+"/feedback"} athlete={week.role === "owner"}/>}</>}
       {panel.kind === "remove" && <>
         <p>{t("planner.removeQuestion", { date: formatDay(panel.day, { day: "numeric", month: "long", year: "numeric" }) })}</p>
         <div className="wk-actions">
@@ -916,7 +896,7 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
           insert(entriesForTemplate(panel.item, target, templateChannel), target);
         }
       }}>
-        {panel.kind === "add" && panel.item.summary && <p className="wk-hint">{panel.item.summary}</p>}
+        {panel.kind === "add" && <WorkoutPurpose item={panel.item} week={week} day={target} science={science} />}
         {panel.kind === "add" && panel.item.brickSessions && panel.item.brickSessions.length > 0 && (
           <div className="mb-2 space-y-2">
             {panel.item.brickSessions.map((leg, idx) => {

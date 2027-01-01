@@ -141,6 +141,7 @@ function calendarWeek(day: string, planId: string | null) {
     plan: {
       id: planId || "plan-demo",
       name: "Demo season",
+      goal: "endurance",
       start: isoOffset(today, -30),
       end: isoOffset(today, 90),
     },
@@ -517,6 +518,10 @@ test.describe("smoke", () => {
       const workout = page.locator(".today-session-item").filter({ hasText: COPY[locale].workout }).first();
       await expect(workout).toBeVisible();
       await expect(workout).toContainText(COPY[locale].duration);
+      await workout.locator("summary").first().click();
+      await expect(workout.getByText(locale === "ru" ? "Зачем эта тренировка" : "Why this session matters")).toBeVisible();
+      await expect(workout.getByText(locale === "ru" ? /Неделя 5/ : /Week 5/)).toBeVisible();
+      await expect(workout.getByText(/Demo season/)).toBeVisible();
       expect(errors).toEqual([]);
     });
 

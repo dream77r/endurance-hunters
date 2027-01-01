@@ -255,6 +255,7 @@ def test_shared_demo_is_read_only(database: Engine, signup):
             window = guest.get("/api/v1/state-window", params={"date": day}).json()
             assert window["metrics"]["sleep_duration_minutes"]
             week = guest.get("/api/v1/calendar/week", params={"date": day}).json()
+            assert week["plan"]["goal"] == "endurance"
             assert any(d["planned"] for d in week["days"])
             assert guest.get("/api/v1/pods").json()[0]["members_count"] == 2
 

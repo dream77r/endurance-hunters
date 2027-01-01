@@ -30,6 +30,7 @@ it("opens the current season and displays a coach's scoped week", async () => {
   }));
   render(<CalendarAndNavigatorPage hasSession />);
   expect(await screen.findByText(/Park jog/)).toBeVisible();
+  expect(urls.filter(url => url.includes("/methodology/presets?"))).toHaveLength(1);
   expect(screen.getAllByRole("time")).toHaveLength(7);
   expect(screen.getByRole("option", { name: "Active" }).closest("select")).toHaveValue("season");
   fireEvent.change(screen.getByLabelText("Дневник атлета"), { target: { value: "a1" } });

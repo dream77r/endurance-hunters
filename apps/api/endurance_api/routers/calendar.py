@@ -301,6 +301,7 @@ def week(
             "start": plan.start_date,
             "end": plan.end_date,
             "experience": plan.experience,
+            "goal": plan.goal,
         } if plan else None,
         "role": role,
         "owner": owner,

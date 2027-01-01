@@ -5,6 +5,7 @@ import { isoDayOffset } from "./format";
 type Session = { sport: string; id: string; owner: string; plan_id: string; name: string; dsl: string; version: string };
 export type MorningSession = Session & {
   duration_sec?: number | null;
+  week?: Week;
   done?: boolean;
   matched_activity?: CalendarActivity | null;
   compliance?: WorkoutCompliance | null;
@@ -50,6 +51,7 @@ export async function morningSessions(date: string, timezone: string): Promise<M
     const done = !available(today, slot);
     return {
       ...session,
+      week: week ?? undefined,
       duration_sec: slot.duration_sec,
       done,
       matched_activity: matchedActivity,

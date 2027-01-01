@@ -33,6 +33,7 @@ class WorkoutTemplatePayload(TypedDict):
     category: TemplateCategory
     min_level: Experience
     title: str
+    alternate_title: str
     summary: str
     dsl: str
     duration_sec: int | None
@@ -994,6 +995,7 @@ def template_catalog(
                 "category": item.category,
                 "min_level": item.min_level,
                 "title": item.title.for_locale(locale),
+                "alternate_title": item.title.en if locale == "ru" else item.title.ru,
                 "summary": item.summary.for_locale(locale),
                 "dsl": item.dsl,
                 "duration_sec": total_duration,

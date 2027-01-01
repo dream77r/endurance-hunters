@@ -240,8 +240,8 @@ export function CalendarAndNavigatorPage({ hasSession, suggestion }: { hasSessio
   const planSettingsRef = useRef<HTMLDetailsElement>(null);
 
   const locale = i18n.language.startsWith("en") ? "en" : "ru";
-  const withLocale = (path: string) =>
-    `${path}${path.includes("?") ? "&" : "?"}locale=${locale}`;
+  const withLocale = useCallback((path: string) =>
+    `${path}${path.includes("?") ? "&" : "?"}locale=${locale}`, [locale]);
 
   useLayoutEffect(() => {
     setPreview(null);
