@@ -64,7 +64,7 @@ export type Week = {
   owner: string;
   role: string;
   days: Day[];
-  plan: { id: string; name: string; start?: string; end?: string; experience?: string } | null;
+  plan: { id: string; name: string; start?: string; end?: string; goal?: string; experience?: string } | null;
   blocks: { name: string; start: string; end: string }[];
 };
 type Athlete = { id: string; label: string; role: string };

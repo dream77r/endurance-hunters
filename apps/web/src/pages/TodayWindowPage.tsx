@@ -1,3 +1,5 @@
+import { useWorkoutLibrary } from "../useWorkoutLibrary";
+import { WorkoutPurpose } from "../components/WorkoutPurpose";
 import { TodayChallenges } from "./community/TodayChallenges";
 import { AchievementSummaryCard } from "../components/AchievementSummaryCard";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -55,6 +57,8 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
   const noData = t("common.noData");
   const demo = hasSession && isDemoSession();
   const day = todayIso();
+  const [showPurpose, setShowPurpose] = useState(false);
+  const { curated, science } = useWorkoutLibrary(showPurpose);
   const yesterday = isoDayOffset(day, -1);
   const [windowData, setWindowData] = useState<StateWindow | null>(null);
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -719,7 +723,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                   ? t(`today.complianceChannel_${view.comp.channel}`)
                   : null;
                 return (
-                  <details key={session.id} className="today-session-item" data-state={view.state}>
+                  <details key={session.id} onToggle={event => { if (event.currentTarget.open) setShowPurpose(true); }} className="today-session-item" data-state={view.state}>
                     <summary className="today-session-summary">
                       <span className="today-session-head">
                         <span className="today-session-title-col">
@@ -810,6 +814,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                     </summary>
                     <div className="today-session-body">
                       <p className="whitespace-pre-line text-sm text-[var(--eh-ink-2)] [overflow-wrap:anywhere]">{session.dsl}</p>
+                      <WorkoutPurpose item={session} day={day} week={session.week} templates={curated} science={science} />
                       <SessionFeedback
                         path={`/calendar/${session.owner}/plans/${session.plan_id}/workouts/${session.id}/feedback`}
                         athlete

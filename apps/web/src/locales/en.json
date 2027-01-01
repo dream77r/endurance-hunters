@@ -1,4 +1,80 @@
 {
+  "purpose": {
+    "bikeThreshold": "Practise holding power near threshold. On a long climb, this helps you pace the effort all the way to the top.",
+    "cyclingStudy": "A study of 35 cyclists compared 4 × 4, 4 × 8 and 4 × 16 minute sets. After seven weeks the eight-minute group improved most across three measures combined. The study did not test other interval combinations.",
+    "cyclingCitation": "Seiler et al., 2013 · PubMed",
+    "baseEndurance": "Regular sessions build endurance across this plan. Today the aim is to stay comfortable for the planned duration, even if you could go faster.",
+    "open": "Effort, form and research",
+    "long": "This is the longest session of the week. Pace yourself to keep a steady rhythm through the finish.",
+    "support": "Your week also includes higher intensity work. Keep this session easy to save energy for the fast efforts.",
+    "quality": "This session has harder efforts than your easy days this week. Compare how the work intervals and breaks feel.",
+    "baseSpeed": "Easy work builds volume between speed sessions.",
+    "speedEndurance": "These intervals help you sustain a consistent effort as the pace increases.",
+
+    "week": "Week {{number}}",
+    "volume": "{{minutes}} of {{total}} planned minutes this week",
+    "why": "Why this session matters",
+    "feel": "How it should feel",
+    "focus": "What to watch for",
+    "science": "Research",
+    "limit": "These studies cover training principles. Your plan sets the exact duration and number of repetitions.",
+    "source": "Source {{number}}",
+    "recovery": {
+      "why": "Keep moving between harder sessions while maintaining your weekly routine.",
+      "feel": "Very easy, with plenty in reserve.",
+      "focus": "Finish feeling fresh. Keep the effort low throughout."
+    },
+    "endurance": {
+      "why": "Practise holding a steady pace for longer with relaxed form.",
+      "feel": "Steady breathing and relaxed movement.",
+      "focus": "Compare the start and finish of the main set. Did your form and effort stay steady?"
+    },
+    "tempo": {
+      "why": "Practise holding a sustained effort above easy pace for longer stretches.",
+      "feel": "Deeper breathing, with a rhythm you can control.",
+      "focus": "Ease into the target pace and keep something in reserve for the finish."
+    },
+    "threshold": {
+      "why": "Practise steady work near threshold so you can hold your pace through the finish.",
+      "feel": "Hard but controlled.",
+      "focus": "Compare the first and last parts. Could you stay on target without surging?"
+    },
+    "vo2": {
+      "why": "Build the ability to repeat hard efforts with recovery in between.",
+      "feel": "Heavy breathing on each effort, easing during recovery.",
+      "focus": "Pace the whole set and watch your form on the last repeats."
+    },
+    "sprint": {
+      "why": "Practise quick, precise movements in short bursts.",
+      "feel": "A sharp acceleration followed by relaxation in the break.",
+      "focus": "Keep movements precise from the first repeat to the last."
+    },
+    "fast": {
+      "why": "The session includes fast efforts to practise keeping good form at speed.",
+      "feel": "Effort rises sharply on fast stretches and eases in the breaks.",
+      "focus": "Compare your form at the beginning and end of the set."
+    },
+    "strength": {
+      "why": "Build strength to hold your form under load.",
+      "feel": "The muscles are working, but movements stay precise.",
+      "focus": "Watch your range of motion and control each repetition."
+    },
+    "brick": {
+      "why": "Practise switching disciplines in one session.",
+      "feel": "It may take a little time to settle into the second discipline.",
+      "focus": "Note how long it takes to find your target rhythm after the transition."
+    },
+    "test": {
+      "why": "Get a benchmark for future training.",
+      "feel": "Follow the test protocol. Effort varies by stage.",
+      "focus": "Record the conditions so you can repeat the test in a similar setting."
+    },
+    "custom": {
+      "why": "There is no intensity zone we can identify with confidence. Check the session description for its purpose.",
+      "feel": "Check how you feel against the instructions and log your effort afterwards.",
+      "focus": "Compare the recording with the plan and note any adjustments."
+    }
+  },
   "medal": {
     "less": "under a metre",
     "rank0": "Common",

@@ -1,3 +1,4 @@
+import { WorkoutPurpose } from "../components/WorkoutPurpose";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -464,6 +465,10 @@ export function MethodologyCatalogue({
                           </p>
                         ) : null}
 
+                        <details className="text-sm">
+                          <summary className="cursor-pointer font-semibold">{t("purpose.open")}</summary>
+                          <WorkoutPurpose item={{ ...item, scienceIds: item.science_ids }} science={catalogue?.science} />
+                        </details>
                         {dslOpen && (
                           item.brick_sessions && item.brick_sessions.length > 0 ? (
                             <div className="space-y-1.5">
