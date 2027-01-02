@@ -7,6 +7,7 @@ import { saveSessionToken } from "../authSession";
 import i18n from "../i18n";
 import { isoDayOffset, todayIso } from "../format";
 import { TodayWindowPage } from "../pages/TodayWindowPage";
+import { MIXED_CYCLING_COMPLIANCE, MIXED_CYCLING_DSL } from "./mixedCyclingFixture";
 
 function openReadiness() {
   const toggle = document.querySelector<HTMLButtonElement>(".today-readiness-toggle");
@@ -964,10 +965,10 @@ describe("Today workout purpose", () => {
     fireEvent.click(within(hardCard).getByText("Threshold run"));
     const hardText = within(hardCard);
     expect(hardText.getByText(/Сегодня в плане интенсивная работа/)).toBeVisible();
-    expect(hardText.getByText(/Учимся держать ровное усилие/)).toBeVisible();
+    expect(hardText.getAllByText(/3 × \(8 мин Z4 \/ 3 мин Z1\)/).length).toBeGreaterThan(0);
     expect(hardText.getByText(/Связь с целью/).closest("p")).toHaveTextContent("Выносливость");
     expect(hardText.getByText(/55 мин из 100 мин/)).toBeVisible();
-    expect(easyText.queryByText(/Учимся держать ровное усилие/)).toBeNull();
+    expect(easyText.queryByText(/3 × \(8 мин Z4 \/ 3 мин Z1\)/)).toBeNull();
   });
 
   it("keeps the purpose and weekly role for a session moved to today", async () => {
@@ -978,7 +979,7 @@ describe("Today workout purpose", () => {
     const movedCard = card(0);
     fireEvent.click(within(movedCard).getByText("Tempo run"));
     const movedText = within(movedCard);
-    expect(movedText.getByText(/Учимся удерживать устойчивый темп/)).toBeVisible();
+    expect(movedText.getAllByText(/2 × \(10 мин Z3 \/ 5 мин Z1\)/).length).toBeGreaterThan(0);
     expect(movedText.getByText(/Роль в неделе/).closest("p")).toHaveTextContent("На эту неделю по плану только это занятие");
     expect(movedText.getByText(/Связь с целью/).closest("p")).toHaveTextContent("Скорость");
     expect(movedText.getByText(/60 мин из 60 мин/)).toBeVisible();
@@ -1089,4 +1090,87 @@ describe("Today workout purpose", () => {
     expect(document.getElementById(firstPanelId!)).toBeVisible();
     expect(document.getElementById(secondPanelId!)).not.toBeVisible();
   });
+});
+
+it("renders a completed non-demo mixed cycling workout with zones, watts and structured comments", async () => {
+  await i18n.changeLanguage("ru");
+  saveSessionToken("local-token", "local-user");
+  const today = todayIso();
+  const mixed = {
+    id: "mixed-cycling", sport: "cycling", owner: "local-user", plan_id: "p",
+    name: "Смешанная велосипедная тренировка", dsl: MIXED_CYCLING_DSL, version: "v1",
+  };
+  const weekBody = {
+    owner: "local-user", role: "owner",
+    plan: {
+      id: "p", name: "План на выносливость",
+      start: isoDayOffset(today, -7), end: isoDayOffset(today, 30), goal: "endurance",
+    },
+    blocks: [{ name: "База", start: isoDayOffset(today, -7), end: isoDayOffset(today, 30) }],
+    days: Array.from({ length: 7 }, (_, index) => {
+      const date = isoDayOffset(today, index - 3);
+      return {
+        date,
+        actual: date === today
+          ? [{ id: "a", name: "Смешанная велосипедная тренировка", sport: "bike", duration_sec: 8940, distance_m: 42000, time: "09:10" }]
+          : [],
+        planned: date === today
+          ? [{
+            ...mixed, duration_sec: 9000, status: "planned",
+            choice: { mode: "auto", revision: null, sport: "cycling" },
+          }]
+          : [],
+        matches: date === today
+          ? [{ workout_id: "mixed-cycling", activity_id: "a", compliance: MIXED_CYCLING_COMPLIANCE }]
+          : [],
+      };
+    }),
+  };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.includes("/state-window?")) return Response.json({
+      date: today, checkin: null, metrics: {}, baselines: {},
+      verdict: { code: "ready", intensity: "as_planned", reasons: [], signals_used: 0, score: 76 },
+      load: { day: { planned_seconds: 9000, actual_seconds: 8940 }, week: {} },
+      missing: [], freshness: { sleep: null, hrv: null, rhr: null },
+    });
+    if (url.includes("/calendar/sessions")) return Response.json([mixed]);
+    if (url.includes("/calendar/week")) return Response.json(weekBody);
+    if (url.endsWith("/plans")) return Response.json({ plans: [] });
+    if (url.includes("/activities")) return Response.json({ items: [] });
+    if (url.endsWith("/thresholds")) return Response.json({ thresholds: [] });
+    if (url.endsWith("/integrations/garmin/status")) return Response.json({});
+    if (url.includes("/methodology")) return Response.json({
+      locale: "ru",
+      axes: { season_structure: [], intensity_distribution: [], workout_focus: [] },
+      science: [], collections: [], templates: [],
+    });
+    if (url.endsWith("/athlete-facts")) return Response.json({ facts: [] });
+    if (url.includes("/social/cards")) return Response.json([]);
+    return Response.json({});
+  }));
+  try {
+    render(<TodayWindowPage hasSession />);
+    const name = await screen.findByText("Смешанная велосипедная тренировка");
+    expect(name).toBeVisible();
+    const chart = screen.getByRole("img", { name: /График нагрузки тренировки/ });
+    expect(chart.querySelectorAll(".today-load-seg[data-zone='2'][data-role='work']")).toHaveLength(2);
+    expect(chart.querySelectorAll(".today-load-seg[data-role='recovery'][data-zone='2']")).toHaveLength(0);
+    expect(chart).toHaveTextContent("91 мин · Z2");
+    expect(chart).toHaveTextContent("30 с · 215 Вт");
+    expect(chart).not.toHaveTextContent("отд");
+    fireEvent.click(name.closest("summary")!);
+    expect(await screen.findByText("Зачем эта тренировка")).toBeVisible();
+    expect(screen.getByText(/Интервалы разбивают нагрузку на измеримые отрезки/)).toBeVisible();
+    expect(screen.getByText(/Сумма шагов задания — 149 мин 30 с/)).toBeVisible();
+    expect(screen.getByText("План", { exact: true })).toBeVisible();
+    expect(screen.getByText("Результат", { exact: true })).toBeVisible();
+    expect(screen.getByText(/Средняя мощность в записи/)).toBeVisible();
+    expect(screen.queryByText("До тренировки")).toBeNull();
+    expect(screen.queryByText(/У занятия нет|Указаны в описании|Сверяйтесь|входит в недельный план/)).toBeNull();
+    expect(screen.queryByText(i18n.t("guest.readOnly"))).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    sessionStorage.clear();
+  }
 });

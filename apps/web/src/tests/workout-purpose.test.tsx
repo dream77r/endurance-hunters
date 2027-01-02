@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { WorkoutPurpose } from "../components/WorkoutPurpose";
 import i18n from "../i18n";
+import { MIXED_CYCLING_COMPLIANCE, MIXED_CYCLING_DSL } from "./mixedCyclingFixture";
 
 const day = "2027-01-09";
 const session = { id: "a", sport: "running", name: "Intervals", dsl: "4x (5m Z4 / 2m Z1)", duration_sec: 1680, version: "1", status: "planned" };
@@ -24,13 +25,14 @@ it("connects the session to the current block, goal and active week volume", () 
   expect(screen.queryByText(/Base/)).toBeNull();
   expect(screen.getByText("10 km · Скорость")).toBeVisible();
   expect(screen.getByText(/28 мин из 28/)).toBeVisible();
-  expect(screen.getByText(/вблизи порога/)).toBeVisible();
+  expect(screen.getByText(/измеримые отрезки/)).toBeVisible();
 });
 
-it("does not invent intensity or dates for a custom workout", async () => {
+it("explains a custom power workout from its targets without inventing a zone or dates", async () => {
   await i18n.changeLanguage("en");
   render(<WorkoutPurpose item={{...session, dsl: "30m 180W"}} />);
-  expect(screen.getByText(/no intensity zone/i)).toBeVisible();
+  expect(screen.getByText(/Continuous work of 30 min 180 W/i)).toBeVisible();
+  expect(screen.queryByText(/no intensity zone|described in the session instructions|check the session/i)).toBeNull();
   expect(screen.queryByText(/week 1/i)).toBeNull();
 });
 
@@ -179,19 +181,205 @@ it.each(["ru", "en"])("keeps a meaningful role for a single test and a single br
     .toHaveTextContent(lang === "ru" ? /Брик соединяет/ : /brick combines/i);
 });
 
+it.each(["ru", "en"])("describes a running pace workout without inventing a zone (%s)", async (lang) => {
+  await i18n.changeLanguage(lang);
+  render(<WorkoutPurpose item={{ ...session, sport: "running", dsl: "30m Pace 5:00/km" }} />);
+  const text = document.body.textContent ?? "";
+  expect(text).toContain(lang === "ru"
+    ? "Непрерывная работа 30 мин Pace 5:00/km"
+    : "Continuous work of 30 min Pace 5:00/km");
+  expect(text).toMatch(lang === "ru" ? /Выносливость к ровному темпу/ : /Sustained pace/);
+  expect(text).not.toMatch(/\bZ[1-5]\b/);
+});
+
+it("describes a swimming pace set from its targets without inventing zones", async () => {
+  await i18n.changeLanguage("ru");
+  render(<WorkoutPurpose item={{ ...session, sport: "swimming", dsl: "6x(100m Pace 2:00/100m / 20s rest)" }} />);
+  const text = document.body.textContent ?? "";
+  expect(text).toContain("Pace 2:00/100m");
+  expect(text).toContain("Скорость на отрезках");
+  expect(text).not.toMatch(/\bZ[1-5]\b/);
+});
+
+it("does not guess LT2 from the session name without a target zone", async () => {
+  await i18n.changeLanguage("ru");
+  render(<WorkoutPurpose item={{ ...session, name: "LT2 5x5", dsl: "30m 180W", sport: "cycling" }} />);
+  const text = document.body.textContent ?? "";
+  expect(text).toContain("180 Вт");
+  expect(text).toContain("Выносливость к ровной мощности");
+  expect(text).not.toMatch(/\bZ[1-5]\b|порог/i);
+});
+
+it("hides empty commentary for an unparsed custom workout", async () => {
+  await i18n.changeLanguage("ru");
+  render(<WorkoutPurpose item={{ ...session, sport: "cycling", dsl: "W28 Long 150min LT2" }} />);
+  expect(document.querySelector("dl")).toBeNull();
+  expect(document.body.textContent).not.toMatch(
+    /У занятия нет|Указаны в описании|Сверяйтесь|входит в недельный план/,
+  );
+});
+
+const mixedDay = day;
+const mixedItem = {
+  id: "mixed-cycling",
+  sport: "cycling",
+  name: "Смешанная велосипедная тренировка",
+  dsl: MIXED_CYCLING_DSL,
+  duration_sec: 9000,
+};
+function mixedWeek() {
+  const rows = weekDays([{ ...mixedItem, status: "planned" }]);
+  const extra: Record<string, number> = {
+    "2027-01-05": 7200,
+    "2027-01-06": 6000,
+    "2027-01-07": 7260,
+  };
+  return {
+    ...week,
+    plan: { ...week.plan, goal: "endurance" },
+    days: rows.map(row => {
+      const duration = extra[row.date];
+      return {
+        ...row,
+        planned: duration != null ? [{
+          ...mixedItem,
+          id: `mixed-extra-${row.date}`,
+          name: "Спокойная база",
+          dsl: "120m Z2",
+          duration_sec: duration,
+          status: "planned",
+        }] : row.planned,
+      };
+    }),
+  };
+}
+
+it("explains a mixed cycling workout from its structure before it is done", async () => {
+  await i18n.changeLanguage("ru");
+  render(<WorkoutPurpose item={mixedItem} day={mixedDay} week={mixedWeek()} />);
+  const text = document.body.textContent ?? "";
+  expect(text).toContain("Интервалы разбивают нагрузку на измеримые отрезки с паузами, а блок Z2 на 91 мин после них добавляет аэробный объём.");
+  expect(text).toContain("Аэробная выносливость, мощность на отрезках");
+  expect(text).toContain("До интервалов: 5 мин Z1, 10 мин Z2");
+  expect(text).toContain("3 × (30 с 215 Вт / 1 мин 130 Вт)");
+  expect(text).toContain("2 × (10 мин 210–220 Вт / 7 мин 140–145 Вт)");
+  expect(text).toContain("В блоке Z2 на 91 мин сохраняйте ровное усилие.");
+  expect(text).toContain("Ориентиры на отрезках: 30 с 215 Вт, 10 мин 210–220 Вт; в блоке Z2 на 91 мин сохраняйте ровное усилие.");
+  expect(text).toContain("150 мин из 491 мин в плане на неделю");
+  expect(text).toContain("Сумма шагов задания — 149 мин 30 с.");
+  expect(screen.getByText(/Роль в неделе/).closest("p"))
+    .toHaveTextContent("Сочетает аэробный блок Z2 и интервалы");
+  expect(text).toContain("Длинный аэробный блок строит базу, а интервалы добавляют устойчивость к усталости.");
+  expect(text).not.toContain("215 Вт · Z");
+  expect(text).not.toMatch(/У занятия нет|Указаны в описании|Сверяйтесь|входит в недельный план/);
+});
+
+it("separates plan and result for the completed mixed cycling workout without invented feelings", async () => {
+  await i18n.changeLanguage("ru");
+  render(<WorkoutPurpose
+    item={mixedItem}
+    day={mixedDay}
+    week={mixedWeek()}
+    done
+    compliance={MIXED_CYCLING_COMPLIANCE}
+  />);
+  const text = document.body.textContent ?? "";
+  expect(screen.getByText("План", { exact: true })).toBeVisible();
+  expect(screen.getByText("Результат", { exact: true })).toBeVisible();
+  expect(screen.queryByText("До тренировки")).toBeNull();
+  expect(screen.queryByText("Во время тренировки")).toBeNull();
+  expect(screen.queryByText("После тренировки")).toBeNull();
+  expect(text).toContain("По шагам: 5 мин Z1 → 10 мин Z2 → 3 × (30 с 215 Вт / 1 мин 130 Вт)");
+  expect(text).toContain("Сумма шагов — 149 мин 30 с; длительность в плане — 150 мин.");
+  expect(text).toContain("В записи 149 мин; по шагам плана 149 мин 30 с.");
+  expect(text).toContain("Интервалы: 10 из 10 в цели.");
+  expect(text).toContain("Совпадение с целью: 91% (мощность).");
+  expect(text).toContain("Средняя мощность в записи: 30 с 215 Вт — 214.3 Вт; 10 мин 210–220 Вт — 215 Вт.");
+  expect(text).toContain("Рабочие отрезки в цели; сверьте в записи ровный блок Z2 на 91 мин.");
+  expect(text).not.toMatch(/ощущ|прогресс|порог/i);
+  expect(text).not.toMatch(/У занятия нет|Указаны в описании|Сверяйтесь|входит в недельный план/);
+});
+
+it("provides the same completed-workout plan and result split in English", async () => {
+  await i18n.changeLanguage("en");
+  render(<WorkoutPurpose
+    item={{ ...mixedItem, name: "Mixed ride" }}
+    done
+    compliance={MIXED_CYCLING_COMPLIANCE}
+  />);
+  const text = document.body.textContent ?? "";
+  expect(screen.getByText("Plan", { exact: true })).toBeVisible();
+  expect(screen.getByText("Result", { exact: true })).toBeVisible();
+  expect(text).toContain("Recorded: 149 min; planned step total: 149 min 30 s.");
+  expect(text).toContain("Intervals: 10 of 10 on target.");
+  expect(text).toContain("Target match: 91% (power).");
+  expect(text).toContain("Average recorded power: 30 s 215 W — 214.3 W; 10 min 210–220 W — 215 W.");
+  expect(text).not.toMatch(/described in the session|check the session|part of the weekly plan/i);
+});
+
+it("keeps completed-workout commentary factual when step data is missing", async () => {
+  await i18n.changeLanguage("ru");
+  const compliance = {
+    ...MIXED_CYCLING_COMPLIANCE,
+    steps: MIXED_CYCLING_COMPLIANCE.steps.map(step => ({
+      ...step,
+      status: "no_data" as const,
+      in_target_pct: null,
+      step_score_pct: null,
+      mean_value: null,
+    })),
+  };
+  render(<WorkoutPurpose item={mixedItem} done compliance={compliance} />);
+  const text = document.body.textContent ?? "";
+  expect(text).toContain("В записи 149 мин; данных по шагам нет.");
+  expect(text).not.toContain("в цели");
+  expect(text).not.toContain("Средняя мощность");
+  expect(text).not.toMatch(/ощущ|прогресс|порог/i);
+});
+
+it("marks off-target steps in a completed workout without inventing feelings", async () => {
+  await i18n.changeLanguage("ru");
+  const compliance = {
+    ...MIXED_CYCLING_COMPLIANCE,
+    work_intervals_hit: 8,
+    work_intervals_partial: 1,
+    steps: MIXED_CYCLING_COMPLIANCE.steps.map((step, index) =>
+      index === 2 ? { ...step, status: "partial" as const } : step),
+  };
+  render(<WorkoutPurpose item={mixedItem} done compliance={compliance} />);
+  const text = document.body.textContent ?? "";
+  expect(text).toContain("Интервалы: 8 из 10 в цели. Частично: 1.");
+  expect(text).toContain("Проверьте в записи шаги вне цели: 30 с 215 Вт.");
+  expect(text).not.toMatch(/ощущ|прогресс|порог/i);
+});
+
+it("uses cycling thresholds for zones and keeps watts without thresholds", async () => {
+  await i18n.changeLanguage("ru");
+  const item = { ...session, sport: "cycling", dsl: "30m 215W", duration_sec: 1800 };
+  const { rerender } = render(<WorkoutPurpose item={item} thresholds={{ cycling_cp_watts: 240 }} />);
+  expect(screen.getByText(/Работа в Z3 на 30 мин/)).toBeVisible();
+  expect(screen.getAllByText(/215 Вт · Z3/).length).toBeGreaterThan(0);
+
+  rerender(<WorkoutPurpose item={item} thresholds={{}} />);
+  expect(screen.queryByText(/Z3/)).toBeNull();
+  expect(screen.queryByText(/215 Вт · Z3/)).toBeNull();
+  expect(screen.getAllByText(/215 Вт/).length).toBeGreaterThan(0);
+});
+
 it.each(["ru", "en"])("does not infer a lone session from an incomplete week (%s)", async (lang) => {
   await i18n.changeLanguage(lang);
   const plan = { ...week.plan, goal: undefined };
+  const roleLabel = lang === "ru" ? /Роль в неделе/ : /Role in the week/;
   const easy = { ...session, id: "easy", dsl: "45m Z2", duration_sec: 2700 };
   const partial = { ...week, plan, days: [{ date: day, actual: [], planned: [{ ...easy, status: "planned" }] }] };
   const first = render(<WorkoutPurpose item={easy} day={day} week={partial} />);
-  const preferred = () => screen.getByText(lang === "ru" ? /Роль в неделе/ : /Role in the week/).closest("p");
-  expect(preferred()).not.toHaveTextContent(lang === "ru" ? /только это занятие/ : /only session planned/);
-  expect(preferred()).toHaveTextContent(lang === "ru" ? /входит в недельный план/ : /part of the weekly plan/);
+  expect(screen.queryByText(roleLabel)).toBeNull();
+  expect(screen.queryByText(lang === "ru" ? /входит в недельный план/ : /part of the weekly plan/)).toBeNull();
   first.unmount();
   const strength = { ...session, id: "s", sport: "strength", name: "Strength", dsl: "3x8", duration_sec: 1800 };
   const partialStrength = { ...week, plan, days: [{ date: day, actual: [], planned: [{ ...strength, status: "planned" }] }] };
   render(<WorkoutPurpose item={strength} day={day} week={partialStrength} />);
+  const preferred = () => screen.getByText(roleLabel).closest("p");
   expect(preferred()).not.toHaveTextContent(lang === "ru" ? /дополняет занятия недели/ : /complements this week/);
   expect(preferred()).not.toHaveTextContent(lang === "ru" ? /только это занятие/ : /only session planned/);
   expect(preferred()).toHaveTextContent(lang === "ru" ? /развивает силу/ : /builds strength/);
