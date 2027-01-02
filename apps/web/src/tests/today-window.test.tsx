@@ -430,6 +430,59 @@ it("reloads saved measurements even when Garmin reports a partial rate limit", a
   }
 });
 
+it("recovers the Today plan when the release restart briefly drops state-window", async () => {
+  await i18n.changeLanguage("ru");
+  saveSessionToken("local-token", "local-user");
+  let attempts = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.includes("/state-window?")) {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response("<html>502 Bad Gateway</html>", {
+          status: 502,
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+      if (attempts === 2) throw new TypeError("Failed to fetch");
+      return Response.json({
+        date: todayIso(), checkin: null, metrics: {}, baselines: {},
+        verdict: { code: "ready", intensity: "as_planned", reasons: [], signals_used: 0 },
+        load: { day: {} },
+      });
+    }
+    if (attempts < 3) {
+      return new Response("<html>502 Bad Gateway</html>", {
+        status: 502,
+        headers: { "Content-Type": "text/html" },
+      });
+    }
+    if (url.includes("/calendar/sessions")) {
+      return Response.json([{
+        id: "w", plan_id: "p", owner: "local-user", name: "Easy run", dsl: "30m Z2", version: "v",
+      }]);
+    }
+    if (url.includes("/calendar/week")) {
+      return Response.json({ owner: "local-user", plan: { id: "p" }, blocks: [], days: [] });
+    }
+    if (url.endsWith("/plans")) return Response.json({ plans: [] });
+    if (url.includes("/activities")) return Response.json({ items: [] });
+    if (url.endsWith("/thresholds")) return Response.json({ thresholds: [] });
+    if (url.endsWith("/integrations/garmin/status")) return Response.json({});
+    return Response.json({});
+  }));
+  try {
+    render(<TodayWindowPage hasSession />);
+    expect(await screen.findByText("Easy run", {}, { timeout: 3000 })).toBeVisible();
+    expect(attempts).toBe(3);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Обновить данные" })).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    sessionStorage.clear();
+  }
+});
+
 describe("Morning availability", () => {
   const date = "2026-12-14", tomorrow = "2026-12-15", yesterday = "2026-12-13";
   const hard = { id: "h", owner: "a", plan_id: "p", name: "Intervals", duration_sec: 3600,
