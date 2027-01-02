@@ -1016,6 +1016,102 @@ describe("Today workout purpose", () => {
     expect(screen.queryByText(i18n.t("purpose.role"))).toBeNull();
   });
 
+  it("shows the planned structure before tap and reveals all stages and analysis with a clear button", async () => {
+    const run = { id: "w28", sport: "cycling", owner: "me", plan_id: "p", name: "W28 Long 150min LT2", dsl: "15m Z2\n5x (5m Z4 / 3m Z1)\n10m Z1", version: "v1" };
+    mockToday([run], week([{ ...run, duration_sec: 9000, status: "planned" }], "endurance"));
+    render(<TodayWindowPage hasSession />);
+    await screen.findByText("W28 Long 150min LT2");
+    const runCard = card(0);
+    const structure = runCard.querySelector(".today-structure") as HTMLElement;
+    expect(structure).not.toBeNull();
+    expect(structure).toHaveTextContent("15 мин Z2");
+    expect(structure).toHaveTextContent("5 × (5 мин Z4");
+    expect(structure).toHaveTextContent("3 мин Z1");
+    expect(structure).toHaveTextContent("Работа");
+    expect(structure).toHaveTextContent("Восстановление");
+    expect(structure).not.toHaveTextContent("LT2");
+    expect(structure).not.toHaveTextContent("150 мин");
+    expect(within(runCard).getByRole("img", { name: /План тренировки/ })).toBeVisible();
+    const toggle = within(runCard).getByRole("button", { name: "Показать этапы" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const bodyId = toggle.getAttribute("aria-controls");
+    expect(bodyId).toBeTruthy();
+    const body = document.getElementById(bodyId!);
+    expect(body).not.toBeNull();
+    expect(body).not.toBeVisible();
+    expect(within(runCard).getByText("Зачем эта тренировка")).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent("Скрыть этапы");
+    expect(body).toBeVisible();
+    expect(within(body!).getByText("Этапы плана")).toBeVisible();
+    const rows = within(body!).getByRole("list", { name: "Все этапы плана" }).querySelectorAll("li");
+    expect(rows).toHaveLength(12);
+    expect(rows[0].textContent).toContain("15 мин");
+    expect(rows[0].textContent).toContain("Z2");
+    expect(within(body!).getByText("Зачем эта тренировка")).toBeVisible();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveTextContent("Показать этапы");
+    expect(body).not.toBeVisible();
+  });
+
+  it("shows English stage controls without guessing a zone from an unknown target", async () => {
+    await i18n.changeLanguage("en");
+    const ride = { id: "lt2", sport: "cycling", owner: "me", plan_id: "p", name: "W28 Long 150min LT2", dsl: "150m LT2", version: "v1" };
+    mockToday([ride], week([{ ...ride, duration_sec: 9000, status: "planned" }], "endurance"));
+    render(<TodayWindowPage hasSession />);
+    await screen.findByText("W28 Long 150min LT2");
+    const rideCard = card(0);
+    const structure = rideCard.querySelector(".today-structure") as HTMLElement;
+    expect(structure).toHaveTextContent("2 h 30 min");
+    expect(structure).toHaveTextContent("LT2");
+    expect(structure).toHaveTextContent("Target from the plan");
+    expect(structure).not.toHaveTextContent("Z2");
+    expect(within(rideCard).getByRole("img", { name: /Workout plan/ })).toBeVisible();
+    const toggle = within(rideCard).getByRole("button", { name: "Show stages" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent("Hide stages");
+    expect(within(rideCard).getByRole("list", { name: "All plan stages" })).toBeVisible();
+    expect(within(rideCard).getByText("Work")).toBeVisible();
+  });
+
+  it("handles missing and partial plan text without inventing stages and keeps two cards independent", async () => {
+    const empty = { id: "empty", sport: "cycling", owner: "me", plan_id: "p", name: "W28 Long 150min LT2", dsl: "", version: "v1" };
+    const partial = { id: "partial", sport: "running", owner: "me", plan_id: "p", name: "Partial plan", dsl: "30m Z2\nnot a step", version: "v1" };
+    mockToday([empty, partial], week([
+      { ...empty, duration_sec: 9000, status: "planned" },
+      { ...partial, duration_sec: 1800, status: "planned" },
+    ], "endurance"));
+    render(<TodayWindowPage hasSession />);
+    await screen.findByText("Partial plan");
+    const emptyCard = card(0);
+    const partialCard = card(1);
+    const emptyStructure = emptyCard.querySelector(".today-structure") as HTMLElement;
+    expect(emptyStructure).toHaveTextContent("В плане тренировки нет структуры этапов.");
+    expect(emptyStructure).not.toHaveTextContent("150 мин");
+    expect(emptyStructure).not.toHaveTextContent("LT2");
+    const partialStructure = partialCard.querySelector(".today-structure") as HTMLElement;
+    expect(partialStructure).toHaveTextContent("30 мин Z2");
+    expect(partialStructure).toHaveTextContent("Часть плана не распознана");
+    expect(partialStructure).not.toHaveTextContent("Z2\nnot a step");
+    const firstToggle = within(emptyCard).getByRole("button", { name: "Показать этапы" });
+    const secondToggle = within(partialCard).getByRole("button", { name: "Показать этапы" });
+    expect(firstToggle.getAttribute("aria-controls")).not.toBe(secondToggle.getAttribute("aria-controls"));
+    fireEvent.click(secondToggle);
+    expect(secondToggle).toHaveAttribute("aria-expanded", "true");
+    expect(firstToggle).toHaveAttribute("aria-expanded", "false");
+    expect(secondToggle).toBeVisible();
+    const partialBody = document.getElementById(secondToggle.getAttribute("aria-controls")!);
+    expect(partialBody).toBeVisible();
+    expect(within(partialBody!).getByRole("list", { name: "Все этапы плана" }).querySelectorAll("li")).toHaveLength(1);
+    fireEvent.click(firstToggle);
+    const emptyBody = document.getElementById(firstToggle.getAttribute("aria-controls")!);
+    expect(emptyBody).toBeVisible();
+    expect(within(emptyBody!).getByText("В плане тренировки нет структуры этапов.")).toBeVisible();
+    expect(within(emptyBody!).getByText(/нет данных/)).toBeVisible();
+  });
+
   it("opens research inside a Today workout without nested details", async () => {
     const run = { id: "run", sport: "running", owner: "me", plan_id: "p", name: "Threshold run", dsl: "3x (8m Z4 / 3m Z1)", version: "v1" };
     mockToday([run], week([{ ...run, duration_sec: 2100, status: "planned" }], "speed"), {

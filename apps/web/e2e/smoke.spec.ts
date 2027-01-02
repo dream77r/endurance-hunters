@@ -518,7 +518,15 @@ test.describe("smoke", () => {
       const workout = page.locator(".today-session-item").filter({ hasText: COPY[locale].workout }).first();
       await expect(workout).toBeVisible();
       await expect(workout).toContainText(COPY[locale].duration);
-      await workout.locator("summary").first().click();
+      await expect(workout.getByText(locale === "ru" ? "План тренировки" : "Workout plan")).toBeVisible();
+      await expect(workout.getByRole("img", { name: locale === "ru" ? /План тренировки/ : /Workout plan/ })).toBeVisible();
+      const stagesToggle = workout.locator("button.today-session-toggle");
+      await expect(stagesToggle).toContainText(locale === "ru" ? "Показать этапы" : "Show stages");
+      await expect(stagesToggle).toHaveAttribute("aria-expanded", "false");
+      await expect(workout.getByText(locale === "ru" ? "Зачем эта тренировка" : "Why this session matters")).not.toBeVisible();
+      await stagesToggle.click();
+      await expect(stagesToggle).toHaveAttribute("aria-expanded", "true");
+      await expect(stagesToggle).toContainText(locale === "ru" ? "Скрыть этапы" : "Hide stages");
       await expect(workout.getByText(locale === "ru" ? "Зачем эта тренировка" : "Why this session matters")).toBeVisible();
       for (const label of locale === "ru"
         ? ["Что развивает", "До тренировки", "Во время тренировки", "После тренировки", "На что обратить внимание"]
@@ -640,8 +648,8 @@ test.describe("smoke", () => {
       await openDemo(page, locale);
       const cards = page.locator(".today-session-item");
       await expect(cards).toHaveCount(2);
-      await cards.nth(0).locator("summary").first().click();
-      await cards.nth(1).locator("summary").first().click();
+      await cards.nth(0).getByRole("button", { name: locale === "ru" ? "Показать этапы" : "Show stages" }).click();
+      await cards.nth(1).getByRole("button", { name: locale === "ru" ? "Показать этапы" : "Show stages" }).click();
       await expect(cards.nth(0).getByText(locale === "ru" ? "Спокойный бег" : "Easy running")).toBeVisible();
       await expect(cards.nth(1).getByText(locale === "ru" ? "Контроль порога" : "Threshold control")).toBeVisible();
       const first = cards.nth(0).getByRole("button", { name: locale === "ru" ? "Исследования" : "Research" });
