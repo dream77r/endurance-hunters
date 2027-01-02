@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { onRovingTabKeyDown, rovingTabIndex } from "../lib/rovingTabs";
 import { Link } from "../router";
 import { useTranslation } from "react-i18next";
 
@@ -638,8 +639,10 @@ export function SettingsIntegrationsPage({
               type="button"
               role="tab"
               aria-selected={activeTab === item.id}
+              tabIndex={rovingTabIndex(activeTab === item.id)}
               className={`settings-nav-btn${activeTab === item.id ? " is-active" : ""}`}
               onClick={() => selectSection(sections[item.id])}
+              onKeyDown={onRovingTabKeyDown}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d={TAB_ICONS[item.id]} />
@@ -665,8 +668,10 @@ export function SettingsIntegrationsPage({
                     type="button"
                     role="tab"
                     aria-selected={deviceSource === tile.id}
+                    tabIndex={rovingTabIndex(deviceSource === tile.id)}
                     className={`settings-source-tile${deviceSource === tile.id ? " is-active" : ""}`}
                     onClick={() => selectSection(devices[tile.id])}
+                    onKeyDown={onRovingTabKeyDown}
                   >
                     <span className="settings-source-icon" aria-hidden="true">
                       <svg viewBox="0 0 24 24"><path d={SOURCE_ICONS[tile.id]} /></svg>
@@ -869,8 +874,10 @@ export function SettingsIntegrationsPage({
                     type="button"
                     role="tab"
                     aria-selected={aiSubTab === "builtin"}
+                    tabIndex={rovingTabIndex(aiSubTab === "builtin")}
                     className={aiSubTab === "builtin" ? "stats-seg active" : "stats-seg"}
                     onClick={() => selectSection(ai.builtin)}
+                    onKeyDown={onRovingTabKeyDown}
                   >
                     {t("settings.aiSubTabBuiltin")}
                   </button>
@@ -878,8 +885,10 @@ export function SettingsIntegrationsPage({
                     type="button"
                     role="tab"
                     aria-selected={aiSubTab === "external"}
+                    tabIndex={rovingTabIndex(aiSubTab === "external")}
                     className={aiSubTab === "external" ? "stats-seg active" : "stats-seg"}
                     onClick={() => selectSection(ai.external)}
+                    onKeyDown={onRovingTabKeyDown}
                   >
                     {t("settings.aiSubTabExternal")}
                   </button>
@@ -887,8 +896,10 @@ export function SettingsIntegrationsPage({
                     type="button"
                     role="tab"
                     aria-selected={aiSubTab === "facts"}
+                    tabIndex={rovingTabIndex(aiSubTab === "facts")}
                     className={aiSubTab === "facts" ? "stats-seg active" : "stats-seg"}
                     onClick={() => selectSection(ai.facts)}
+                    onKeyDown={onRovingTabKeyDown}
                   >
                     {t("settings.factsTitle")}
                     {activeFactsCount > 0 ? ` (${activeFactsCount})` : ""}
@@ -1117,8 +1128,10 @@ export function SettingsIntegrationsPage({
                     type="button"
                     role="tab"
                     aria-selected={systemSubTab === "priority"}
+                    tabIndex={rovingTabIndex(systemSubTab === "priority")}
                     className={systemSubTab === "priority" ? "stats-seg active" : "stats-seg"}
                     onClick={() => selectSection(system.priority)}
+                    onKeyDown={onRovingTabKeyDown}
                   >
                     {t("settings.sysTabPriority")}
                   </button>
@@ -1126,8 +1139,10 @@ export function SettingsIntegrationsPage({
                     type="button"
                     role="tab"
                     aria-selected={systemSubTab === "tokens"}
+                    tabIndex={rovingTabIndex(systemSubTab === "tokens")}
                     className={systemSubTab === "tokens" ? "stats-seg active" : "stats-seg"}
                     onClick={() => selectSection(system.tokens)}
+                    onKeyDown={onRovingTabKeyDown}
                   >
                     {t("settings.tokensTitle")}
                     {tokens.length > 0 ? ` (${tokens.length})` : ""}
@@ -1136,8 +1151,10 @@ export function SettingsIntegrationsPage({
                     type="button"
                     role="tab"
                     aria-selected={systemSubTab === "history"}
+                    tabIndex={rovingTabIndex(systemSubTab === "history")}
                     className={systemSubTab === "history" ? "stats-seg active" : "stats-seg"}
                     onClick={() => selectSection(system.history)}
+                    onKeyDown={onRovingTabKeyDown}
                   >
                     {t("settings.activitiesTitle")}
                   </button>

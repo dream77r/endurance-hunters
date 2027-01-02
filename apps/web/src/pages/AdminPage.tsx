@@ -10,6 +10,7 @@ import {
   type AiCoachProvider,
 } from "../api";
 import { AdminFeedbackSection } from "../components/AdminFeedbackSection";
+import { onRovingTabKeyDown, rovingTabIndex } from "../lib/rovingTabs";
 import { Link } from "../router";
 import {
   CARD,
@@ -331,8 +332,10 @@ export function AdminPage({
                 type="button"
                 role="tab"
                 aria-selected={tab === key}
+                tabIndex={rovingTabIndex(tab === key)}
                 className={tab === key ? "font-semibold !text-[var(--eh-ink)] border-b-2 border-[var(--eh-salmon)]" : ""}
                 onClick={() => setTab(key)}
+                onKeyDown={onRovingTabKeyDown}
               >
                 {t(labelKey)}
               </button>

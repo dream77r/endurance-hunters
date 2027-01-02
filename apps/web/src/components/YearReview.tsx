@@ -17,12 +17,30 @@ type Comparison = { rarity?: Record<string, number> };
 export function YearReview({ rarity }: Comparison) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const year = new Date().getFullYear();
   return <section className="my-3 overflow-hidden rounded-2xl border border-[var(--eh-border)]">
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-      className="flex w-full items-center justify-between gap-4 bg-linear-to-r from-[#171833] via-[#472755] to-[#ae3b43] px-5 py-4 text-left text-white">
-      <span><strong className="text-lg">{t("year.open")}</strong>
-        <span className="block text-xs text-orange-100">{t("year.sub")}</span></span>
-      <span aria-hidden="true" className="text-2xl">{open ? "−" : "↗"}</span>
+      className="year-banner-button">
+      <svg className="year-banner-art" viewBox="0 0 850 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="year-ridge" x1="0" y1="0" x2="1" y2="0">
+            <stop stopColor="#292042" />
+            <stop offset="1" stopColor="#de6963" />
+          </linearGradient>
+        </defs>
+        <circle className="year-art-sun" cx="648" cy="69" r="49" />
+        <path className="year-art-ridge" fill="url(#year-ridge)" d="M0 138L180 93 270 110 349 66 380 84 458 44 540 99 590 77 640 106 760 57 850 91V150H0Z" />
+        <path className="year-art-mid" d="M80 150L205 118 300 130 421 86 484 100 557 35 620 79 687 109 742 87 850 114V150Z" />
+        <path className="year-art-light" d="M557 35L620 79 601 74 570 55 575 68 546 50 521 71Z" />
+        <path className="year-art-front" d="M139 150L296 110 360 138 496 89 517 110 554 98 592 121 655 94 701 108 804 61 850 98V150Z" />
+        <path className="year-art-line" d="M210 147L296 110 360 138 496 89 517 110 554 98 592 121 655 94 701 108 804 61" strokeWidth="2" fill="none" />
+      </svg>
+      <span className="year-banner-copy">
+        <span className="year-banner-kicker">{t("year.kicker", { year })}</span>
+        <strong>{t("year.open")}</strong>
+        <span>{t("year.sub")}</span>
+      </span>
+      <span className="year-banner-arrow" aria-hidden="true">{open ? "−" : "↗"}</span>
     </button>
     {open && <History rarity={rarity} />}
   </section>;

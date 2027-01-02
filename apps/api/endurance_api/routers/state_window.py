@@ -117,6 +117,14 @@ class StateWindowOut(BaseModel):
     freshness: dict[str, service.MeasurementSource | None] | None = None
 
 
+class RecoveryDayOut(BaseModel):
+    date: date
+    sleep_minutes: float | None
+    hrv_ms: float | None
+    resting_hr: float | None
+    stress: float | None
+
+
 class PeriodRecoverySummaryOut(BaseModel):
     start: date
     end: date
@@ -150,6 +158,7 @@ class PeriodRecoverySummaryOut(BaseModel):
     planned_distance_m: float | None
     planned_sessions: int
     completed_planned_sessions: int
+    days: list[RecoveryDayOut] = Field(default_factory=list)
 
 
 def _checkin_out(row: SubjectiveCheckin) -> CheckinOut:
@@ -285,6 +294,16 @@ def read_recovery_summary(
         planned_distance_m=summary.planned_distance_m,
         planned_sessions=summary.planned_sessions,
         completed_planned_sessions=summary.completed_planned_sessions,
+        days=[
+            RecoveryDayOut(
+                date=day.date,
+                sleep_minutes=day.sleep_minutes,
+                hrv_ms=day.hrv_ms,
+                resting_hr=day.resting_hr,
+                stress=day.stress,
+            )
+            for day in summary.days
+        ],
     )
 
 

@@ -23,14 +23,14 @@ export function WorkoutsPage() {
     return (length === "all" || length === group) && (level === "all" || level === ride.level);
   });
   return (
-    <main className={PAGE + " space-y-6"}>
-      <header className="max-w-2xl space-y-2">
+    <main className={PAGE + " workout-shell"}>
+      <header className="workout-hero">
         <h1>{t("workouts.heading")}</h1>
         <p className={BODY}>{t("workouts.intro")}</p>
         <p className={MUTED}>{t("workouts.guide")}</p>
         <a className={PRIMARY_BUTTON} href={editor}>{t("workouts.build")}</a>
       </header>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="workout-filters">
         <label className={LABEL + " grow"}>{t("workouts.filterTime")}
           <select className={INPUT + " mt-1"} value={length} onChange={e => setLength(e.target.value)}>
             {["all", "short", "medium", "long"].map(key =>
@@ -57,7 +57,7 @@ export function WorkoutsPage() {
           const title = t(`workouts.${id}.title`);
           const labels = steps.map(([minutes, percent]) => t("workouts.step", { minutes, percent }));
           return (
-            <article id={id} key={id} className={CARD + " flex flex-col gap-3"}>
+            <article id={id} key={id} className={CARD + " workout-card flex flex-col gap-3"}>
               <header className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className={SECTION_TITLE}>{title}</h3>
                 <span className={BODY}>{t("workouts." + ride.level)}</span>
@@ -87,7 +87,7 @@ export function WorkoutsPage() {
           );
         })}
       </div>
-      <section className={CARD + " space-y-3"}>
+      <section className={CARD + " workout-guide space-y-3"}>
         <h3 className={SECTION_TITLE}>{t("workouts.import")}</h3>
         {guides.map(([name, key, url]) => (
           <p key={key} className={BODY}>

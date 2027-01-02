@@ -44,6 +44,7 @@ import { ChartFrame, MultiLineChart, RouteMap, ZoneBars } from "../components/ch
 import { TrainingLoadChart, type DailyLoadPoint } from "../components/TrainingLoadChart";
 import { isDemoSession } from "../authSession";
 import { formatDistance, formatPace, journalDate, journalDuration, todayIso } from "../format";
+import { onRovingTabKeyDown, rovingTabIndex } from "../lib/rovingTabs";
 import { Link, navigate } from "../router";
 import { INPUT, MUTED, SECONDARY_BUTTON } from "../styles";
 
@@ -343,8 +344,10 @@ export function ProAnalyticsPage({
               type="button"
               role="tab"
               aria-selected={tab === "summary"}
+              tabIndex={rovingTabIndex(tab === "summary")}
               className={tab === "summary" ? "stats-tab active" : "stats-tab"}
               onClick={() => switchTab("summary")}
+              onKeyDown={onRovingTabKeyDown}
             >
               {t("stats.tabSummary")}
             </button>
@@ -352,8 +355,10 @@ export function ProAnalyticsPage({
               type="button"
               role="tab"
               aria-selected={tab === "analytics"}
+              tabIndex={rovingTabIndex(tab === "analytics")}
               className={tab === "analytics" ? "stats-tab active" : "stats-tab"}
               onClick={() => switchTab("analytics")}
+              onKeyDown={onRovingTabKeyDown}
             >
               {t("stats.tabPro")}
             </button>
@@ -361,8 +366,10 @@ export function ProAnalyticsPage({
               type="button"
               role="tab"
               aria-selected={tab === "session"}
+              tabIndex={rovingTabIndex(tab === "session")}
               className={tab === "session" ? "stats-tab active" : "stats-tab"}
               onClick={() => switchTab("session")}
+              onKeyDown={onRovingTabKeyDown}
             >
               {t("stats.tabSession")}
             </button>
@@ -374,7 +381,6 @@ export function ProAnalyticsPage({
       {hasSession && !loaded && <p role="status">{t("common.loading")}</p>}
       {(failed || resultFailed) && <p className={MUTED} role="alert">{t("common.error")}</p>}
 
-      {hasSession && tab === "summary" && <YearReview />}
       {hasSession && tab === "summary" && (
         <PeriodStatsView
           activities={activities}
@@ -382,6 +388,7 @@ export function ProAnalyticsPage({
           today={today}
           locale={locale}
           hasSession={hasSession}
+          banner={<YearReview />}
         />
       )}
 
