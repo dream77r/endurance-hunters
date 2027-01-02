@@ -21,10 +21,13 @@ export type LoadTarget = {
   raw: string;
   kind: "rest" | "open" | "zone" | "percent" | "power" | "pace" | "hr" | "css" | "unknown";
   zone: LoadZone | null;
+  paceSecKm?: number | null;
+  paceSec100m?: number | null;
 };
 
 export type LoadSegment = {
-  durationSec: number;
+  durationSec: number | null;
+  distanceM: number | null;
   zone: LoadZone | null;
   recovery: boolean;
   targetRaw: string;
@@ -43,24 +46,29 @@ type LoadStage = {
   children?: LoadStage[];
 };
 
-const ZONE_RE = /\bZ([1-5])\b/i;
 const REPEAT_RE = /^(\d+)\s*[x×х]\s*\((.*)\)$/i;
 const QUANTITY_RE = /^(\d+(?:\.\d+)?)\s*(s|min|meters|m|h|km)\b\s*(.*)$/i;
-const PERCENT_RE = /(\d+(?:\.\d+)?)\s*%\s*(FTP|CP|LTHR)\b/i;
-const POWER_RANGE_RE = /(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)\s*(?:W|WATTS)\b/i;
-const POWER_RE = /(\d+(?:\.\d+)?)\s*(?:W|WATTS)\b/i;
-const HR_RANGE_RE = /(?:HR\s*)?(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)\s*(?:BPM)?/i;
-const HR_RE = /(?:HR\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*BPM)\b/i;
-const PACE_RANGE_RE = /(?:PACE\s+)?(\d+):([0-5]\d)\s*[-–—]\s*(\d+):([0-5]\d)\s*\/\s*(KM|100M)\b/i;
-const PACE_RE = /(?:PACE\s+)?(\d+):([0-5]\d)\s*\/\s*(KM|100M)\b/i;
-const CSS_RE = /\bCSS(?:\s*([+-])\s*(\d+)\s*S?)?\b/i;
-
 const POWER_BOUNDS = [0.55, 0.75, 0.90, 1.05];
 const HR_LTHR_BOUNDS = [0.81, 0.89, 0.94, 1.00];
 const HR_MAX_BOUNDS = [0.68, 0.78, 0.87, 0.93];
 const PACE_BOUNDS = [0.78, 0.88, 0.95, 1.03];
+const RUNNING_ZONE_FRACTIONS: Record<LoadZone, number> = { 1: 0.70, 2: 0.84, 3: 0.92, 4: 0.98, 5: 1.10 };
+const SWIMMING_ZONE_FRACTIONS: Record<LoadZone, number> = { 1: 0.78, 2: 0.86, 3: 0.92, 4: 1.00, 5: 1.12 };
 
-function splitTopLevel(text: string): string[] {
+const ZONE_TOKEN_RE = /^Z([1-5])$/;
+const HR_ZONE_TOKEN_RE = /^HR\s*Z([1-5])$/;
+const PACE_ZONE_TOKEN_RE = /^PACE\s*Z([1-5])$/;
+const POWER_PERCENT_TOKEN_RE = /^(\d+(?:\.\d+)?)%\s*(FTP|CP)$/;
+const LTHR_PERCENT_TOKEN_RE = /^(\d+(?:\.\d+)?)%\s*LTHR$/;
+const POWER_RANGE_TOKEN_RE = /^(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)\s*(?:W|WATTS|ВТ)$/;
+const POWER_TOKEN_RE = /^(\d+(?:\.\d+)?)\s*(?:W|WATTS|ВТ)$/;
+const PACE_RANGE_TOKEN_RE = /^(?:PACE\s+)?(\d+):([0-5]\d)\s*[-–—]\s*(\d+):([0-5]\d)\s*\/\s*(KM|100M)$/;
+const PACE_TOKEN_RE = /^(?:PACE\s+)?(\d+):([0-5]\d)\s*\/\s*(KM|100M)$/;
+const HR_RANGE_TOKEN_RE = /^(?:HR\s*(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)\s*BPM)$/;
+const HR_TOKEN_RE = /^(?:HR\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*BPM)$/;
+const CSS_TOKEN_RE = /^CSS(?:\s*([+-])\s*(\d+)\s*S?)?$/;
+
+function splitTopLevel(text: string, delimiter: string): string[] {
   const parts: string[] = [];
   let depth = 0;
   let start = 0;
@@ -68,12 +76,14 @@ function splitTopLevel(text: string): string[] {
     const character = text[index];
     if (character === "(") depth += 1;
     else if (character === ")") depth -= 1;
-    else if (character === "/" && depth === 0) {
-      const following = text.slice(index + 1).trimStart();
-      const before = text.slice(start, index);
-      if (/^100m\b/i.test(following) && /\d+:\d{2}\s*$/.test(before)) continue;
-      if (!/^\d/.test(following)) continue;
-      parts.push(before.trim());
+    else if (character === delimiter && depth === 0) {
+      if (delimiter === "/") {
+        const following = text.slice(index + 1).trimStart();
+        const before = text.slice(start, index);
+        if (/^100m\b/i.test(following) && /\d+:\d{2}\s*$/.test(before)) continue;
+        if (!/^\d/.test(following)) continue;
+      }
+      parts.push(text.slice(start, index).trim());
       start = index + 1;
     }
   }
@@ -107,9 +117,8 @@ function powerReference(thresholds: LoadThresholds, sport: string): number | nul
   return thresholds.cycling_cp_watts ?? thresholds.ftp_watts ?? null;
 }
 
-function paceZoneSec(targetPace: number, thresholdPace: number): LoadZone | null {
+function paceToZone(targetPace: number, thresholdPace: number): LoadZone | null {
   if (!(targetPace > 0) || !(thresholdPace > 0)) return null;
-  // Threshold speed divided by target speed = threshold pace / target pace.
   return zoneFromRatio(thresholdPace / targetPace, PACE_BOUNDS);
 }
 
@@ -123,94 +132,171 @@ export function parseLoadTarget(
   const lower = trimmed.toLowerCase();
   if (lower === "rest") return { raw: trimmed, kind: "rest", zone: null };
   if (lower === "open") return { raw: trimmed, kind: "open", zone: null };
-  const zone = ZONE_RE.exec(trimmed);
-  if (zone) return { raw: trimmed, kind: "zone", zone: Number(zone[1]) as LoadZone };
 
-  const percent = PERCENT_RE.exec(trimmed);
-  if (percent) {
-    const value = Number(percent[1]);
-    const basis = percent[2].toUpperCase();
-    const bounds = basis === "LTHR" ? HR_LTHR_BOUNDS.map(item => item * 100) : POWER_BOUNDS.map(item => item * 100);
-    return { raw: trimmed, kind: "percent", zone: zoneFromRatio(value, bounds) };
-  }
+  const upper = trimmed.toUpperCase();
+  const tokens = CSS_TOKEN_RE.test(upper) ? [trimmed] : splitTopLevel(trimmed, "+");
+  let zoneToken: LoadZone | null = null;
+  let hrZone: LoadZone | null = null;
+  let paceZone: LoadZone | null = null;
+  let powerFraction: number | null = null;
+  let lthrFraction: number | null = null;
+  let powerWatts: number | null = null;
+  let hrBpm: number | null = null;
+  let hrRange: [number, number] | null = null;
+  let paceSecKm: number | null = null;
+  let paceSec100m: number | null = null;
+  let cssTarget = false;
+  let cssOffsetSec: number | null = null;
+  let hasPower = false;
+  let hasPace = false;
+  let hasHr = false;
 
-  const css = CSS_RE.exec(trimmed);
-  if (css) {
-    const cssSpeed = thresholds.css_mps;
-    if (sport === "swimming" && cssSpeed && cssSpeed > 0) {
-      const cssPace = 100 / cssSpeed;
-      const offset = css[2] ? Number(css[2]) * (css[1] === "-" ? -1 : 1) : 0;
-      return { raw: trimmed, kind: "css", zone: paceZoneSec(cssPace + offset, cssPace) };
+  for (const rawToken of tokens) {
+    const token = rawToken.trim().toUpperCase();
+    if (!token) return { raw: trimmed, kind: "unknown", zone: null };
+    let match: RegExpExecArray | null;
+    if ((match = ZONE_TOKEN_RE.exec(token))) {
+      zoneToken = Number(match[1]) as LoadZone;
+      continue;
     }
-    return { raw: trimmed, kind: "css", zone: null };
-  }
-
-  const paceRange = PACE_RANGE_RE.exec(trimmed);
-  if (paceRange) {
-    const unit = paceRange[5].toUpperCase();
-    const first = Number(paceRange[1]) * 60 + Number(paceRange[2]);
-    const second = Number(paceRange[3]) * 60 + Number(paceRange[4]);
-    const target = (first + second) / 2;
-    const reference = unit === "100M"
-      ? (sport === "swimming" && thresholds.css_mps ? 100 / thresholds.css_mps : null)
-      : (sport === "running" ? thresholds.threshold_pace_sec_km ?? null : null);
-    return {
-      raw: trimmed, kind: "pace",
-      zone: reference != null ? paceZoneSec(target, reference) : null,
-    };
-  }
-  const pace = PACE_RE.exec(trimmed);
-  if (pace) {
-    const unit = pace[3].toUpperCase();
-    const target = Number(pace[1]) * 60 + Number(pace[2]);
-    const reference = unit === "100M"
-      ? (sport === "swimming" && thresholds.css_mps ? 100 / thresholds.css_mps : null)
-      : (sport === "running" ? thresholds.threshold_pace_sec_km ?? null : null);
-    return {
-      raw: trimmed, kind: "pace",
-      zone: reference != null ? paceZoneSec(target, reference) : null,
-    };
-  }
-
-  const powerRange = POWER_RANGE_RE.exec(trimmed);
-  if (powerRange) {
-    const watts = (Number(powerRange[1]) + Number(powerRange[2])) / 2;
-    const reference = powerReference(thresholds, sport);
-    return {
-      raw: trimmed, kind: "power",
-      zone: reference && reference > 0 ? zoneFromRatio(watts / reference, POWER_BOUNDS) : null,
-    };
-  }
-  const power = POWER_RE.exec(trimmed);
-  if (power) {
-    const watts = Number(power[1]);
-    const reference = powerReference(thresholds, sport);
-    return {
-      raw: trimmed, kind: "power",
-      zone: reference && reference > 0 ? zoneFromRatio(watts / reference, POWER_BOUNDS) : null,
-    };
-  }
-
-  const hrRange = HR_RANGE_RE.exec(trimmed);
-  const hr = HR_RE.exec(trimmed);
-  if (hrRange || hr) {
-    const bpm = hrRange
-      ? (Number(hrRange[1]) + Number(hrRange[2])) / 2
-      : Number(hr?.[1] ?? hr?.[2]);
-    const lthr = sportThreshold(thresholds, sport, "threshold_hr");
-    if (lthr && lthr > 0) {
-      return { raw: trimmed, kind: "hr", zone: zoneFromRatio(bpm / lthr, HR_LTHR_BOUNDS) };
+    if ((match = HR_ZONE_TOKEN_RE.exec(token))) {
+      hrZone = Number(match[1]) as LoadZone;
+      hasHr = true;
+      continue;
     }
-    const maxHr = sportThreshold(thresholds, sport, "max_hr");
-    return {
-      raw: trimmed, kind: "hr",
-      zone: maxHr && maxHr > 0 ? zoneFromRatio(bpm / maxHr, HR_MAX_BOUNDS) : null,
-    };
+    if ((match = PACE_ZONE_TOKEN_RE.exec(token))) {
+      paceZone = Number(match[1]) as LoadZone;
+      hasPace = true;
+      continue;
+    }
+    if ((match = POWER_PERCENT_TOKEN_RE.exec(token))) {
+      powerFraction = Number(match[1]) / 100;
+      if (!Number.isFinite(powerFraction)) return { raw: trimmed, kind: "unknown", zone: null };
+      hasPower = true;
+      continue;
+    }
+    if ((match = LTHR_PERCENT_TOKEN_RE.exec(token))) {
+      lthrFraction = Number(match[1]) / 100;
+      if (!Number.isFinite(lthrFraction)) return { raw: trimmed, kind: "unknown", zone: null };
+      hasHr = true;
+      continue;
+    }
+    if ((match = POWER_RANGE_TOKEN_RE.exec(token))) {
+      const low = Number(match[1]);
+      const high = Number(match[2]);
+      if (!(low > 0) || high < low) return { raw: trimmed, kind: "unknown", zone: null };
+      powerWatts = (low + high) / 2;
+      hasPower = true;
+      continue;
+    }
+    if ((match = POWER_TOKEN_RE.exec(token))) {
+      powerWatts = Number(match[1]);
+      if (!(powerWatts > 0)) return { raw: trimmed, kind: "unknown", zone: null };
+      hasPower = true;
+      continue;
+    }
+    if ((match = PACE_RANGE_TOKEN_RE.exec(token))) {
+      const unit = match[5];
+      if (unit === "100M" && sport !== "swimming") {
+        return { raw: trimmed, kind: "unknown", zone: null };
+      }
+      const first = Number(match[1]) * 60 + Number(match[2]);
+      const second = Number(match[3]) * 60 + Number(match[4]);
+      if (!(first > 0) || !(second > 0)) return { raw: trimmed, kind: "unknown", zone: null };
+      const mid = (first + second) / 2;
+      if (unit === "100M") paceSec100m = mid;
+      else paceSecKm = mid;
+      hasPace = true;
+      continue;
+    }
+    if ((match = PACE_TOKEN_RE.exec(token))) {
+      const unit = match[3];
+      if (unit === "100M" && sport !== "swimming") {
+        return { raw: trimmed, kind: "unknown", zone: null };
+      }
+      const pace = Number(match[1]) * 60 + Number(match[2]);
+      if (!(pace > 0)) return { raw: trimmed, kind: "unknown", zone: null };
+      if (unit === "100M") paceSec100m = pace;
+      else paceSecKm = pace;
+      hasPace = true;
+      continue;
+    }
+    if ((match = HR_RANGE_TOKEN_RE.exec(token))) {
+      const low = Number(match[1] ?? match[3]);
+      const high = Number(match[2] ?? match[4]);
+      if (!(low > 0) || high < low) return { raw: trimmed, kind: "unknown", zone: null };
+      hrBpm = (low + high) / 2;
+      hrRange = [low, high];
+      hasHr = true;
+      continue;
+    }
+    if ((match = HR_TOKEN_RE.exec(token))) {
+      hrBpm = Number(match[1] ?? match[2]);
+      if (!(hrBpm > 0)) return { raw: trimmed, kind: "unknown", zone: null };
+      hasHr = true;
+      continue;
+    }
+    if ((match = CSS_TOKEN_RE.exec(token))) {
+      cssTarget = true;
+      if (match[2]) cssOffsetSec = Number(match[2]) * (match[1] === "-" ? -1 : 1);
+      hasPace = true;
+      continue;
+    }
+    return { raw: trimmed, kind: "unknown", zone: null };
+  }
+  void hrRange;
+
+  const explicitZone = zoneToken ?? hrZone ?? paceZone;
+  let zone: LoadZone | null = explicitZone;
+  if (zone == null && powerFraction != null) zone = zoneFromRatio(powerFraction, POWER_BOUNDS);
+  if (zone == null && lthrFraction != null) zone = zoneFromRatio(lthrFraction, HR_LTHR_BOUNDS);
+
+  if (cssTarget && sport === "swimming" && thresholds.css_mps && thresholds.css_mps > 0) {
+    paceSec100m = 100 / thresholds.css_mps + (cssOffsetSec ?? 0);
+  } else if (paceZone != null) {
+    if (sport === "running" && thresholds.threshold_pace_sec_km) {
+      paceSecKm = thresholds.threshold_pace_sec_km / RUNNING_ZONE_FRACTIONS[paceZone];
+    } else if (sport === "swimming" && thresholds.css_mps) {
+      paceSec100m = 100 / thresholds.css_mps / SWIMMING_ZONE_FRACTIONS[paceZone];
+    }
+  } else if (zoneToken != null) {
+    if (sport === "swimming" && thresholds.css_mps) {
+      paceSec100m = 100 / thresholds.css_mps / SWIMMING_ZONE_FRACTIONS[zoneToken];
+    } else if (sport === "running" && thresholds.threshold_pace_sec_km) {
+      paceSecKm = thresholds.threshold_pace_sec_km / RUNNING_ZONE_FRACTIONS[zoneToken];
+    }
   }
 
-  if (/\bPACE\b/i.test(trimmed)) return { raw: trimmed, kind: "pace", zone: null };
-  if (/\b(?:HR|BPM)\b/i.test(trimmed)) return { raw: trimmed, kind: "hr", zone: null };
-  return { raw: trimmed, kind: "unknown", zone: null };
+  if (zone == null) {
+    if (powerWatts != null) {
+      const reference = powerReference(thresholds, sport);
+      if (reference && reference > 0) zone = zoneFromRatio(powerWatts / reference, POWER_BOUNDS);
+    } else if (paceSecKm != null && sport === "running" && thresholds.threshold_pace_sec_km) {
+      zone = paceToZone(paceSecKm, thresholds.threshold_pace_sec_km);
+    } else if (paceSec100m != null && sport === "swimming" && thresholds.css_mps && thresholds.css_mps > 0) {
+      zone = paceToZone(paceSec100m, 100 / thresholds.css_mps);
+    } else if (hrBpm != null) {
+      const lthr = sportThreshold(thresholds, sport, "threshold_hr");
+      if (lthr && lthr > 0) zone = zoneFromRatio(hrBpm / lthr, HR_LTHR_BOUNDS);
+      else {
+        const maxHr = sportThreshold(thresholds, sport, "max_hr");
+        if (maxHr && maxHr > 0) zone = zoneFromRatio(hrBpm / maxHr, HR_MAX_BOUNDS);
+      }
+    }
+  }
+
+  const kind: LoadTarget["kind"] = zoneToken != null || hrZone != null || paceZone != null
+    ? "zone"
+    : powerFraction != null || lthrFraction != null
+      ? "percent"
+      : cssTarget
+        ? "css"
+        : hasPace
+          ? "pace"
+          : hasPower
+            ? "power"
+            : hasHr ? "hr" : "unknown";
+  return { raw: trimmed, kind, zone, paceSecKm, paceSec100m };
 }
 
 function parseStep(text: string, sport: string, thresholds: LoadThresholds): LoadStage | null {
@@ -226,8 +312,11 @@ function parseStep(text: string, sport: string, thresholds: LoadThresholds): Loa
       || (sport === "swimming" && /\/\s*100m\b/i.test(targetText))));
   let durationSec: number | null = null;
   let distanceM: number | null = null;
-  if (isDistance) distanceM = unit === "km" ? amount * 1000 : amount;
-  else if (unit === "s") durationSec = amount;
+  if (isDistance) {
+    distanceM = unit === "km" ? amount * 1000 : amount;
+    if (target?.paceSec100m != null) durationSec = Math.round(distanceM / 100 * target.paceSec100m);
+    else if (target?.paceSecKm != null) durationSec = Math.round(distanceM / 1000 * target.paceSecKm);
+  } else if (unit === "s") durationSec = amount;
   else if (unit === "m" || unit === "min") durationSec = amount * 60;
   else if (unit === "h") durationSec = amount * 3600;
   return {
@@ -243,7 +332,7 @@ function parseSequence(text: string, sport: string, thresholds: LoadThresholds):
     if (!Number.isInteger(count) || count < 1) return null;
     const inner = repeat[2].trim();
     if (!inner) return null;
-    const parts = splitTopLevel(inner);
+    const parts = splitTopLevel(inner, "/");
     const children: LoadStage[] = [];
     for (const part of parts.length > 1 ? parts : [inner]) {
       const parsed = parseSequence(part, sport, thresholds);
@@ -253,7 +342,7 @@ function parseSequence(text: string, sport: string, thresholds: LoadThresholds):
     if (!children.length) return null;
     return [{ kind: "repeat", durationSec: null, distanceM: null, target: null, recovery: false, repeat: count, children }];
   }
-  const parts = splitTopLevel(text);
+  const parts = splitTopLevel(text, "/");
   if (parts.length > 1) {
     const combined: LoadStage[] = [];
     for (const part of parts) {
@@ -301,9 +390,11 @@ function flattenStage(stage: LoadStage, segments: LoadSegment[], repeatIndex?: n
     }
     return known;
   }
-  if (stage.durationSec == null || stage.durationSec <= 0) return false;
+  if ((stage.durationSec == null || stage.durationSec <= 0)
+    && (stage.distanceM == null || stage.distanceM <= 0)) return false;
   segments.push({
     durationSec: stage.durationSec,
+    distanceM: stage.distanceM,
     zone: stage.target?.zone ?? null,
     recovery: stage.recovery,
     targetRaw: stage.target?.raw ?? "",
@@ -332,6 +423,9 @@ export function parseWorkoutLoad(
     }
   }
   if (!segments.length) return null;
+  const allTimed = segments.every(segment => segment.durationSec != null && segment.durationSec > 0);
+  const allMeasured = segments.every(segment => segment.distanceM != null && segment.distanceM > 0);
+  if (!allTimed && !allMeasured) return null;
   return segments;
 }
 
@@ -367,6 +461,7 @@ export function segmentsFromCompliance(steps: Array<{
     const zone = step.zone != null && step.zone >= 1 && step.zone <= 5 ? step.zone as LoadZone : null;
     return {
       durationSec: step.duration_sec,
+      distanceM: null,
       zone,
       recovery: !step.is_work,
       targetRaw: zone ? `Z${zone}` : "",

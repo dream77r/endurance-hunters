@@ -58,6 +58,15 @@ it("maps percentage targets with available zone bounds and leaves unknown or abs
     .toMatchObject({ kind: "pace", zone: null });
   expect(parseLoadTarget("CSS-2s", "swimming", { css_mps: 1 })).toMatchObject({ kind: "css", zone: 4 });
   expect(parseLoadTarget("CSS-2s", "cycling", { css_mps: 1 })).toMatchObject({ kind: "css", zone: null });
+  expect(parseLoadTarget("150-170 LT2", "cycling", { max_hr_bpm: 190 })).toMatchObject({ kind: "unknown", zone: null });
+  expect(parseLoadTarget("90-95% FTP", "cycling", { ftp_watts: 250 })).toMatchObject({ kind: "unknown", zone: null });
+  expect(parseLoadTarget("150-170", "running", { max_hr_bpm: 190 })).toMatchObject({ kind: "unknown", zone: null });
+  expect(parseLoadTarget("HR 150-170", "running", { running_threshold_hr_bpm: 170 }))
+    .toMatchObject({ kind: "hr", zone: 4 });
+  expect(parseLoadTarget("150-170 bpm", "running", { threshold_hr_bpm: 170 }))
+    .toMatchObject({ kind: "hr", zone: 4 });
+  expect(parseLoadTarget("150W + HR 160", "cycling", { ftp_watts: 250, max_hr_bpm: 190 }))
+    .toMatchObject({ kind: "power", zone: 2 });
   expect(thresholdsForDate([
     { metric: "ftp_watts", value: 250, effective_from: "2026-12-01" },
     { metric: "ftp_watts", value: 270, effective_from: "2027-01-10" },
@@ -66,7 +75,7 @@ it("maps percentage targets with available zone bounds and leaves unknown or abs
 
   const segments = parseWorkoutLoad("150m LT2", "cycling");
   expect(segments).toEqual([{
-    durationSec: 9000, zone: null, recovery: false, targetRaw: "LT2",
+    durationSec: 9000, distanceM: null, zone: null, recovery: false, targetRaw: "LT2",
     repeatIndex: undefined, repeatCount: undefined,
   }]);
 });
@@ -74,8 +83,28 @@ it("maps percentage targets with available zone bounds and leaves unknown or abs
 it("does not invent a chart when durations or structure are missing", () => {
   expect(parseWorkoutLoad("", "cycling")).toBeNull();
   expect(parseWorkoutLoad("W28 Long 150min LT2", "cycling")).toBeNull();
-  expect(parseWorkoutLoad("10m Z2\n5km Z2", "running")).toBeNull();
+  expect(parseWorkoutLoad("10m Z2\n5km open", "running")).toBeNull();
+  expect(parseWorkoutLoad("15m Z1\n5km open\n10m Z1", "running")).toBeNull();
   expect(segmentsFromCompliance([])).toBeNull();
+});
+
+it("keeps homogeneous distance charts and resolves mixed swim time only from existing rules", () => {
+  const distances = parseWorkoutLoad("200meters Z1\n400meters Z2", "swimming");
+  expect(distances).toHaveLength(2);
+  expect(distances?.[0]).toMatchObject({ durationSec: null, distanceM: 200, zone: 1 });
+  expect(distances?.[1]).toMatchObject({ durationSec: null, distanceM: 400, zone: 2 });
+
+  const mixed = "200meters Z1\n6x (100meters Z2 / 20s rest)\n200meters Z1";
+  expect(parseWorkoutLoad(mixed, "swimming")).toBeNull();
+  const resolved = parseWorkoutLoad(mixed, "swimming", { css_mps: 1 });
+  expect(resolved).toHaveLength(14);
+  expect(resolved?.every(segment => segment.durationSec != null && segment.durationSec > 0)).toBe(true);
+  expect(resolved?.[1].durationSec).toBe(116);
+  expect(resolved?.[2]).toMatchObject({ durationSec: 20, recovery: true });
+  expect(parseWorkoutLoad("5km Pace 4:30/km", "running")).toEqual([{
+    durationSec: 1350, distanceM: 5000, zone: null, recovery: false, targetRaw: "Pace 4:30/km",
+    repeatIndex: undefined, repeatCount: undefined,
+  }]);
 });
 
 it("renders time-proportional work and recovery bars with zone labels and distinct patterns", () => {
@@ -99,6 +128,16 @@ it("renders time-proportional work and recovery bars with zone labels and distin
   expect(screen.getByText("Работа")).toBeVisible();
   expect(screen.getAllByText("Восстановление").length).toBeGreaterThan(0);
   expect(screen.getAllByText("Z4").length).toBeGreaterThan(0);
+});
+
+it("draws distance by homogeneous distance units without inventing time", () => {
+  render(<WorkoutLoadChart dsl={"200meters Z1\n400meters Z2"} sport="swimming" />);
+  const chart = screen.getByRole("img", { name: /200 м Работа Z1, 400 м Работа Z2/ });
+  const segments = chart.querySelectorAll<HTMLElement>(".today-load-seg");
+  expect(segments).toHaveLength(2);
+  expect(segments[0].style.flexGrow).toBe("200");
+  expect(segments[1].style.flexGrow).toBe("400");
+  expect(segments[0].dataset.zone).toBe("1");
 });
 
 it("shows unknown zones neutrally instead of assigning a made-up zone", async () => {

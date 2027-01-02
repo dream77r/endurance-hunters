@@ -59,10 +59,19 @@ export function WorkoutLoadChart({
     ? segmentsFromCompliance(complianceSteps)
     : parseWorkoutLoad(dsl, sport, thresholds);
   if (!segments || segments.length === 0) return null;
-  const totalSec = segments.reduce((sum, segment) => sum + segment.durationSec, 0);
-  if (totalSec <= 0) return null;
+  const allTimed = segments.every(segment => segment.durationSec != null && segment.durationSec > 0);
+  const allMeasured = segments.every(segment => segment.distanceM != null && segment.distanceM > 0);
+  const measure = allTimed ? "time" : allMeasured ? "distance" : null;
+  if (measure == null) return null;
+  const valueOf = (segment: LoadSegment) =>
+    measure === "time" ? segment.durationSec! : segment.distanceM!;
+  const totalMeasure = segments.reduce((sum, segment) => sum + valueOf(segment), 0);
+  if (totalMeasure <= 0) return null;
 
-  const units = { hour: t("unit.hour"), minute: t("unit.minute"), sec: t("unit.sec") };
+  const units = {
+    hour: t("unit.hour"), minute: t("unit.minute"), sec: t("unit.sec"),
+    km: t("unit.km"), m: t("unit.m"),
+  };
   const formatSec = (seconds: number) => {
     const total = Math.max(0, Math.round(seconds));
     if (total < 60) return `${total} ${units.sec}`;
@@ -75,20 +84,30 @@ export function WorkoutLoadChart({
       rest ? `${rest} ${units.sec}` : "",
     ].filter(Boolean).join(" ");
   };
+  const formatDistance = (meters: number) => {
+    if (meters >= 1000) {
+      const km = meters / 1000;
+      return `${Number.isInteger(km) ? km : km.toFixed(1)} ${units.km}`;
+    }
+    return `${Math.round(meters)} ${units.m}`;
+  };
+  const formatMeasure = (segment: LoadSegment) =>
+    measure === "time" ? formatSec(segment.durationSec!) : formatDistance(segment.distanceM!);
   const zoneName = (segment: LoadSegment) => segment.zone != null
     ? `Z${segment.zone}`
     : segment.targetRaw ? `${segment.targetRaw} ${t("today.loadNoZone")}` : t("today.loadNoZone");
   const description = segments.map(segment => {
     const role = segment.recovery ? t("today.loadRecovery") : t("today.loadWork");
-    return `${formatSec(segment.durationSec)} ${role} ${zoneName(segment)}`;
+    return `${formatMeasure(segment)} ${role} ${zoneName(segment)}`;
   }).join(", ");
   const hasZone = segments.some(segment => segment.zone != null);
   const hasRecovery = segments.some(segment => segment.recovery);
   const hasWork = segments.some(segment => !segment.recovery);
+  const gap = segments.length > 72 ? 0 : segments.length > 36 ? 0.75 : 1.5;
 
   return (
     <span
-      className="today-load-chart mt-1 block rounded-lg border border-[var(--eh-border)] bg-[var(--eh-subtle)] px-2 py-1.5"
+      className="today-load-chart mt-1 block min-w-0 rounded-lg border border-[var(--eh-border)] bg-[var(--eh-subtle)] px-2 py-1.5"
       role="img"
       aria-label={t("today.loadChartAria", { summary: description })}
     >
@@ -113,11 +132,11 @@ export function WorkoutLoadChart({
             />
           ))}
           <span
-            className="lib-profile-bars today-load-bars flex h-full w-full items-end"
-            style={{ height: "100%", gap: "1.5px", padding: 0, borderRadius: 0, background: "transparent" }}
+            className="lib-profile-bars today-load-bars flex h-full w-full items-end overflow-hidden"
+            style={{ height: "100%", gap: `${gap}px`, padding: 0, borderRadius: 0, background: "transparent" }}
           >
             {segments.map((segment, index) => {
-              const share = segment.durationSec / totalSec;
+              const share = valueOf(segment) / totalMeasure;
               const label = segmentLabel(segment, t("today.loadRestShort"));
               const showLabel = share >= 0.045 && label.length > 0;
               return (
@@ -125,19 +144,21 @@ export function WorkoutLoadChart({
                   key={index}
                   className="lib-profile-seg today-load-seg relative block overflow-hidden rounded-t-[3px]"
                   aria-hidden="true"
-                  title={`${formatSec(segment.durationSec)} · ${label || zoneName(segment)}`}
+                  title={`${formatMeasure(segment)} · ${label || zoneName(segment)}`}
                   data-role={segment.recovery ? "recovery" : "work"}
                   data-zone={segment.zone ?? ""}
                   data-step-status={segment.status}
                   style={{
-                    flexGrow: Math.max(1, segment.durationSec),
+                    flexGrow: Math.max(1, valueOf(segment)),
                     flexBasis: 0,
                     flexShrink: 1,
-                    minWidth: 2,
+                    minWidth: 0,
+                    boxSizing: "border-box",
                     height: `${segmentHeight(segment)}%`,
                     background: segmentBackground(segment),
-                    border: segment.zone == null && !segment.recovery
+                    outline: segment.zone == null && !segment.recovery
                       ? "1px dashed var(--eh-ink-3)" : "0",
+                    outlineOffset: -1,
                     opacity: 1,
                   }}
                 >

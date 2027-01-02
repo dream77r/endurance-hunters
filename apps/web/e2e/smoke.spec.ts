@@ -681,6 +681,35 @@ test.describe("smoke", () => {
     });
   }
 
+  test("long interval charts fit a 360px card without horizontal overflow", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const first = { ...todaySession(), id: "long-37", name: "Long intervals 37", dsl: "5m Z1\n37x (30s Z4 / 20s Z3)\n5m Z1", version: "v1" };
+    const second = { ...todaySession(), id: "long-59", name: "Long intervals 59", dsl: "5m Z1\n59x (30s Z4 / 20s Z3)\n5m Z1", version: "v1" };
+    await page.route(/\/api\/v1\/calendar\/sessions(\?|$)/, route => route.fulfill({ json: [first, second] }));
+    await page.route(/\/api\/v1\/calendar\/week(\?|$)/, route => {
+      const url = new URL(route.request().url());
+      const body = calendarWeek(url.searchParams.get("date") || todayIso(), url.searchParams.get("plan_id"));
+      const slot = body.days.find(day => day.date === todayIso());
+      if (slot) {
+        slot.planned = [first, second].map((item, index) => ({
+          ...item, duration_sec: index ? 8900 : 5700, status: "planned",
+          choice: { mode: "auto", revision: null, sport: "running" },
+        }));
+      }
+      return route.fulfill({ json: body });
+    });
+    await prepareGuest(page, "ru");
+    await openDemo(page, "ru");
+    const cards = page.locator(".today-session-item");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.nth(0).locator(".today-load-seg")).toHaveCount(76);
+    await expect(cards.nth(1).locator(".today-load-seg")).toHaveCount(120);
+    await expect(cards.nth(0).locator(".today-load-chart")).toBeVisible();
+    await expect(cards.nth(1).locator(".today-load-chart")).toBeVisible();
+    const metrics = await page.evaluate(() => ({ width: window.innerWidth, scroll: document.documentElement.scrollWidth }));
+    expect(metrics.scroll).toBeLessThanOrEqual(metrics.width);
+  });
+
   test("calendar shows GitHub stars without loading unopened tools", async ({ page }) => {
     const tools: string[] = [];
     page.on("request", request => {
