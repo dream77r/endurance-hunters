@@ -7,7 +7,7 @@ import type { StepCompliance } from "./TrainingWeek";
 
 export type ProfileSegment = {
   weight: number;
-  zone: 1 | 2 | 3 | 4 | 5 | null;
+  zone: 1 | 2 | 3 | 4 | 5;
   label: string;
 };
 
@@ -27,7 +27,7 @@ const ZONE_COLOR_VAR: Record<1 | 2 | 3 | 4 | 5, string> = {
   5: "var(--eh-zone-5)",
 };
 
-function detectZone(target: string): 1 | 2 | 3 | 4 | 5 | null {
+function detectZone(target: string): 1 | 2 | 3 | 4 | 5 {
   const z = /\bZ([1-5])\b/i.exec(target);
   if (z) return Number(z[1]) as 1 | 2 | 3 | 4 | 5;
   if (/rest|easy|recovery|отдых/i.test(target)) return 1;
@@ -41,7 +41,7 @@ function detectZone(target: string): 1 | 2 | 3 | 4 | 5 | null {
     if (val < 105) return 4;
     return 5;
   }
-  return null;
+  return 2;
 }
 
 function parseQuantity(raw: string): number {
@@ -172,9 +172,8 @@ export function WorkoutProfileBar({
           className="lib-profile-seg"
           style={{
             flexGrow: Math.max(1, Math.round((seg.weight / total) * 100)),
-            height: `${seg.zone ? ZONE_HEIGHT_PCT[seg.zone] : 48}%`,
-            backgroundColor: seg.zone ? ZONE_COLOR_VAR[seg.zone] : "var(--eh-ink-3)",
-            opacity: seg.zone ? undefined : 0.55,
+            height: `${ZONE_HEIGHT_PCT[seg.zone]}%`,
+            backgroundColor: ZONE_COLOR_VAR[seg.zone],
           }}
           title={seg.label}
         />

@@ -1,0 +1,113 @@
+import { render, screen } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
+
+import { WorkoutLoadChart } from "../components/WorkoutLoadChart";
+import i18n from "../i18n";
+import { parseLoadTarget, parseWorkoutLoad, segmentsFromCompliance } from "../workoutLoad";
+
+afterEach(async () => {
+  await i18n.changeLanguage("ru");
+});
+
+it("parses order, duration, repeats, rest and explicit zones from plan targets", () => {
+  const segments = parseWorkoutLoad("15m Z2\n5x (8m Z4 / 4m Z1)\n10m Z1", "cycling");
+  expect(segments).not.toBeNull();
+  expect(segments).toHaveLength(12);
+  expect(segments?.slice(0, 3).map(item => [item.durationSec, item.zone, item.recovery])).toEqual([
+    [900, 2, false],
+    [480, 4, false],
+    [240, 1, true],
+  ]);
+  expect(segments?.[3]).toMatchObject({ durationSec: 480, zone: 4, recovery: false, repeatIndex: 2, repeatCount: 5 });
+  expect(segments?.[11]).toMatchObject({ durationSec: 600, zone: 1, recovery: false });
+});
+
+it("keeps short intervals and explicit rest distinct", () => {
+  const segments = parseWorkoutLoad("10x (20s Z5 / 40s Z1)\n8x (100m CSS-2s / 20s rest)", "running");
+  // Distance steps have no duration, so no time-proportional graph is invented.
+  expect(segments).toBeNull();
+
+  const timed = parseWorkoutLoad("10x (20s Z5 / 40s Z1)", "running");
+  expect(timed).toHaveLength(20);
+  expect(timed?.slice(0, 2).map(item => [item.durationSec, item.zone, item.recovery])).toEqual([
+    [20, 5, false],
+    [40, 1, true],
+  ]);
+  const rest = parseWorkoutLoad("5x (1m 150W / 30s rest)", "cycling");
+  expect(rest?.[1]).toMatchObject({ durationSec: 30, zone: null, recovery: true, targetRaw: "rest" });
+});
+
+it("maps percentage targets with available zone bounds and leaves unknown or absolute targets without zones", () => {
+  expect(parseLoadTarget("90% FTP")).toMatchObject({ kind: "percent", zone: 4 });
+  expect(parseLoadTarget("60% FTP")).toMatchObject({ kind: "percent", zone: 2 });
+  expect(parseLoadTarget("103% LTHR")).toMatchObject({ kind: "percent", zone: 5 });
+  expect(parseLoadTarget("150m LT2")).toMatchObject({ kind: "unknown", zone: null });
+  expect(parseLoadTarget("150-170W")).toMatchObject({ kind: "power", zone: null });
+  expect(parseLoadTarget("Pace 4:30/km")).toMatchObject({ kind: "pace", zone: null });
+
+  const segments = parseWorkoutLoad("150m LT2", "cycling");
+  expect(segments).toEqual([{
+    durationSec: 9000, zone: null, recovery: false, targetRaw: "LT2",
+    repeatIndex: undefined, repeatCount: undefined,
+  }]);
+});
+
+it("does not invent a chart when durations or structure are missing", () => {
+  expect(parseWorkoutLoad("", "cycling")).toBeNull();
+  expect(parseWorkoutLoad("W28 Long 150min LT2", "cycling")).toBeNull();
+  expect(parseWorkoutLoad("10m Z2\n5km Z2", "running")).toBeNull();
+  expect(segmentsFromCompliance([])).toBeNull();
+});
+
+it("renders time-proportional work and recovery bars with zone labels and distinct patterns", () => {
+  render(<WorkoutLoadChart dsl={"15m Z2\n5x (10m Z4 / 5m Z1)"} sport="cycling" />);
+  const chart = screen.getByRole("img", { name: /График нагрузки тренировки/ });
+  expect(chart).toBeVisible();
+  const segments = chart.querySelectorAll<HTMLElement>(".today-load-seg");
+  expect(segments).toHaveLength(11);
+  expect(segments[0].dataset.role).toBe("work");
+  expect(segments[0].dataset.zone).toBe("2");
+  expect(segments[0].style.flexGrow).toBe("900");
+  expect(segments[1].dataset.zone).toBe("4");
+  expect(segments[2].dataset.zone).toBe("1");
+  expect(segments[2].dataset.role).toBe("recovery");
+  expect(segments[2].style.background).toContain("repeating-linear-gradient");
+  expect(segments[0].style.background).not.toContain("repeating-linear-gradient");
+  expect(segments[1].style.height).toBe("80%");
+  expect(segments[2].style.height).toBe("20%");
+  expect(chart.getAttribute("aria-label"))
+    .toContain("График нагрузки тренировки: 15 мин Работа Z2, 10 мин Работа Z4, 5 мин Восстановление Z1");
+  expect(screen.getByText("Работа")).toBeVisible();
+  expect(screen.getAllByText("Восстановление").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Z4").length).toBeGreaterThan(0);
+});
+
+it("shows unknown zones neutrally instead of assigning a made-up zone", async () => {
+  render(<WorkoutLoadChart dsl={"150m LT2"} sport="cycling" />);
+  const chart = screen.getByRole("img", { name: /2 ч 30 мин Работа LT2 без зоны/ });
+  expect(chart).toBeVisible();
+  const segment = chart.querySelector<HTMLElement>(".today-load-seg");
+  expect(segment?.dataset.zone).toBe("");
+  expect(segment?.dataset.role).toBe("work");
+  expect(segment?.style.background).toContain("repeating-linear-gradient");
+  expect(chart.querySelectorAll(".today-load-seg[data-zone='2']")).toHaveLength(0);
+  expect(chart.querySelector("span[style*='Z2']")).toBeNull();
+
+  await i18n.changeLanguage("en");
+  render(<WorkoutLoadChart dsl={"30s LT2"} sport="cycling" />);
+  expect(screen.getByRole("img", { name: /30 s Work LT2 no zone/ })).toBeVisible();
+});
+
+it("uses compliance durations and status hooks when a completed workout is matched", () => {
+  render(<WorkoutLoadChart dsl={"3x (5m Z4 / 2m Z1)"} sport="running" complianceSteps={[
+    { index: 0, duration_sec: 300, measured_sec: 300, in_target_sec: 280, in_target_pct: 93.3, step_score_pct: 93.3, mean_value: 260, zone: 4, is_work: true, status: "hit" },
+    { index: 1, duration_sec: 120, measured_sec: 120, in_target_sec: 110, in_target_pct: 91.7, step_score_pct: 91.7, mean_value: 150, zone: 1, is_work: false, status: "partial" },
+  ]} />);
+  const chart = screen.getByRole("img");
+  const segments = chart.querySelectorAll<HTMLElement>(".today-load-seg");
+  expect(segments).toHaveLength(2);
+  expect(segments[0].dataset.stepStatus).toBe("hit");
+  expect(segments[1].dataset.stepStatus).toBe("partial");
+  expect(segments[0].style.flexGrow).toBe("300");
+  expect(segments[1].dataset.role).toBe("recovery");
+});

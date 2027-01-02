@@ -21,8 +21,7 @@ import { SessionFeedback } from "../components/SessionFeedback";
 import { ShareCardModal } from "../components/LazyShareCardModal";
 import { TagPicker } from "../components/TagPicker";
 import { SessionChange } from "../components/SessionChange";
-import { WorkoutProfileBar } from "../components/WorkoutProfileBar";
-import { WorkoutStructureStages, WorkoutStructureSummary, parseWorkoutStructure } from "../components/WorkoutStructure";
+import { WorkoutLoadChart } from "../components/WorkoutLoadChart";
 import { Link } from "../router";
 import {
   BODY,
@@ -59,7 +58,6 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
   const demo = hasSession && isDemoSession();
   const day = todayIso();
   const [showPurpose, setShowPurpose] = useState(false);
-  const [expandedSessions, setExpandedSessions] = useState<Record<string, boolean>>({});
   const { curated, science } = useWorkoutLibrary(showPurpose);
   const yesterday = isoDayOffset(day, -1);
   const [windowData, setWindowData] = useState<StateWindow | null>(null);
@@ -724,16 +722,9 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                 const targetChannelLabel = view.comp && view.comp.channel !== "duration_only"
                   ? t(`today.complianceChannel_${view.comp.channel}`)
                   : null;
-                const open = Boolean(expandedSessions[session.id]);
-                const bodyId = `today-session-${session.id.replace(/[^a-zA-Z0-9_-]/g, "")}-body`;
-                const structure = parseWorkoutStructure(session.dsl, session.sport);
-                const toggleSession = () => {
-                  setExpandedSessions(previous => ({ ...previous, [session.id]: !previous[session.id] }));
-                  if (!open) setShowPurpose(true);
-                };
                 return (
-                  <article key={session.id} className="today-session-item" data-state={view.state}>
-                    <div className="today-session-summary" onClick={toggleSession}>
+                  <details key={session.id} onToggle={event => { if (event.currentTarget.open) setShowPurpose(true); }} className="today-session-item" data-state={view.state}>
+                    <summary className="today-session-summary">
                       <span className="today-session-head">
                         <span className="today-session-title-col">
                           <span className="today-session-name">{session.name}</span>
@@ -751,7 +742,13 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                         </span>
                       </span>
 
-                      <WorkoutStructureSummary structure={structure} />
+                      {session.dsl && (
+                        <WorkoutLoadChart
+                          dsl={session.dsl}
+                          sport={session.sport}
+                          complianceSteps={view.isDone ? view.comp?.steps : null}
+                        />
+                      )}
 
                       {view.isDone && view.overallPct != null && (
                         <span className="today-compliance-block">
@@ -766,13 +763,6 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                               style={{ width: `${Math.min(100, Math.max(0, view.overallPct))}%` }}
                             />
                           </span>
-                          {view.comp?.steps?.length ? (
-                            <WorkoutProfileBar
-                              dsl={session.dsl}
-                              complianceSteps={view.comp.steps}
-                              as="span"
-                            />
-                          ) : null}
                           <span className="today-compliance-chips">
                             {view.durationPct != null && (
                               <span className="today-compliance-chip">
@@ -800,17 +790,6 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                         </span>
                       )}
 
-                      <button
-                        type="button"
-                        className="today-session-toggle inline-flex min-h-9 items-center justify-center gap-1.5 self-start rounded-lg border border-[var(--eh-salmon)] bg-[var(--eh-blush)] px-3 py-1.5 text-xs font-semibold text-[var(--eh-salmon-deep)]"
-                        aria-expanded={open}
-                        aria-controls={bodyId}
-                        onClick={event => { event.stopPropagation(); toggleSession(); }}
-                      >
-                        {open ? t("today.structureHide") : t("today.structureShow")}
-                        <span aria-hidden="true">{open ? "▴" : "▾"}</span>
-                      </button>
-
                       <span className="today-session-fact">
                         {view.isDone && view.hasFact ? (
                           <>
@@ -832,18 +811,9 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                           </>
                         ) : null}
                       </span>
-                    </div>
-                    <div id={bodyId} className="today-session-body" hidden={!open}>
-                      <div className="mb-3">
-                        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--eh-ink-2)]">
-                          {t("today.structureStages")}
-                        </p>
-                        <WorkoutStructureStages structure={structure} />
-                      </div>
-                      <div className="mb-3 text-xs text-[var(--eh-ink-2)]">
-                        <span className="font-semibold">{t("today.structureRawText")}:</span>{" "}
-                        <code className="whitespace-pre-line [overflow-wrap:anywhere]">{session.dsl || t("common.noData")}</code>
-                      </div>
+                    </summary>
+                    <div className="today-session-body">
+                      <p className="whitespace-pre-line text-sm text-[var(--eh-ink-2)] [overflow-wrap:anywhere]">{session.dsl}</p>
                       <WorkoutPurpose item={session} day={day} week={session.week} templates={curated} science={science} embedded />
                       <SessionFeedback
                         path={`/calendar/${session.owner}/plans/${session.plan_id}/workouts/${session.id}/feedback`}
@@ -851,7 +821,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                         readOnly={demo}
                       />
                     </div>
-                  </article>
+                  </details>
                 );
               })}
             </div>
