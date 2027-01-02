@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScienceCard } from "../api";
 import type { Week } from "./TrainingWeek";
@@ -37,6 +37,21 @@ function categoryFor(item: Item) {
   return ["custom", "recovery", "endurance", "tempo", "threshold"][Math.max(0, ...zones)];
 }
 
+function completeWeek(week: Week | undefined, day: string | undefined) {
+  if (!week || !day) return false;
+  const base = new Date(day + "T12:00:00Z");
+  if (Number.isNaN(base.getTime())) return false;
+  const monday = new Date(base);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  for (let index = 0; index < 7; index += 1) {
+    const date = new Date(monday);
+    date.setUTCDate(monday.getUTCDate() + index);
+    const row = week.days?.find(item => item.date === date.toISOString().slice(0, 10));
+    if (!row || !Array.isArray(row.planned)) return false;
+  }
+  return true;
+}
+
 function templateFor(item: Item, templates: Item[]) {
   if (item.category) return item;
   return templates.find(template => template.sport === item.sport && !!item.name &&
@@ -50,6 +65,7 @@ export function WorkoutPurpose({ item, week, day, templates = [], science = [], 
 }) {
   const { t, i18n } = useTranslation();
   const [scienceOpen, setScienceOpen] = useState(false);
+  const scienceId = "workout-science-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const template = templateFor(item, templates);
   const kind = categoryFor(template ?? item);
   const key = "purpose." + kind;
@@ -62,6 +78,7 @@ export function WorkoutPurpose({ item, week, day, templates = [], science = [], 
     ? week.days.flatMap(d => d.planned.filter(s => s.status !== "skipped")) : [];
   const scheduled = sessions.some(s => s.id === item.id);
   const timed = scheduled && sessions.every(s => s.duration_sec != null);
+  const complete = completeWeek(week, day);
   const total = sessions.reduce((sum, s) => sum + (s.duration_sec ?? 0), 0);
   const easy = ["recovery", "endurance"];
   const hard = ["tempo", "threshold", "sprint", "fast", "vo2"];
@@ -80,8 +97,12 @@ export function WorkoutPurpose({ item, week, day, templates = [], science = [], 
     if (kind === "strength" && plan?.goal === "strength_power") return "strengthFocus";
     if (kind === "test") return "testRole";
     if (kind === "brick") return "brickRole";
-    if (kind === "strength") return "strengthRole";
-    if (!peerKinds.length) return hard.includes(kind) ? "onlyHard" : easy.includes(kind) ? "onlyEasy" : "partWeek";
+    if (kind === "strength") {
+      if (peerKinds.length) return "strengthRole";
+      return complete ? "onlyStrength" : "strengthBase";
+    }
+    if (!peerKinds.length) return complete && (hard.includes(kind) || easy.includes(kind))
+      ? (hard.includes(kind) ? "onlyHard" : "onlyEasy") : "partWeek";
     if (easy.includes(kind)) return peerKinds.some(k => hard.includes(k)) ? "support" : "easyWeek";
     if (hard.includes(kind)) return peerKinds.some(k => easy.includes(k)) ? "quality" : "hardWeek";
     return "partWeek";
@@ -143,8 +164,8 @@ export function WorkoutPurpose({ item, week, day, templates = [], science = [], 
     </dl>
     {cards.length > 0 || cyclingIntervals ? (embedded ? <div className="border-t border-[var(--eh-border)] pt-2">
       <button type="button" className="cursor-pointer font-semibold" aria-expanded={scienceOpen}
-        onClick={() => setScienceOpen(open => !open)}>{t("purpose.science")}</button>
-      {scienceOpen && scienceBody}
+        aria-controls={scienceId} onClick={() => setScienceOpen(open => !open)}>{t("purpose.science")}</button>
+      <div id={scienceId} hidden={!scienceOpen}>{scienceBody}</div>
     </div> : <details className="border-t border-[var(--eh-border)] pt-2">
       <summary className="cursor-pointer font-semibold">{t("purpose.science")}</summary>
       {scienceBody}

@@ -886,8 +886,8 @@ describe("Today collapsible readiness and workout compliance", () => {
 
 describe("Today workout purpose", () => {
   const today = todayIso();
-  const yesterday = isoDayOffset(today, -1);
-  const tomorrow = isoDayOffset(today, 1);
+  const mondayOffset = -((new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7);
+  const weekDates = Array.from({ length: 7 }, (_, index) => isoDayOffset(today, mondayOffset + index));
 
   function week(planned: any[], goal?: string) {
     return {
@@ -898,7 +898,9 @@ describe("Today workout purpose", () => {
         ...(goal ? { goal } : {}),
       },
       blocks: [{ name: "Build", start: isoDayOffset(today, -7), end: isoDayOffset(today, 7) }],
-      days: [{ date: today, planned, actual: [], matches: [] }],
+      days: weekDates.map(date => ({
+        date, planned: date === today ? planned : [], actual: [], matches: [],
+      })),
     };
   }
 
@@ -970,10 +972,7 @@ describe("Today workout purpose", () => {
 
   it("keeps the purpose and weekly role for a session moved to today", async () => {
     const moved = { id: "moved", sport: "running", owner: "me", plan_id: "p", name: "Tempo run", dsl: "2x (10m Z3 / 5m Z1)", version: "v2" };
-    const body = week([{ ...moved, duration_sec: 3600, status: "planned" }], "speed");
-    body.days.unshift({ date: yesterday, planned: [], actual: [], matches: [] });
-    body.days.push({ date: tomorrow, planned: [], actual: [], matches: [] });
-    mockToday([moved], body);
+    mockToday([moved], week([{ ...moved, duration_sec: 3600, status: "planned" }], "speed"));
     render(<TodayWindowPage hasSession />);
     await screen.findByText("Tempo run");
     const movedCard = card(0);
@@ -1036,7 +1035,58 @@ describe("Today workout purpose", () => {
     fireEvent.click(within(runCard).getByText("Threshold run"));
     expect(await within(runCard).findByText("Контроль порога")).toBeVisible();
     expect(document.querySelectorAll("details details")).toHaveLength(0);
-    fireEvent.click(within(runCard).getByRole("button", { name: "Исследования" }));
+    const button = within(runCard).getByRole("button", { name: "Исследования" });
+    const panelId = button.getAttribute("aria-controls");
+    expect(panelId).toBeTruthy();
+    const panel = document.getElementById(panelId!);
+    expect(panel).not.toBeNull();
+    expect(panel).not.toBeVisible();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(panel).toBeVisible();
     expect(within(runCard).getByText("Работа у порога")).toBeVisible();
+  });
+
+  it("links research toggles to distinct panels on two Today cards", async () => {
+    const first = { id: "run-a", sport: "running", owner: "me", plan_id: "p", name: "Threshold A", dsl: "3x (8m Z4 / 3m Z1)", version: "v1" };
+    const second = { id: "run-b", sport: "running", owner: "me", plan_id: "p", name: "Threshold B", dsl: "3x (8m Z4 / 3m Z1)", version: "v1" };
+    const science = [{
+      id: "study", title: "Работа у порога", summary: "Обзор", evidence_level: "moderate",
+      sources: ["https://pubmed.ncbi.nlm.nih.gov/36900796/"], related_axes: [],
+    }];
+    const template = (title: string, slug: string) => ({
+      slug, title, sport: "running", dsl: "3x (8m Z4 / 3m Z1)", summary: "Контроль порога",
+      category: "threshold", science_ids: ["study"], duration_sec: 2100, distance_m: null, brick_sessions: null,
+    });
+    mockToday([first, second], week([
+      { ...first, duration_sec: 2100, status: "planned" },
+      { ...second, duration_sec: 2100, status: "planned" },
+    ], "speed"), {
+      templates: [template("Threshold A", "threshold-a"), template("Threshold B", "threshold-b")],
+      science,
+    });
+    render(<TodayWindowPage hasSession />);
+    await screen.findByText("Threshold A");
+    const firstCard = card(0);
+    const secondCard = card(1);
+    fireEvent.click(within(firstCard).getByText("Threshold A"));
+    fireEvent.click(within(secondCard).getByText("Threshold B"));
+    await within(firstCard).findByText("Контроль порога");
+    await within(secondCard).findByText("Контроль порога");
+    const firstButton = within(firstCard).getByRole("button", { name: "Исследования" });
+    const secondButton = within(secondCard).getByRole("button", { name: "Исследования" });
+    const firstPanelId = firstButton.getAttribute("aria-controls");
+    const secondPanelId = secondButton.getAttribute("aria-controls");
+    expect(firstPanelId).toBeTruthy();
+    expect(secondPanelId).toBeTruthy();
+    expect(firstPanelId).not.toBe(secondPanelId);
+    expect(document.getElementById(firstPanelId!)).not.toBeNull();
+    expect(document.getElementById(secondPanelId!)).not.toBeNull();
+    fireEvent.click(firstButton);
+    expect(firstButton).toHaveAttribute("aria-expanded", "true");
+    expect(secondButton).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById(firstPanelId!)).toBeVisible();
+    expect(document.getElementById(secondPanelId!)).not.toBeVisible();
   });
 });

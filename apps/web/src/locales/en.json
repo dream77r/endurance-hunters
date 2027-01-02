@@ -12,6 +12,8 @@
     "speedEndurance": "These intervals help you sustain a consistent effort as the pace increases.",
     "strengthFocus": "Strength work is the main focus of this strength and power plan.",
     "strengthRole": "Strength work complements this week's sessions and helps you hold your form under load.",
+    "onlyStrength": "This is the only session planned this week. It sets the week's strength load.",
+    "strengthBase": "Strength work builds strength and helps you hold your form under load.",
     "brickRole": "A brick combines two disciplines in one session this week.",
     "testRole": "The test checks your current level and helps set your training load.",
     "onlyEasy": "This is the only session planned this week. It sets the week's volume.",
