@@ -12,6 +12,7 @@ import {
   type DaySessionSlice,
   type PeriodKind,
 } from "../periodStats";
+import { onRovingTabKeyDown, rovingTabIndex } from "../lib/rovingTabs";
 import { Link } from "../router";
 import { PRIMARY_BUTTON } from "../styles";
 import { ShareCardModal, type ShareModalMode } from "./LazyShareCardModal";
@@ -1195,11 +1196,15 @@ export function PeriodStatsView({
         {(["overview", "workouts", "recovery"] as const).map((item, index) => (
           <button
             key={item}
+            id={`stats-view-tab-${item}`}
             type="button"
             role="tab"
             aria-selected={view === item}
+            aria-controls="stats-view-panel"
+            tabIndex={rovingTabIndex(view === item)}
             className={`stats-view-tab${view === item ? " active" : ""}`}
             onClick={() => setView(item)}
+            onKeyDown={onRovingTabKeyDown}
           >
             <b aria-hidden="true">{["A", "B", "C"][index]}</b>{" "}
             {item === "overview"
@@ -1275,7 +1280,12 @@ export function PeriodStatsView({
         )}
       </div>
 
-      <div className={`stats-dashboard stats-view-${view}`}>
+      <div
+        id="stats-view-panel"
+        role="tabpanel"
+        aria-labelledby={`stats-view-tab-${view}`}
+        className={`stats-dashboard stats-view-${view}`}
+      >
         {orderByView[view].map((key) => nodes[key])}
       </div>
 

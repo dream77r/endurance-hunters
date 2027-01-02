@@ -1,6 +1,8 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { onRovingTabKeyDown, rovingTabIndex } from "../lib/rovingTabs";
+
 export type DailyLoadPoint = {
   date: string;
   minutes?: number | null;
@@ -297,10 +299,12 @@ export function TrainingLoadChart({
                   type="button"
                   role="tab"
                   aria-selected={effectiveRange === r}
+                  tabIndex={rovingTabIndex(effectiveRange === r)}
                   onClick={() => {
                     setRangeDays(r);
                     setSelectedIndex(null);
                   }}
+                  onKeyDown={onRovingTabKeyDown}
                 >
                   {rangeLabel(r)}
                 </button>

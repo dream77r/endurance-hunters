@@ -4909,3 +4909,185 @@ main h1 {
 .year-art-light { fill: #ff987d; }
 .year-art-front { fill: #251e39; }
 .year-art-line { stroke: #ffa68c; }
+
+/* Acceptance fixes: responsive header/nav, measure charts, no clipped values */
+.journal-bar {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.journal-bar .journal-brand {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.journal-bar .journal-brand a {
+  white-space: nowrap;
+  min-width: 0;
+}
+.journal-menu {
+  flex: none;
+}
+.journal-menu summary {
+  flex: none;
+  white-space: nowrap;
+  overflow: visible;
+  max-width: none;
+}
+.journal-menu summary > span:not(.sr-only) {
+  white-space: nowrap;
+}
+.journal-bar .journal-brand svg,
+.journal-menu summary svg,
+.journal-menu-avatar {
+  flex: none;
+}
+@media (min-width: 961px) {
+  .daily-nav ul {
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 960px) {
+  .journal-shell[data-daily=true] {
+    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  }
+  html:has(.daily-nav) {
+    scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  .daily-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    margin: 0;
+    padding: 0 0 env(safe-area-inset-bottom);
+    background: var(--eh-bg);
+    border-top: 1px solid var(--eh-border);
+    border-bottom: 0;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+  }
+  .daily-nav ul {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+    padding: 0.35rem 0.4rem;
+    border: 0;
+    background: transparent;
+  }
+  .daily-nav a {
+    flex-direction: column;
+    justify-content: center;
+    min-height: 3.6rem;
+    min-width: 0;
+    gap: 0.2rem;
+    padding: 0.3rem 0.2rem;
+    border-radius: 10px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    text-align: center;
+  }
+  .daily-nav a:hover {
+    background: transparent;
+  }
+  .daily-nav a[aria-current] {
+    background: var(--eh-blush);
+    color: var(--eh-salmon-deep);
+    box-shadow: none;
+  }
+  .daily-nav a[aria-current] svg {
+    color: var(--eh-salmon-deep);
+    stroke-width: 2.2;
+  }
+  .journal-bar {
+    width: 94%;
+    gap: 0.5rem;
+    min-height: 3.5rem;
+    padding: 0;
+  }
+  .journal-bar .journal-brand {
+    font-size: 0.98rem;
+  }
+}
+
+/* Sparklines never cross measure cells; values wrap instead of clipping. */
+.stats-measure-main {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 6px;
+}
+.stats-measure b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.12;
+}
+.stats-measure-range {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.stats-spark {
+  width: 42%;
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 1 42%;
+  height: 32px;
+}
+.stats-measure {
+  min-width: 0;
+  overflow: visible;
+}
+.stats-view-overview .stats-spark,
+.stats-view-recovery .stats-spark {
+  display: none;
+}
+.stats-recovery,
+.stats-session,
+.stats-session-trace,
+.stats-health-chart,
+.stats-daily-chart,
+.stats-hr-chart {
+  min-width: 0;
+  max-width: 100%;
+}
+.stats-daily-chart svg,
+.stats-hr-chart svg,
+.stats-spark {
+  max-width: 100%;
+}
+.stats-kpi-value {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+.stats-pick-sport {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+@media (max-width: 1150px) {
+  .stats-health-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Reduced motion: disable animations and transitions in the shell and stats. */
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within {
+    scroll-behavior: auto;
+  }
+  .journal-shell *,
+  .journal-shell *::before,
+  .journal-shell *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .stats-day-pair i,
+  .stats-track i {
+    transform-origin: center;
+  }
+}

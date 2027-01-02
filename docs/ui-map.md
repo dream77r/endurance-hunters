@@ -31,6 +31,8 @@ C (восстановление).
 | Профиль и настройки | `/settings` | `SettingsIntegrationsPage`, `GarminPanel`, `IntervalsPanel`, `AiCoachSetup`, `ProfileIdentity` | шапка, боковая навигация, карточки, плитки источников, профиль |
 | Сообщество и клубы | `/community`, `/clubs` | `CommunityPage`, `SocialClubsPage`, общие компоненты | токены, карточки, вкладки, навигация |
 | Публичные страницы | `/tools`, `/workouts/builder`, `/guides/*`, `/widgets`, `/integrations`, `/privacy`, `/ai` | `ToolsPage`, `BuilderPage`, `ResourcePage`, `WidgetsPage`, `IntegrationsPage`, `PrivacyPage`, `AgentsPage` | общая оболочка и токены, шапки |
+| Публичный челлендж | `/c/:slug` | `PublicChallengePage` | общая оболочка, токены, карточки и таблицы |
+| Витрина тренера | `/coaches/:id/showcase` | `CoachShowcasePage` | общая оболочка, токены, карточки и таблицы |
 | Служебные | `/dream`, `/admin` | `AdminPage`, `AdminFeedbackSection` | токены, карточки |
 | Гостевой экран | `/` без сессии | `GuestWelcome`, `AuthPanel`, `PublicNavigation` | токены, темы |
 | Ошибки | любой маршрут | `ErrorBoundary`, `RouteFallback` | токены |
@@ -58,7 +60,8 @@ C (восстановление).
 
 ## Доступность и адаптив
 
-- Роли `tablist`/`tab`, `aria-selected`, `aria-pressed`, подписи кнопок дней,
+- Роли `tablist`/`tab`, `aria-selected`, `aria-pressed`, roving tabindex и
+  переключение вкладок стрелками/Home/End, подписи кнопок дней,
   `role="img"` и `aria-label` у графиков, управление графиком пульса
   стрелками клавиатуры, видимый фокус, `prefers-reduced-motion`.
 - ПК, планшет и телефон: сетка 12 колонок на ПК, одна колонка и 2×2 KPI на

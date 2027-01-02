@@ -230,3 +230,32 @@ describe("stats A/B/C redesign", () => {
     expect(screen.getAllByText("За выбранный период записей пока нет.").length).toBeGreaterThan(0);
   });
 });
+
+describe("stats view tabs accessibility", () => {
+  it("uses roving tabindex and arrow keys to move between A/B/C views", () => {
+    vi.stubGlobal("fetch", mockFetch());
+    render(
+      <PeriodStatsView
+        activities={ACTIVITIES}
+        volume={[]}
+        today="2027-01-01"
+        locale="ru"
+        hasSession
+      />,
+    );
+    const list = screen.getByRole("tablist", { name: "Вид сводки" });
+    const tabs = within(list).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
+    tabs[0].focus();
+    fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
+    expect(tabs[1]).toHaveFocus();
+    fireEvent.keyDown(tabs[1], { key: "End" });
+    expect(tabs[2]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[2]).toHaveFocus();
+    fireEvent.keyDown(tabs[2], { key: "Home" });
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[0]).toHaveFocus();
+  });
+});

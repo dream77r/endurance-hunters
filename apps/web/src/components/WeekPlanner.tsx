@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { onRovingTabKeyDown, rovingTabIndex } from "../lib/rovingTabs";
 import { useTranslation } from "react-i18next";
 import {
   API_PREFIX,
@@ -644,17 +645,17 @@ export function WeekPlanner({ week, review, refresh, navigate, createSeason, und
       <div className="wk-meta"><h3>{panelTitle}</h3><button disabled={pending} onClick={close} className={SECONDARY_BUTTON}>{t("common.close")}</button></div>
       {(panel.kind === "quick" || panel.kind === "custom" || panel.kind === "library") && (
         <div role="tablist" className="mb-3 flex flex-wrap gap-1.5 border-b border-[var(--eh-border)] pb-2">
-          <button type="button" role="tab" aria-selected={panel.kind === "quick"} disabled={pending}
+          <button type="button" role="tab" aria-selected={panel.kind === "quick"} tabIndex={rovingTabIndex(panel.kind === "quick")} disabled={pending} onKeyDown={onRovingTabKeyDown}
             className={panel.kind === "quick" ? "journal-action !w-auto !px-3 !py-1.5 text-sm" : SECONDARY_BUTTON + " !px-3 !py-1.5 text-sm"}
             onClick={() => open({ kind: "quick", day: panel.day })}>{t("planner.tabSimple")}</button>
-          <button type="button" role="tab" aria-selected={panel.kind === "custom"} disabled={pending}
+          <button type="button" role="tab" aria-selected={panel.kind === "custom"} tabIndex={rovingTabIndex(panel.kind === "custom")} disabled={pending} onKeyDown={onRovingTabKeyDown}
             className={panel.kind === "custom" ? "journal-action !w-auto !px-3 !py-1.5 text-sm" : SECONDARY_BUTTON + " !px-3 !py-1.5 text-sm"}
             onClick={() => {
               const s = draft.sport || sport || items[0]?.sport || "running";
               setDraft(curr => curr.dsl ? curr : { name: "", sport: s, dsl: initialWorkout(s) });
               open({ kind: "custom", day: panel.day });
             }}>{t("planner.tabBlocks")}</button>
-          <button type="button" role="tab" aria-selected={panel.kind === "library"} disabled={pending}
+          <button type="button" role="tab" aria-selected={panel.kind === "library"} tabIndex={rovingTabIndex(panel.kind === "library")} disabled={pending} onKeyDown={onRovingTabKeyDown}
             className={panel.kind === "library" ? "journal-action !w-auto !px-3 !py-1.5 text-sm" : SECONDARY_BUTTON + " !px-3 !py-1.5 text-sm"}
             onClick={() => open({ kind: "library", day: panel.day })}>{t("planner.tabTemplates")}</button>
         </div>

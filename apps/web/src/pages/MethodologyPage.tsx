@@ -15,6 +15,7 @@ import { SportIcon } from "../components/StatsIcons";
 import { ThresholdsGuide } from "../components/ThresholdsGuide";
 import { WorkoutProfileBar } from "../components/WorkoutProfileBar";
 import { formatDuration } from "../format";
+import { onRovingTabKeyDown, rovingTabIndex } from "../lib/rovingTabs";
 import { Link } from "../router";
 import {
   BODY,
@@ -781,8 +782,10 @@ export function MethodologyPage({ onPrepare }: { onPrepare?: (recommendation: Na
             type="button"
             role="tab"
             aria-selected={tab === "templates"}
+            tabIndex={rovingTabIndex(tab === "templates")}
             className={tab === "templates" ? "stats-tab active" : "stats-tab"}
             onClick={() => setTab("templates")}
+            onKeyDown={onRovingTabKeyDown}
           >
             {t("methodology.tabTemplates")}
           </button>
@@ -790,8 +793,10 @@ export function MethodologyPage({ onPrepare }: { onPrepare?: (recommendation: Na
             type="button"
             role="tab"
             aria-selected={tab === "navigator"}
+            tabIndex={rovingTabIndex(tab === "navigator")}
             className={tab === "navigator" ? "stats-tab active" : "stats-tab"}
             onClick={() => setTab("navigator")}
+            onKeyDown={onRovingTabKeyDown}
           >
             {t("methodology.tabNavigator")}
           </button>
@@ -799,8 +804,10 @@ export function MethodologyPage({ onPrepare }: { onPrepare?: (recommendation: Na
             type="button"
             role="tab"
             aria-selected={tab === "science"}
+            tabIndex={rovingTabIndex(tab === "science")}
             className={tab === "science" ? "stats-tab active" : "stats-tab"}
             onClick={() => setTab("science")}
+            onKeyDown={onRovingTabKeyDown}
           >
             {t("methodology.tabScience")}
           </button>
