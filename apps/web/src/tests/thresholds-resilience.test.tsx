@@ -204,6 +204,6 @@ describe("threshold contract resilience", () => {
     expect(chart).toHaveTextContent("91 мин · Z2");
     expect(chart).toHaveTextContent("30 с · 215 Вт · Z3");
     fireEvent.click(name.closest("summary")!);
-    expect(await screen.findByText(/Сумма шагов задания — 149 мин 30 с/)).toBeVisible();
+    expect(await screen.findByText(/Сумма шагов задания — 149 минут 30 секунд — на 30 секунд меньше плановой длительности/)).toBeVisible();
   });
 });

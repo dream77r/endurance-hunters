@@ -965,10 +965,10 @@ describe("Today workout purpose", () => {
     fireEvent.click(within(hardCard).getByText("Threshold run"));
     const hardText = within(hardCard);
     expect(hardText.getByText(/Сегодня в плане интенсивная работа/)).toBeVisible();
-    expect(hardText.getAllByText(/3 × \(8 мин Z4 \/ 3 мин Z1\)/).length).toBeGreaterThan(0);
+    expect(hardText.getByText(/Серия отрезков с паузами/)).toBeVisible();
     expect(hardText.getByText(/Связь с целью/).closest("p")).toHaveTextContent("Выносливость");
     expect(hardText.getByText(/55 мин из 100 мин/)).toBeVisible();
-    expect(easyText.queryByText(/3 × \(8 мин Z4 \/ 3 мин Z1\)/)).toBeNull();
+    expect(easyText.queryByText(/Серия отрезков с паузами/)).toBeNull();
   });
 
   it("keeps the purpose and weekly role for a session moved to today", async () => {
@@ -979,7 +979,7 @@ describe("Today workout purpose", () => {
     const movedCard = card(0);
     fireEvent.click(within(movedCard).getByText("Tempo run"));
     const movedText = within(movedCard);
-    expect(movedText.getAllByText(/2 × \(10 мин Z3 \/ 5 мин Z1\)/).length).toBeGreaterThan(0);
+    expect(movedText.getByText(/Серия отрезков с паузами/)).toBeVisible();
     expect(movedText.getByText(/Роль в неделе/).closest("p")).toHaveTextContent("На эту неделю по плану только это занятие");
     expect(movedText.getByText(/Связь с целью/).closest("p")).toHaveTextContent("Скорость");
     expect(movedText.getByText(/60 мин из 60 мин/)).toBeVisible();
@@ -1160,11 +1160,11 @@ it("renders a completed non-demo mixed cycling workout with zones, watts and str
     expect(chart).not.toHaveTextContent("отд");
     fireEvent.click(name.closest("summary")!);
     expect(await screen.findByText("Зачем эта тренировка")).toBeVisible();
-    expect(screen.getByText(/Интервалы разбивают нагрузку на измеримые отрезки/)).toBeVisible();
-    expect(screen.getByText(/Сумма шагов задания — 149 мин 30 с/)).toBeVisible();
+    expect(screen.getByText(/После двух отрезков по 10 минут на 210–220 Вт нужно ещё 91 минуту ехать ровно в Z2/)).toBeVisible();
+    expect(screen.getByText(/Сумма шагов задания — 149 минут 30 секунд — на 30 секунд меньше плановой длительности/)).toBeVisible();
     expect(screen.getByText("План", { exact: true })).toBeVisible();
     expect(screen.getByText("Результат", { exact: true })).toBeVisible();
-    expect(screen.getByText(/Средняя мощность в записи/)).toBeVisible();
+    expect(screen.getByText(/Сравните начало и конец самого длинного аэробного блока по мощности/)).toBeVisible();
     expect(screen.queryByText("До тренировки")).toBeNull();
     expect(screen.queryByText(/У занятия нет|Указаны в описании|Сверяйтесь|входит в недельный план/)).toBeNull();
     expect(screen.queryByText(i18n.t("guest.readOnly"))).toBeNull();

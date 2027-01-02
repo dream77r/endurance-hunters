@@ -2,7 +2,7 @@ import type { WorkoutCompliance } from "./components/TrainingWeek";
 import {
   formatLoadDistance,
   formatLoadDuration,
-  formatWattsValue,
+  segmentPowerLabel,
   segmentTargetLabel,
   type LoadFormatUnits,
   type LoadSegment,
@@ -13,6 +13,7 @@ export type Translate = (key: string, options?: Record<string, unknown>) => stri
 
 export type RepeatGroup = {
   count: number;
+  startIndex: number;
   first: LoadSegment[];
   work: LoadSegment[];
   recovery: LoadSegment[];
@@ -39,25 +40,31 @@ export type WorkoutShape = {
 
 function collectRepeats(segments: LoadSegment[]): RepeatGroup[] {
   const blocks: RepeatGroup[] = [];
-  let current: { count: number; first: LoadSegment[] } | null = null;
+  let current: { count: number; startIndex: number; first: LoadSegment[] } | null = null;
   let lastRepeatIndex = 0;
   const flush = () => {
     if (!current) return;
     const work = current.first.filter(segment => !segment.recovery && segment.targetKind !== "rest");
     const recovery = current.first.filter(segment => segment.recovery || segment.targetKind === "rest");
     if (work.length || recovery.length) {
-      blocks.push({ count: current.count, first: current.first, work, recovery });
+      blocks.push({
+        count: current.count,
+        startIndex: current.startIndex,
+        first: current.first,
+        work,
+        recovery,
+      });
     }
     current = null;
     lastRepeatIndex = 0;
   };
-  for (const segment of segments) {
+  for (const [index, segment] of segments.entries()) {
     const repeated = segment.repeatCount != null && segment.repeatCount > 1;
     if (!repeated) { flush(); continue; }
     const repeatIndex = segment.repeatIndex ?? 0;
     if (!current || current.count !== segment.repeatCount || (repeatIndex === 1 && lastRepeatIndex > 1)) {
       flush();
-      current = { count: segment.repeatCount!, first: [] };
+      current = { count: segment.repeatCount!, startIndex: index, first: [] };
     }
     if (current && repeatIndex === 1) current.first.push(segment);
     lastRepeatIndex = repeatIndex;
@@ -161,33 +168,74 @@ function formatBlock(segment: LoadSegment, units: LoadFormatUnits, t: Translate)
   return [formatMeasure(segment, units), targetPhrase(segment, units, t)].filter(Boolean).join(" ");
 }
 
-function repeatPhrase(group: RepeatGroup, units: LoadFormatUnits, t: Translate): string {
-  const work = group.work.map(segment => formatBlock(segment, units, t)).join(" + ")
-    || group.recovery.map(segment => formatBlock(segment, units, t)).join(" + ");
-  const recovery = group.work.length
-    ? group.recovery.map(segment => formatBlock(segment, units, t)).join(" + ")
-    : "";
-  if (recovery) {
-    return t("purpose.repeatWithRecovery", { count: group.count, work, recovery });
-  }
-  return t("purpose.repeat", { count: group.count, work });
+function russianPlural(value: number, one: string, few: string, many: string): string {
+  const mod10 = value % 10;
+  const mod100 = value % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
 }
 
-function structureLine(shape: WorkoutShape, segments: LoadSegment[], units: LoadFormatUnits, t: Translate): string {
-  const parts: string[] = [];
-  const seen = new Set<RepeatGroup>();
-  for (const segment of segments) {
-    if (segment.repeatCount != null && segment.repeatCount > 1) {
-      if (segment.repeatIndex !== 1) continue;
-      const group = shape.repeats.find(item => item.first[0] === segment);
-      if (!group || seen.has(group)) continue;
-      seen.add(group);
-      parts.push(repeatPhrase(group, units, t));
-    } else {
-      parts.push(formatBlock(segment, units, t));
-    }
+function durationWords(seconds: number, language: string): string {
+  const total = Math.max(0, Math.round(seconds));
+  const russian = language.toLowerCase().startsWith("ru");
+  if (russian) {
+    if (total < 60) return `${total} ${russianPlural(total, "секунду", "секунды", "секунд")}`;
+    const minutes = Math.floor(total / 60);
+    const rest = total % 60;
+    const main = `${minutes} ${russianPlural(minutes, "минуту", "минуты", "минут")}`;
+    return rest
+      ? `${main} ${rest} ${russianPlural(rest, "секунду", "секунды", "секунд")}`
+      : main;
   }
-  return parts.join(" → ");
+  if (total < 60) return `${total} ${total === 1 ? "second" : "seconds"}`;
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  const main = `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return rest ? `${main} ${rest} ${rest === 1 ? "second" : "seconds"}` : main;
+}
+
+const RU_EFFORT_COUNTS = ["", "одного", "двух", "трёх", "четырёх", "пяти", "шести", "семи", "восьми", "девяти", "десяти"];
+const EN_EFFORT_COUNTS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
+function effortsPhrase(count: number, language: string): string {
+  if (language.toLowerCase().startsWith("ru")) {
+    if (count === 1) return "одного отрезка";
+    const word = RU_EFFORT_COUNTS[count] ?? String(count);
+    const noun = count <= 10 ? "отрезков" : russianPlural(count, "отрезка", "отрезков", "отрезков");
+    return `${word} ${noun}`;
+  }
+  if (count === 1) return "one effort";
+  const word = EN_EFFORT_COUNTS[count] ?? String(count);
+  return `${word} efforts`;
+}
+
+function sportKey(sport: string): "cycling" | "running" | "swimming" | "default" {
+  const normalized = sport.toLowerCase();
+  if (normalized === "cycling" || normalized === "bike") return "cycling";
+  if (normalized === "running" || normalized === "run") return "running";
+  if (normalized === "swimming" || normalized === "swim") return "swimming";
+  return "default";
+}
+
+function targetInPhrase(segment: LoadSegment, units: LoadFormatUnits, t: Translate): string {
+  const power = segmentPowerLabel(segment, units.watt);
+  if (power) return t("purpose.targetPower", { target: power });
+  if (segment.zone != null) return t("purpose.targetZone", { target: `Z${segment.zone}` });
+  return t("purpose.targetOther", { target: targetPhrase(segment, units, t) });
+}
+
+function compareHint(shape: WorkoutShape, t: Translate): string | null {
+  if (shape.aerobic) {
+    if (shape.hasPowerTargets) return t("purpose.compareAerobicPower");
+    if (shape.hasPaceTargets) return t("purpose.compareAerobicPace");
+    return t("purpose.compareAerobicGeneric");
+  }
+  if (shape.repeats.length) return t("purpose.compareIntervals");
+  if (!shape.longestWork) return null;
+  if (shape.hasPowerTargets) return t("purpose.compareContinuousPower");
+  if (shape.hasPaceTargets) return t("purpose.compareContinuousPace");
+  return t("purpose.compareContinuousGeneric");
 }
 
 function qualitiesText(shape: WorkoutShape, sport: string, t: Translate): string | null {
@@ -217,15 +265,33 @@ function qualitiesText(shape: WorkoutShape, sport: string, t: Translate): string
   return values.length ? capitalized(values.join(", ")) : null;
 }
 
-function whyText(shape: WorkoutShape, templateSummary: string | undefined, units: LoadFormatUnits, t: Translate): string | null {
+function whyText(shape: WorkoutShape, sport: string, language: string, templateSummary: string | undefined, units: LoadFormatUnits, t: Translate): string | null {
   if (templateSummary) return templateSummary;
   if (shape.repeats.length) {
     const aerobic = shape.aerobic;
     if (aerobic?.zone != null && aerobic.durationSec != null) {
       const zone = `Z${aerobic.zone}`;
-      const duration = formatLoadDuration(aerobic.durationSec, units);
       const after = shape.aerobicIndex > shape.lastRepeatIndex;
-      return t(after ? "purpose.whyIntervalsAerobicAfter" : "purpose.whyIntervalsAerobicBefore", { zone, duration });
+      if (after) {
+        const prior = shape.repeats
+          .filter(group => group.startIndex < shape.aerobicIndex && group.work.length > 0)
+          .at(-1);
+        const work = prior && prior.work.length === 1 ? prior.work[0] : null;
+        if (prior && work && work.durationSec != null) {
+          const key = sportKey(sport);
+          return t("purpose.whyAfterEfforts", {
+            efforts: effortsPhrase(prior.count, language),
+            duration: durationWords(work.durationSec, language),
+            target: targetInPhrase(work, units, t),
+            aerobicDuration: durationWords(aerobic.durationSec, language),
+            verb: t(`purpose.motion.${key}`),
+            zone,
+            context: t(`purpose.context.${key}`),
+          });
+        }
+        return t("purpose.whyAerobicAfterIntervals", { zone });
+      }
+      return t("purpose.whyAerobicBeforeIntervals", { zone });
     }
     return t("purpose.whyIntervals");
   }
@@ -235,217 +301,126 @@ function whyText(shape: WorkoutShape, templateSummary: string | undefined, units
     if (main) {
       return t("purpose.whyUnknownTarget", {
         target,
-        duration: formatMeasure(main, units),
+        duration: main.durationSec != null ? durationWords(main.durationSec, language) : formatMeasure(main, units),
       });
     }
     return t("purpose.whyUnknownTargetShort", { target });
   }
   const main = shape.longestWork;
   if (main) {
-    const block = formatBlock(main, units, t);
+    const duration = main.durationSec != null ? durationWords(main.durationSec, language) : formatMeasure(main, units);
     if (shape.zones.length === 1 && shape.zones[0] <= 2 && main.zone != null) {
-      return t("purpose.whyAerobicContinuous", { zone: `Z${main.zone}`, duration: formatMeasure(main, units) });
+      return t("purpose.whyAerobicContinuous", { zone: `Z${main.zone}`, duration });
     }
     if (main.zone != null) {
+      const hasConcreteTarget = main.powerWatts != null || main.powerRangeWatts != null
+        || main.targetKind === "pace" || main.targetKind === "css";
+      if (hasConcreteTarget) {
+        return t("purpose.whyZoneContinuousTarget", {
+          zone: `Z${main.zone}`,
+          duration,
+          target: targetInPhrase(main, units, t),
+          quality: t(`purpose.zone.${main.zone}`),
+        });
+      }
       return t("purpose.whyZoneContinuous", {
         zone: `Z${main.zone}`,
-        duration: formatMeasure(main, units),
+        duration,
         quality: t(`purpose.zone.${main.zone}`),
       });
     }
-    return t("purpose.whyTargetContinuous", { block });
+    return t("purpose.whyTargetContinuous", {
+      duration,
+      target: main.durationSec != null ? targetPhrase(main, units, t) : formatBlock(main, units, t),
+    });
   }
   return null;
 }
 
-function beforeText(shape: WorkoutShape, segments: LoadSegment[], units: LoadFormatUnits, t: Translate): string | null {
+function beforeText(shape: WorkoutShape, segments: LoadSegment[], t: Translate): string | null {
   if (shape.repeats.length) {
     const prefix = segments.slice(0, shape.firstRepeatIndex).filter(segment => segment.targetKind !== "rest");
-    if (prefix.length) {
-      return t("purpose.beforeIntervals", { blocks: prefix.map(segment => formatBlock(segment, units, t)).join(", ") });
-    }
-    return t("purpose.beforeNoWarmup", { sets: shape.repeats.map(group => repeatPhrase(group, units, t)).join("; ") });
+    return t(prefix.length ? "purpose.beforeIntervalsPlain" : "purpose.beforeNoWarmup");
   }
   const first = segments.find(segment => segment.targetKind !== "rest") ?? segments[0];
   return first ? t("purpose.beforeContinuous") : null;
 }
 
-function duringText(shape: WorkoutShape, units: LoadFormatUnits, t: Translate): string | null {
-  if (shape.repeats.length) {
-    const sets = shape.repeats.map(group => repeatPhrase(group, units, t)).join("; ");
-    let text = t("purpose.duringIntervals", { sets });
-    const aerobic = shape.aerobic;
-    if (aerobic?.zone != null && aerobic.durationSec != null) {
-      text += " " + t("purpose.duringAerobic", {
-        zone: `Z${aerobic.zone}`,
-        duration: formatLoadDuration(aerobic.durationSec, units),
-      });
-    }
-    return text;
-  }
-  const main = shape.longestWork;
-  return main ? t("purpose.duringContinuous", { block: formatBlock(main, units, t) }) : null;
+function duringText(shape: WorkoutShape, t: Translate): string | null {
+  if (shape.repeats.length) return t("purpose.duringIntervals");
+  return shape.longestWork ? t("purpose.duringContinuous") : null;
 }
 
-function afterText(shape: WorkoutShape, units: LoadFormatUnits, t: Translate): string | null {
-  if (shape.repeats.length) {
-    const aerobic = shape.aerobic;
-    if (aerobic?.zone != null && aerobic.durationSec != null) {
-      return t("purpose.afterIntervalsAerobic", {
-        zone: `Z${aerobic.zone}`,
-        duration: formatLoadDuration(aerobic.durationSec, units),
-      });
-    }
-    return t("purpose.afterIntervals");
-  }
-  const main = shape.longestWork;
-  return main ? t("purpose.afterContinuous", { block: formatBlock(main, units, t) }) : null;
+function afterText(shape: WorkoutShape, t: Translate): string | null {
+  return compareHint(shape, t);
 }
 
-function focusText(shape: WorkoutShape, units: LoadFormatUnits, t: Translate): string | null {
+function focusText(shape: WorkoutShape, t: Translate): string | null {
   if (shape.repeats.length) {
-    const targets = Array.from(new Set(shape.repeats.flatMap(group =>
-      group.work.map(segment => formatBlock(segment, units, t))))).join(", ");
-    const aerobic = shape.aerobic;
-    if (aerobic?.zone != null && aerobic.durationSec != null) {
-      return t("purpose.focusTargetsAerobic", {
-        targets,
-        zone: `Z${aerobic.zone}`,
-        duration: formatLoadDuration(aerobic.durationSec, units),
-      });
-    }
-    return targets ? t("purpose.focusTargets", { targets }) : null;
+    return t(shape.aerobic ? "purpose.focusIntervalsAerobic" : "purpose.focusIntervals");
   }
-  const main = shape.longestWork;
-  if (!main || main.targetKind === "unknown" || main.targetKind === "open") return null;
-  return t("purpose.focusContinuous", { block: formatBlock(main, units, t) });
+  return shape.longestWork ? t("purpose.focusContinuous") : null;
 }
 
-function planText(shape: WorkoutShape, segments: LoadSegment[], durationSec: number | null | undefined, units: LoadFormatUnits, t: Translate): string | null {
+function planText(shape: WorkoutShape, durationSec: number | null | undefined, language: string, units: LoadFormatUnits, t: Translate): string | null {
   if (!shape.totalDurationSec && !shape.totalDistanceM) return null;
-  const structure = structureLine(shape, segments, units, t);
-  if (!structure) return null;
-  const parts = [t("purpose.planStructure", { structure })];
-  if (shape.totalDurationSec != null) {
-    const steps = formatLoadDuration(shape.totalDurationSec, units);
-    if (durationSec != null && Math.abs(durationSec - shape.totalDurationSec) >= 1) {
-      parts.push(t("purpose.planMismatch", { steps, plan: formatLoadDuration(durationSec, units) }));
-    } else {
-      parts.push(t("purpose.planSum", { steps }));
-    }
-  } else if (shape.totalDistanceM != null) {
-    parts.push(t("purpose.planSum", { steps: formatLoadDistance(shape.totalDistanceM, units) }));
+  if (shape.totalDistanceM != null) {
+    return t("purpose.planStepsOnly", { steps: formatLoadDistance(shape.totalDistanceM, units) });
   }
-  return parts.join(" ");
+  const stepsSec = shape.totalDurationSec!;
+  const steps = durationWords(stepsSec, language);
+  if (durationSec == null) return t("purpose.planStepsOnly", { steps });
+  const diff = durationSec - stepsSec;
+  if (Math.abs(diff) < 1) return t("purpose.planStepsEqual", { steps });
+  return t(diff > 0 ? "purpose.planStepsLess" : "purpose.planStepsMore", {
+    steps,
+    delta: durationWords(Math.abs(diff), language),
+  });
 }
 
-function meanResult(segments: LoadSegment[], compliance: WorkoutCompliance, units: LoadFormatUnits, t: Translate): string | null {
-  if (compliance.steps.length !== segments.length) return null;
-  const metric = compliance.channel === "power" ? "power" : compliance.channel === "hr" ? "hr" : null;
-  if (!metric) return null;
-  const unit = metric === "power" ? units.watt : t("unit.bpm");
-  const pairs = segments.map((segment, index) => ({ segment, step: compliance.steps[index] }));
-  const repeatedWork = pairs.filter(pair =>
-    (pair.segment.repeatCount ?? 0) > 1
-    && !pair.segment.recovery
-    && pair.segment.targetKind !== "rest"
-    && pair.step.mean_value != null);
-  let selected = repeatedWork;
-  if (!selected.length) {
-    const longestPair = pairs
-      .filter(pair => !pair.segment.recovery && pair.segment.targetKind !== "rest" && pair.step.mean_value != null)
-      .reduce<typeof pairs[number] | null>((best, pair) => {
-        if (pair.segment.durationSec == null) return best;
-        if (!best || pair.segment.durationSec > (best.segment.durationSec ?? 0)) return pair;
-        return best;
-      }, null);
-    selected = longestPair ? [longestPair] : [];
-  }
-  if (!selected.length) return null;
-  const groups = new Map<string, { total: number; count: number }>();
-  for (const pair of selected) {
-    const key = formatBlock(pair.segment, units, t);
-    const current = groups.get(key) ?? { total: 0, count: 0 };
-    current.total += pair.step.mean_value!;
-    current.count += 1;
-    groups.set(key, current);
-  }
-  const values = Array.from(groups.entries()).map(([block, value]) => {
-    const mean = value.total / value.count;
-    const formatted = metric === "power" ? formatWattsValue(mean) : String(Math.round(mean));
-    return t("purpose.meanEntry", { block, value: `${formatted} ${unit}` });
-  }).join("; ");
-  return t(metric === "power" ? "purpose.resultMeanPower" : "purpose.resultMeanHr", { values });
-}
-
-function resultText(segments: LoadSegment[], compliance: WorkoutCompliance | null | undefined, units: LoadFormatUnits, t: Translate): string | null {
+function resultText(shape: WorkoutShape, compliance: WorkoutCompliance | null | undefined, language: string, t: Translate): string | null {
   if (!compliance) return null;
   const hasStepData = compliance.steps.some(step => step.status !== "no_data");
   const actual = compliance.actual_duration_sec != null
-    ? formatLoadDuration(compliance.actual_duration_sec, units)
+    ? durationWords(compliance.actual_duration_sec, language)
     : null;
+  const compare = compareHint(shape, t);
   if (!hasStepData) {
-    return actual ? t("purpose.resultNoSteps", { actual }) : null;
+    const parts: string[] = [];
+    if (actual) parts.push(t("purpose.resultNoSteps", { actual }));
+    if (compare) parts.push(compare);
+    return parts.length ? parts.join(" ") : null;
   }
   const parts: string[] = [];
-  if (actual && compliance.planned_duration_sec != null) {
-    parts.push(t("purpose.resultDuration", {
-      actual,
-      planned: formatLoadDuration(compliance.planned_duration_sec, units),
-    }));
-  }
-  if (compliance.work_intervals_total > 0 && compliance.work_intervals_hit != null) {
-    let text = t("purpose.resultIntervals", {
-      hit: compliance.work_intervals_hit,
-      total: compliance.work_intervals_total,
-    });
-    if ((compliance.work_intervals_partial ?? 0) > 0) {
-      text += " " + t("purpose.resultPartial", { partial: compliance.work_intervals_partial });
-    }
-    parts.push(text);
-  }
+  if (actual) parts.push(t("purpose.resultDurationOnly", { actual }));
   if (compliance.target_pct != null && compliance.channel !== "duration_only") {
     parts.push(t("purpose.resultTarget", {
       channel: t(`today.complianceChannel_${compliance.channel}`),
       pct: Math.round(compliance.target_pct),
     }));
   }
-  const mean = meanResult(segments, compliance, units, t);
-  if (mean) parts.push(mean);
+  if (compare) parts.push(compare);
   return parts.length ? parts.join(" ") : null;
 }
 
-function doneFocusText(shape: WorkoutShape, segments: LoadSegment[], compliance: WorkoutCompliance | null | undefined, units: LoadFormatUnits, t: Translate): string | null {
-  if (!compliance) return null;
-  const hasStepData = compliance.steps.some(step => step.status !== "no_data");
-  if (!hasStepData) return null;
+function doneFocusText(segments: LoadSegment[], compliance: WorkoutCompliance | null | undefined, units: LoadFormatUnits, t: Translate): string | null {
+  if (!compliance || compliance.steps.length !== segments.length) return null;
   const nonHit: string[] = [];
-  if (compliance.steps.length === segments.length) {
-    compliance.steps.forEach((step, index) => {
-      if (step.status !== "partial" && step.status !== "missed") return;
-      const segment = segments[index];
-      if (!segment || segment.targetKind === "rest") return;
-      const block = formatBlock(segment, units, t);
-      if (!nonHit.includes(block)) nonHit.push(block);
-    });
-  }
-  if (nonHit.length) {
-    return t("purpose.focusDoneMissed", { targets: nonHit.slice(0, 3).join(", ") });
-  }
-  if (compliance.steps.some(step => step.status === "no_data")) return null;
-  const aerobic = shape.aerobic;
-  if (aerobic?.zone != null && aerobic.durationSec != null) {
-    return t("purpose.focusDoneAerobic", {
-      zone: `Z${aerobic.zone}`,
-      duration: formatLoadDuration(aerobic.durationSec, units),
-    });
-  }
-  return null;
+  compliance.steps.forEach((step, index) => {
+    if (step.status !== "partial" && step.status !== "missed") return;
+    const segment = segments[index];
+    if (!segment || segment.targetKind === "rest") return;
+    const block = formatBlock(segment, units, t);
+    if (!nonHit.includes(block)) nonHit.push(block);
+  });
+  if (!nonHit.length) return null;
+  return t("purpose.focusDoneMissed", { targets: nonHit.slice(0, 3).join(", ") });
 }
 
 export function buildGuideFields({
   segments,
   sport,
+  language,
   done,
   compliance,
   durationSec,
@@ -454,6 +429,7 @@ export function buildGuideFields({
 }: {
   segments: LoadSegment[] | null;
   sport: string;
+  language: string;
   done: boolean;
   compliance?: WorkoutCompliance | null;
   durationSec?: number | null;
@@ -464,26 +440,26 @@ export function buildGuideFields({
   const units = buildUnits(t);
   const shape = analyzeWorkout(segments);
   const fields: GuideField[] = [];
-  const why = whyText(shape, templateSummary, units, t);
+  const why = whyText(shape, sport, language, templateSummary, units, t);
   if (why) fields.push({ field: "why", text: why });
   const qualities = qualitiesText(shape, sport, t);
   if (qualities) fields.push({ field: "qualities", text: qualities });
   if (done) {
-    const plan = planText(shape, segments, durationSec, units, t);
+    const plan = planText(shape, durationSec, language, units, t);
     if (plan) fields.push({ field: "plan", text: plan });
-    const result = resultText(segments, compliance, units, t);
+    const result = resultText(shape, compliance, language, t);
     if (result) fields.push({ field: "result", text: result });
-    const focus = doneFocusText(shape, segments, compliance, units, t);
+    const focus = doneFocusText(segments, compliance, units, t);
     if (focus) fields.push({ field: "focus", text: focus });
     return fields;
   }
-  const before = beforeText(shape, segments, units, t);
+  const before = beforeText(shape, segments, t);
   if (before) fields.push({ field: "before", text: before });
-  const during = duringText(shape, units, t);
+  const during = duringText(shape, t);
   if (during) fields.push({ field: "during", text: during });
-  const after = afterText(shape, units, t);
+  const after = afterText(shape, t);
   if (after) fields.push({ field: "after", text: after });
-  const focus = focusText(shape, units, t);
+  const focus = focusText(shape, t);
   if (focus) fields.push({ field: "focus", text: focus });
   return fields;
 }

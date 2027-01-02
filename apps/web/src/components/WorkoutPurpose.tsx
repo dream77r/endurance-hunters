@@ -95,6 +95,7 @@ export function WorkoutPurpose({
   const guide = buildGuideFields({
     segments: parsed,
     sport: item.sport,
+    language: i18n.language,
     done,
     compliance,
     durationSec: item.duration_sec,
@@ -221,7 +222,7 @@ export function WorkoutPurpose({
       {timed && item.duration_sec != null && total > 0 && <p>{t("purpose.volume", {
         minutes: Math.round(item.duration_sec / 60), total: Math.round(total / 60)
       })}</p>}
-      {timed && item.duration_sec != null && stepDurationSec != null
+      {!done && timed && item.duration_sec != null && stepDurationSec != null
         && Math.abs(item.duration_sec - stepDurationSec) >= 1 && (
         <p>{t("purpose.stepSum", { steps: formatLoadDuration(stepDurationSec, units) })}</p>
       )}

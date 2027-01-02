@@ -25,13 +25,13 @@ it("connects the session to the current block, goal and active week volume", () 
   expect(screen.queryByText(/Base/)).toBeNull();
   expect(screen.getByText("10 km · Скорость")).toBeVisible();
   expect(screen.getByText(/28 мин из 28/)).toBeVisible();
-  expect(screen.getByText(/измеримые отрезки/)).toBeVisible();
+  expect(screen.getByText(/Серия отрезков с паузами/)).toBeVisible();
 });
 
 it("explains a custom power workout from its targets without inventing a zone or dates", async () => {
   await i18n.changeLanguage("en");
   render(<WorkoutPurpose item={{...session, dsl: "30m 180W"}} />);
-  expect(screen.getByText(/Continuous work of 30 min 180 W/i)).toBeVisible();
+  expect(screen.getByText(/Continuous work for 30 minutes with target 180 W/i)).toBeVisible();
   expect(screen.queryByText(/no intensity zone|described in the session instructions|check the session/i)).toBeNull();
   expect(screen.queryByText(/week 1/i)).toBeNull();
 });
@@ -186,8 +186,8 @@ it.each(["ru", "en"])("describes a running pace workout without inventing a zone
   render(<WorkoutPurpose item={{ ...session, sport: "running", dsl: "30m Pace 5:00/km" }} />);
   const text = document.body.textContent ?? "";
   expect(text).toContain(lang === "ru"
-    ? "Непрерывная работа 30 мин Pace 5:00/km"
-    : "Continuous work of 30 min Pace 5:00/km");
+    ? "Непрерывная работа в течение 30 минут с ориентиром Pace 5:00/km"
+    : "Continuous work for 30 minutes with target Pace 5:00/km");
   expect(text).toMatch(lang === "ru" ? /Выносливость к ровному темпу/ : /Sustained pace/);
   expect(text).not.toMatch(/\bZ[1-5]\b/);
 });
@@ -196,7 +196,7 @@ it("describes a swimming pace set from its targets without inventing zones", asy
   await i18n.changeLanguage("ru");
   render(<WorkoutPurpose item={{ ...session, sport: "swimming", dsl: "6x(100m Pace 2:00/100m / 20s rest)" }} />);
   const text = document.body.textContent ?? "";
-  expect(text).toContain("Pace 2:00/100m");
+  expect(text).toContain("Серия отрезков с паузами");
   expect(text).toContain("Скорость на отрезках");
   expect(text).not.toMatch(/\bZ[1-5]\b/);
 });
@@ -258,20 +258,33 @@ it("explains a mixed cycling workout from its structure before it is done", asyn
   await i18n.changeLanguage("ru");
   render(<WorkoutPurpose item={mixedItem} day={mixedDay} week={mixedWeek()} />);
   const text = document.body.textContent ?? "";
-  expect(text).toContain("Интервалы разбивают нагрузку на измеримые отрезки с паузами, а блок Z2 на 91 мин после них добавляет аэробный объём.");
+  expect(text).toContain("После двух отрезков по 10 минут на 210–220 Вт нужно ещё 91 минуту ехать ровно в Z2. Так вы учитесь распределять силы, чтобы держать устойчивый темп и во второй половине долгой поездки.");
   expect(text).toContain("Аэробная выносливость, мощность на отрезках");
-  expect(text).toContain("До интервалов: 5 мин Z1, 10 мин Z2");
-  expect(text).toContain("3 × (30 с 215 Вт / 1 мин 130 Вт)");
-  expect(text).toContain("2 × (10 мин 210–220 Вт / 7 мин 140–145 Вт)");
-  expect(text).toContain("В блоке Z2 на 91 мин сохраняйте ровное усилие.");
-  expect(text).toContain("Ориентиры на отрезках: 30 с 215 Вт, 10 мин 210–220 Вт; в блоке Z2 на 91 мин сохраняйте ровное усилие.");
+  expect(text).toContain("До интервалов — спокойный вход: разогрейтесь и настройте дыхание.");
+  expect(text).toContain("На отрезках держите целевой ориентир, на паузах восстанавливайте дыхание; начинайте каждый отрезок с запасом, чтобы удержать темп до конца.");
+  expect(text).toContain("Сравните начало и конец самого длинного аэробного блока по мощности; если есть пульс на сопоставимой мощности — по нему, иначе по ощущениям.");
+  expect(text).toContain("Главный ориентир — закончить длинный аэробный блок с тем же усилием, с каким начали.");
   expect(text).toContain("150 мин из 491 мин в плане на неделю");
   expect(text).toContain("Сумма шагов задания — 149 мин 30 с.");
   expect(screen.getByText(/Роль в неделе/).closest("p"))
     .toHaveTextContent("Сочетает аэробный блок Z2 и интервалы");
   expect(text).toContain("Длинный аэробный блок строит базу, а интервалы добавляют устойчивость к усталости.");
   expect(text).not.toContain("215 Вт · Z");
+  expect(text).not.toContain("3 × (30 с 215 Вт / 1 мин 130 Вт)");
+  expect(text).not.toContain("2 × (10 мин 210–220 Вт / 7 мин 140–145 Вт)");
+  expect(text.match(/91 минут/g)?.length ?? 0).toBe(1);
+  expect(text.match(/210–220/g)?.length ?? 0).toBe(1);
   expect(text).not.toMatch(/У занятия нет|Указаны в описании|Сверяйтесь|входит в недельный план/);
+});
+
+it("builds the purpose sentence from another mixed structure", async () => {
+  await i18n.changeLanguage("ru");
+  render(<WorkoutPurpose item={{
+    ...session, id: "mixed-other", sport: "cycling", name: "Other mixed ride",
+    dsl: "3x(30s 215W / 1m 130W)\n40m Z2", duration_sec: 2670,
+  }} />);
+  expect(screen.getByText(/После трёх отрезков по 30 секунд на 215 Вт нужно ещё 40 минут ехать ровно в Z2\./))
+    .toBeVisible();
 });
 
 it("separates plan and result for the completed mixed cycling workout without invented feelings", async () => {
@@ -289,14 +302,18 @@ it("separates plan and result for the completed mixed cycling workout without in
   expect(screen.queryByText("До тренировки")).toBeNull();
   expect(screen.queryByText("Во время тренировки")).toBeNull();
   expect(screen.queryByText("После тренировки")).toBeNull();
-  expect(text).toContain("По шагам: 5 мин Z1 → 10 мин Z2 → 3 × (30 с 215 Вт / 1 мин 130 Вт)");
-  expect(text).toContain("Сумма шагов — 149 мин 30 с; длительность в плане — 150 мин.");
-  expect(text).toContain("В записи 149 мин; по шагам плана 149 мин 30 с.");
-  expect(text).toContain("Интервалы: 10 из 10 в цели.");
+  expect(text).toContain("После двух отрезков по 10 минут на 210–220 Вт нужно ещё 91 минуту ехать ровно в Z2. Так вы учитесь распределять силы, чтобы держать устойчивый темп и во второй половине долгой поездки.");
+  expect(text).toContain("Сумма шагов задания — 149 минут 30 секунд — на 30 секунд меньше плановой длительности.");
+  expect(text).toContain("В записи 149 минут.");
   expect(text).toContain("Совпадение с целью: 91% (мощность).");
-  expect(text).toContain("Средняя мощность в записи: 30 с 215 Вт — 214.3 Вт; 10 мин 210–220 Вт — 215 Вт.");
-  expect(text).toContain("Рабочие отрезки в цели; сверьте в записи ровный блок Z2 на 91 мин.");
-  expect(text).not.toMatch(/ощущ|прогресс|порог/i);
+  expect(text).toContain("Сравните начало и конец самого длинного аэробного блока по мощности; если есть пульс на сопоставимой мощности — по нему, иначе по ощущениям.");
+  expect(text).not.toContain("10 из 10");
+  expect(text).not.toContain("3 × (30 с 215 Вт / 1 мин 130 Вт)");
+  expect(text).not.toContain("2 × (10 мин 210–220 Вт / 7 мин 140–145 Вт)");
+  expect(text).not.toContain("Сумма шагов задания — 149 мин 30 с.");
+  expect(text.match(/91 минут/g)?.length ?? 0).toBe(1);
+  expect(text.match(/210–220/g)?.length ?? 0).toBe(1);
+  expect(text).not.toMatch(/вы почувствуете|прогресс|порог/i);
   expect(text).not.toMatch(/У занятия нет|Указаны в описании|Сверяйтесь|входит в недельный план/);
 });
 
@@ -310,10 +327,13 @@ it("provides the same completed-workout plan and result split in English", async
   const text = document.body.textContent ?? "";
   expect(screen.getByText("Plan", { exact: true })).toBeVisible();
   expect(screen.getByText("Result", { exact: true })).toBeVisible();
-  expect(text).toContain("Recorded: 149 min; planned step total: 149 min 30 s.");
-  expect(text).toContain("Intervals: 10 of 10 on target.");
+  expect(text).toContain("After two efforts of 10 minutes at 210–220 W, you still need another 91 minutes riding steadily in Z2. This trains pacing so you can hold a steady effort in the second half of a long ride.");
+  expect(text).toContain("Step total — 149 minutes 30 seconds — 30 seconds less than the planned duration.");
+  expect(text).toContain("Recorded: 149 minutes.");
   expect(text).toContain("Target match: 91% (power).");
-  expect(text).toContain("Average recorded power: 30 s 215 W — 214.3 W; 10 min 210–220 W — 215 W.");
+  expect(text).toContain("Compare the start and end of the longest aerobic block by power; if heart rate is available at comparable power, use it too, otherwise go by feel.");
+  expect(text).not.toContain("10 of 10");
+  expect(text).not.toContain("Average recorded power");
   expect(text).not.toMatch(/described in the session|check the session|part of the weekly plan/i);
 });
 
@@ -331,34 +351,35 @@ it("keeps completed-workout commentary factual when step data is missing", async
   };
   render(<WorkoutPurpose item={mixedItem} done compliance={compliance} />);
   const text = document.body.textContent ?? "";
-  expect(text).toContain("В записи 149 мин; данных по шагам нет.");
-  expect(text).not.toContain("в цели");
+  expect(text).toContain("В записи 149 минут; данных по шагам нет. Сравните начало и конец самого длинного аэробного блока по мощности; если есть пульс на сопоставимой мощности — по нему, иначе по ощущениям.");
+  expect(text).not.toContain("10 из 10");
   expect(text).not.toContain("Средняя мощность");
-  expect(text).not.toMatch(/ощущ|прогресс|порог/i);
+  expect(text).not.toMatch(/вы почувствуете|прогресс|порог/i);
 });
 
-it("marks off-target steps in a completed workout without inventing feelings", async () => {
+it("does not turn 10/10 aggregate counters into an all-target claim", async () => {
   await i18n.changeLanguage("ru");
   const compliance = {
     ...MIXED_CYCLING_COMPLIANCE,
-    work_intervals_hit: 8,
-    work_intervals_partial: 1,
+    work_intervals_hit: 10,
+    work_intervals_partial: 0,
     steps: MIXED_CYCLING_COMPLIANCE.steps.map((step, index) =>
       index === 2 ? { ...step, status: "partial" as const } : step),
   };
   render(<WorkoutPurpose item={mixedItem} done compliance={compliance} />);
   const text = document.body.textContent ?? "";
-  expect(text).toContain("Интервалы: 8 из 10 в цели. Частично: 1.");
-  expect(text).toContain("Проверьте в записи шаги вне цели: 30 с 215 Вт.");
-  expect(text).not.toMatch(/ощущ|прогресс|порог/i);
+  expect(text).not.toContain("10 из 10");
+  expect(text).not.toContain("Интервалы:");
+  expect(text).toContain("Проверьте в записи шаги, не попавшие в цель: 30 с 215 Вт.");
+  expect(text).not.toMatch(/вы почувствуете|прогресс|порог/i);
 });
 
 it("uses cycling thresholds for zones and keeps watts without thresholds", async () => {
   await i18n.changeLanguage("ru");
   const item = { ...session, sport: "cycling", dsl: "30m 215W", duration_sec: 1800 };
   const { rerender } = render(<WorkoutPurpose item={item} thresholds={{ cycling_cp_watts: 240 }} />);
-  expect(screen.getByText(/Работа в Z3 на 30 мин/)).toBeVisible();
-  expect(screen.getAllByText(/215 Вт · Z3/).length).toBeGreaterThan(0);
+  expect(screen.getByText(/Работа в Z3 в течение 30 минут на 215 Вт/)).toBeVisible();
+  expect(screen.getAllByText(/215 Вт/).length).toBeGreaterThan(0);
 
   rerender(<WorkoutPurpose item={item} thresholds={{}} />);
   expect(screen.queryByText(/Z3/)).toBeNull();
