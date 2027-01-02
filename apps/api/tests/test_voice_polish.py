@@ -59,6 +59,59 @@ def test_strip_dashes_and_sports_glossary() -> None:
     assert "Strava" in got
 
 
+def test_extended_sports_brands_and_russian_words_preserved() -> None:
+    raw = (
+        "На марафон взял карбоновые кроссовки, бегал в хоках, сравнивал с асиксами, "
+        "саукони и саломонами; данные из тренинг-пиксе, вупе, трейнер-роуд, руви, "
+        "комуте, эпл хэлс, гугл фит, май фитнес пал, фэт-сикрет, айронмене и эндуранс хантерс."
+    )
+    got = voice_polish.clean_utterance(raw, locale="ru")
+    assert "карбоновые кроссовки" in got
+    for expected in (
+        "Hoka",
+        "Asics",
+        "Saucony",
+        "Salomon",
+        "TrainingPeaks",
+        "Whoop",
+        "TrainerRoad",
+        "Rouvy",
+        "Komoot",
+        "Apple Health",
+        "Google Fit",
+        "MyFitnessPal",
+        "FatSecret",
+        "Ironman",
+        "Endurance Hunters",
+    ):
+        assert expected in got
+
+
+def test_glossary_avoids_false_positives_on_common_russian_words() -> None:
+    raw = (
+        "Кому-то хомут, хоккее, хоку, рви, руби, лупа, суп, аура, "
+        "карбоновые кроссовки, каденс 180, трейл и триатлон."
+    )
+    assert voice_polish.clean_utterance(raw, locale="ru") == raw
+
+
+def test_system_prompts_guide_latin_brands_without_substitution() -> None:
+    ru_prompt = voice_polish._build_system_prompt("ru")
+    assert "оригинальную латиницу без русских падежных окончаний" in ru_prompt
+    assert "никогда не подменяй одно название другим" in ru_prompt
+    assert "карбоновые кроссовки" in ru_prompt
+
+    en_prompt = voice_polish._build_system_prompt("en")
+    assert "never substitute one name for a different one" in en_prompt
+
+
+def test_guardrail_accepts_llm_brand_latinization_preserving_numbers() -> None:
+    assert voice_polish._is_acceptable_polish(
+        "на марафон взял карбоновые кроссовки найк и сравнил с оура пульс был 148",
+        "На марафон взял карбоновые кроссовки Nike и сравнил с Oura, пульс был 148.",
+    )
+
+
 def test_polish_transcript_uses_llm_and_enforces_guardrails() -> None:
     cfg = _settings(voice_polish_url="http://127.0.0.1:11437/v1/chat/completions")
 
