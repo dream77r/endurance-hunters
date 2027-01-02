@@ -35,6 +35,22 @@ import {
 
 const CHECKLIST_HIDDEN_KEY = "eh_today_checklist_hidden";
 
+const STATE_WINDOW_RETRY_DELAYS_MS = [500, 1000, 2000, 2000, 3000, 4000];
+
+// A deploy restarts the API briefly (502 or a dropped connection). Retry only
+// this critical GET so the morning page recovers without a manual refresh.
+async function stateWindowRequest(path: string): Promise<StateWindow> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await apiRequest<StateWindow>(path);
+    } catch (error) {
+      const delay = STATE_WINDOW_RETRY_DELAYS_MS[attempt];
+      if (delay === undefined || (error instanceof ApiError && error.status < 500)) throw error;
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+}
+
 function freshnessSummary(data: StateWindow) {
   if (!data.freshness || data.date !== todayIso()) return null;
   const { sleep, hrv, rhr } = data.freshness;
@@ -136,8 +152,9 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
     const windowPath = (date: string) =>
       `/state-window?date=${date}&morning=true&zone_offset=${encodeURIComponent(zoneOffset())}`;
     try {
-      const [current, previous, schedule, plansResponse, activitiesResponse, integrationStatus, thresholdRows] = await Promise.all([
-        apiRequest<StateWindow>(windowPath(day)),
+      const current = await stateWindowRequest(windowPath(day));
+      if (request !== generation.current) return false;
+      const [previous, schedule, plansResponse, activitiesResponse, integrationStatus, thresholdRows] = await Promise.all([
         calendarWeek(yesterday, timezone),
         morningSessions(day, timezone),
         demo
