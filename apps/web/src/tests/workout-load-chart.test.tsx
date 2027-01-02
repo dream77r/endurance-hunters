@@ -3,7 +3,7 @@ import { afterEach, expect, it } from "vitest";
 
 import { WorkoutLoadChart } from "../components/WorkoutLoadChart";
 import i18n from "../i18n";
-import { parseLoadTarget, parseWorkoutLoad, segmentsFromCompliance } from "../workoutLoad";
+import { parseLoadTarget, parseWorkoutLoad, segmentsFromCompliance, thresholdsForDate } from "../workoutLoad";
 
 afterEach(async () => {
   await i18n.changeLanguage("ru");
@@ -44,6 +44,25 @@ it("maps percentage targets with available zone bounds and leaves unknown or abs
   expect(parseLoadTarget("150m LT2")).toMatchObject({ kind: "unknown", zone: null });
   expect(parseLoadTarget("150-170W")).toMatchObject({ kind: "power", zone: null });
   expect(parseLoadTarget("Pace 4:30/km")).toMatchObject({ kind: "pace", zone: null });
+
+  expect(parseLoadTarget("150-170W", "cycling")).toMatchObject({ kind: "power", zone: null });
+  expect(parseLoadTarget("150W", "cycling", { ftp_watts: 250 })).toMatchObject({ kind: "power", zone: 2 });
+  expect(parseLoadTarget("160W", "cycling", { ftp_watts: 250, cycling_cp_watts: 200 })).toMatchObject({ kind: "power", zone: 3 });
+  expect(parseLoadTarget("250W", "running", { running_cp_watts: 250, ftp_watts: 400 })).toMatchObject({ kind: "power", zone: 4 });
+  expect(parseLoadTarget("150 bpm", "cycling", { cycling_threshold_hr_bpm: 160, threshold_hr_bpm: 170 }))
+    .toMatchObject({ kind: "hr", zone: 3 });
+  expect(parseLoadTarget("150 bpm", "cycling", { max_hr_bpm: 190 })).toMatchObject({ kind: "hr", zone: 3 });
+  expect(parseLoadTarget("Pace 4:30/km", "running", { threshold_pace_sec_km: 240 }))
+    .toMatchObject({ kind: "pace", zone: 3 });
+  expect(parseLoadTarget("Pace 4:30/km", "cycling", { threshold_pace_sec_km: 240 }))
+    .toMatchObject({ kind: "pace", zone: null });
+  expect(parseLoadTarget("CSS-2s", "swimming", { css_mps: 1 })).toMatchObject({ kind: "css", zone: 4 });
+  expect(parseLoadTarget("CSS-2s", "cycling", { css_mps: 1 })).toMatchObject({ kind: "css", zone: null });
+  expect(thresholdsForDate([
+    { metric: "ftp_watts", value: 250, effective_from: "2026-12-01" },
+    { metric: "ftp_watts", value: 270, effective_from: "2027-01-10" },
+    { metric: "ftp_watts", value: 260, effective_from: "2027-01-01" },
+  ], "2027-01-02")).toEqual({ ftp_watts: 260 });
 
   const segments = parseWorkoutLoad("150m LT2", "cycling");
   expect(segments).toEqual([{
@@ -96,6 +115,17 @@ it("shows unknown zones neutrally instead of assigning a made-up zone", async ()
   await i18n.changeLanguage("en");
   render(<WorkoutLoadChart dsl={"30s LT2"} sport="cycling" />);
   expect(screen.getByRole("img", { name: /30 s Work LT2 no zone/ })).toBeVisible();
+});
+
+it("uses sport thresholds and keeps units apart in the rendered chart", () => {
+  render(<WorkoutLoadChart dsl={"10m 150W\n5x (4m 100% FTP / 2m Z1)"} sport="cycling"
+    thresholds={{ ftp_watts: 250 }} />);
+  const chart = screen.getByRole("img", { name: /График нагрузки тренировки/ });
+  const segments = chart.querySelectorAll<HTMLElement>(".today-load-seg");
+  expect(segments[0].dataset.zone).toBe("2");
+  expect(segments[1].dataset.zone).toBe("4");
+  expect(segments[2].dataset.zone).toBe("1");
+  expect(segments[2].dataset.role).toBe("recovery");
 });
 
 it("uses compliance durations and status hooks when a completed workout is matched", () => {

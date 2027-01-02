@@ -5,6 +5,7 @@ import {
   parseWorkoutLoad,
   segmentsFromCompliance,
   type LoadSegment,
+  type LoadThresholds,
   type LoadZone,
 } from "../workoutLoad";
 
@@ -44,17 +45,19 @@ export function WorkoutLoadChart({
   dsl,
   sport,
   complianceSteps,
+  thresholds,
 }: {
   dsl: string;
   sport?: string;
   complianceSteps?: StepCompliance[] | null;
+  thresholds?: LoadThresholds;
 }) {
   const { t } = useTranslation();
   const hasCompliance = complianceSteps && complianceSteps.length > 0
     && complianceSteps.some(step => step.status !== "no_data");
   const segments = hasCompliance
     ? segmentsFromCompliance(complianceSteps)
-    : parseWorkoutLoad(dsl, sport);
+    : parseWorkoutLoad(dsl, sport, thresholds);
   if (!segments || segments.length === 0) return null;
   const totalSec = segments.reduce((sum, segment) => sum + segment.durationSec, 0);
   if (totalSec <= 0) return null;
