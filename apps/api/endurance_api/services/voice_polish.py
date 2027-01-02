@@ -66,12 +66,64 @@ SPORTS_TERMS: tuple[str, ...] = (
     "Suunto",
     "Zwift",
     "Wahoo",
+    "Whoop",
+    "Oura",
+    "TrainingPeaks",
+    "Komoot",
+    "Rouvy",
+    "TrainerRoad",
     "Apple Watch",
+    "Apple Health",
+    "Google Fit",
+    "Ironman",
+    "Asics",
+    "Hoka",
+    "Saucony",
+    "Brooks",
+    "Salomon",
+    "Nike",
+    "Adidas",
+    "MyFitnessPal",
+    "FatSecret",
     "Endurance Hunters",
 )
 
 # Unambiguous Russian transliterations of sports/endurance terms.
 _SPORTS_GLOSSARY_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(
+            r"(?<![\w])(?:эндуранс|эндюранс|эндуренс|эндоренс)[\s-]+хантерс(?:а|е|у|ом)?(?![\w])",
+            re.IGNORECASE,
+        ),
+        "Endurance Hunters",
+    ),
+    (
+        re.compile(
+            r"(?<![\w])трей?нинг[\s-]*пикс(?:а|е|у|ом)?(?![\w])",
+            re.IGNORECASE,
+        ),
+        "TrainingPeaks",
+    ),
+    (
+        re.compile(r"(?<![\w])трей?нер[\s-]*роуд(?:а|е|у|ом)?(?![\w])", re.IGNORECASE),
+        "TrainerRoad",
+    ),
+    (
+        re.compile(r"(?<![\w])май[\s-]*фитнес[\s-]*пал(?:а|е|у|ом)?(?![\w])", re.IGNORECASE),
+        "MyFitnessPal",
+    ),
+    (
+        re.compile(r"(?<![\w])эпп?л[\s-]+вотч(?:и|ах|ами|ей)?(?![\w])", re.IGNORECASE),
+        "Apple Watch",
+    ),
+    (
+        re.compile(r"(?<![\w])эпп?л[\s-]+х[еэ]л[ст](?:а|е|у|ом)?(?![\w])", re.IGNORECASE),
+        "Apple Health",
+    ),
+    (
+        re.compile(r"(?<![\w])гугл[\s-]+фит(?:а|е|у|ом)?(?![\w])", re.IGNORECASE),
+        "Google Fit",
+    ),
     (re.compile(r"(?<![\w])гармин(?:а|е|у|ом)?(?![\w])", re.IGNORECASE), "Garmin"),
     (re.compile(r"(?<![\w])страв(?:а|у|е|ой|ы)(?![\w])", re.IGNORECASE), "Strava"),
     (
@@ -97,7 +149,15 @@ _SPORTS_GLOSSARY_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?<![\w])суунто(?![\w])", re.IGNORECASE), "Suunto"),
     (re.compile(r"(?<![\w])звифт(?:а|е|у|ом)?(?![\w])", re.IGNORECASE), "Zwift"),
     (re.compile(r"(?<![\w])ваху(?![\w])", re.IGNORECASE), "Wahoo"),
-    (re.compile(r"(?<![\w])эпп?л\s+вотч(?:и|ах|ами|ей)?(?![\w])", re.IGNORECASE), "Apple Watch"),
+    (re.compile(r"(?<![\w])вуп(?:а|е|у|ом)?(?![\w])", re.IGNORECASE), "Whoop"),
+    (re.compile(r"(?<![\w])комут(?:а|е|у|ом)?(?![\w])", re.IGNORECASE), "Komoot"),
+    (re.compile(r"(?<![\w])руви(?![\w])", re.IGNORECASE), "Rouvy"),
+    (re.compile(r"(?<![\w])айронм[эе]н(?:а|е|у|ом)?(?![\w])", re.IGNORECASE), "Ironman"),
+    (re.compile(r"(?<![\w])асикс(?:а|е|у|ом|ы|ов|ах|ами)?(?![\w])", re.IGNORECASE), "Asics"),
+    (re.compile(r"(?<![\w])хок(?:а|е|ой|ах|ами)(?![\w])", re.IGNORECASE), "Hoka"),
+    (re.compile(r"(?<![\w])саукони(?![\w])", re.IGNORECASE), "Saucony"),
+    (re.compile(r"(?<![\w])саломон(?:а|е|у|ом|ы|ов|ах|ами)?(?![\w])", re.IGNORECASE), "Salomon"),
+    (re.compile(r"(?<![\w])фэт[\s-]*сикрет(?:а|е|у|ом)?(?![\w])", re.IGNORECASE), "FatSecret"),
     (re.compile(r"(?<![\w])(?:элти|лт)\s*1(?![\w])", re.IGNORECASE), "LT1"),
     (re.compile(r"(?<![\w])(?:элти|лт)\s*2(?![\w])", re.IGNORECASE), "LT2"),
     (re.compile(r"(?<![\w])зет\s*1(?![\w])", re.IGNORECASE), "Z1"),
@@ -174,7 +234,8 @@ def _build_system_prompt(locale: str) -> str:
             "Allowed actions ONLY:\n"
             "1) fix punctuation and capitalization;\n"
             "2) fix obvious speech-recognition typos or split words;\n"
-            "3) fix spelling of sports/technical terms;\n"
+            "3) fix spelling of sports, brand, app, and technical terms "
+            "(never substitute one name for a different one; if unsure, keep the original word);\n"
             "4) remove em-dashes and en-dashes.\n"
             f"Preferred spelling of terms: {terms}.\n"
             "STRICTLY FORBIDDEN:\n"
@@ -189,8 +250,13 @@ def _build_system_prompt(locale: str) -> str:
         "Разрешены ТОЛЬКО 4 действия:\n"
         "1) расставить знаки препинания и заглавные буквы;\n"
         "2) исправить явные опечатки и склейки распознавания речи;\n"
-        "3) перевести английские, спортивные и технические термины "
-        "из кириллицы в правильную латиницу;\n"
+        "3) перевести англоязычные названия, бренды, сервисы, приложения, "
+        "модели и спортивные аббревиатуры/метрики из кириллицы в оригинальную латиницу "
+        "без русских падежных окончаний "
+        "(«в гармине» -> «в Garmin», «тренинг пикс» -> «TrainingPeaks», «в страве» -> «в Strava»). "
+        "Обычные русские слова и заимствования («карбоновые кроссовки», «каденс», «трейл», "
+        "«триатлон», «пульс», «темп», «интервалы») оставляй на кириллице; "
+        "никогда не подменяй одно название другим (если сомневаешься, оставь слово как есть);\n"
         "4) убрать длинные и короткие тире (— и –).\n"
         f"Предпочитаемое написание терминов: {terms}.\n"
         "СТРОГО ЗАПРЕЩЕНО:\n"
@@ -201,9 +267,11 @@ def _build_system_prompt(locale: str) -> str:
         "(сохраняй разговорные слова автора и все цифры тренировок);\n"
         "- отвечать на текст или добавлять кавычки и пояснения.\n"
         "Верни ТОЛЬКО исправленный текст с тем же порядком слов.\n"
-        "Пример:\n"
+        "Примеры:\n"
         "Вход: сегодня катнул в звифте час в зоне зет 2, пульс ровный, в гармине тсс 55\n"
-        "Выход: Сегодня катнул в Zwift час в зоне Z2, пульс ровный, в Garmin TSS 55."
+        "Выход: Сегодня катнул в Zwift час в зоне Z2, пульс ровный, в Garmin TSS 55.\n"
+        "Вход: на марафон взял карбоновые кроссовки найк и сравнил с оура, пульс был 148\n"
+        "Выход: На марафон взял карбоновые кроссовки Nike и сравнил с Oura, пульс был 148."
     )
 
 
