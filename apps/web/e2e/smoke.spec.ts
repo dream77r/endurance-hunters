@@ -520,6 +520,13 @@ test.describe("smoke", () => {
       await expect(workout).toContainText(COPY[locale].duration);
       await workout.locator("summary").first().click();
       await expect(workout.getByText(locale === "ru" ? "Зачем эта тренировка" : "Why this session matters")).toBeVisible();
+      for (const label of locale === "ru"
+        ? ["Что развивает", "До тренировки", "Во время тренировки", "После тренировки", "На что обратить внимание"]
+        : ["What it develops", "Before the session", "During the session", "After the session", "What to watch for"]) {
+        await expect(workout.getByText(label, { exact: true })).toBeVisible();
+      }
+      await expect(workout.getByText(locale === "ru" ? /Роль в неделе/ : /Role in the week/)).toBeVisible();
+      await expect(workout.getByText(locale === "ru" ? /Связь с целью/ : /Link to your goal/)).toBeVisible();
       await expect(workout.getByText(locale === "ru" ? /Неделя 5/ : /Week 5/)).toBeVisible();
       await expect(workout.getByText(/Demo season/)).toBeVisible();
       expect(errors).toEqual([]);
@@ -583,6 +590,89 @@ test.describe("smoke", () => {
       await page.getByRole("tab", { name: settings.sourceFilesTitle }).click();
       await expect(page.getByRole("heading", { name: COPY[locale].uploadTitle, exact: true })).toBeVisible();
       await expectNoHorizontalOverflow(page, `${locale} Settings`);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const locale of ["ru", "en"] as const) {
+    test(`research toggles stay unique, linked and keyboard operable on two Today cards (${locale})`, async ({ page }) => {
+      const errors = collectBrowserErrors(page);
+      const today = todayIso();
+      const second = { ...todaySession(), id: "w-today-2", name: "Threshold intervals", dsl: "3x (8m Z4 / 3m Z1)" };
+      const science = [{
+        id: "study",
+        title: locale === "ru" ? "Работа у порога" : "Threshold work",
+        summary: locale === "ru" ? "Короткий обзор" : "Short review",
+        evidence_level: "moderate",
+        sources: ["https://pubmed.ncbi.nlm.nih.gov/36900796/"],
+        related_axes: [],
+      }];
+      const template = (slug: string, title: string, dsl: string, category: string, summary: string, duration: number) => ({
+        slug, title, sport: "running", dsl, summary, category, science_ids: ["study"],
+        duration_sec: duration, distance_m: null, brick_sessions: null,
+      });
+      await page.route(/\/api\/v1\/calendar\/sessions(\?|$)/, route => route.fulfill({ json: [todaySession(), second] }));
+      await page.route(/\/api\/v1\/calendar\/week(\?|$)/, route => {
+        const url = new URL(route.request().url());
+        const body = calendarWeek(url.searchParams.get("date") || today, url.searchParams.get("plan_id"));
+        const slot = body.days.find(day => day.date === today);
+        slot?.planned.push({
+          ...second, duration_sec: 3300, status: "planned",
+          choice: { mode: "auto", revision: null, sport: "running" },
+        });
+        return route.fulfill({ json: body });
+      });
+      await page.route(/\/api\/v1\/methodology(\?|$)/, route => route.fulfill({
+        json: {
+          locale: new URL(route.request().url()).searchParams.get("locale") || "ru",
+          axes: { season_structure: [], intensity_distribution: [], workout_focus: [] },
+          science,
+          collections: [],
+          templates: [
+            template("easy-run", "Easy aerobic run", "30m Z2", "endurance",
+              locale === "ru" ? "Спокойный бег" : "Easy running", 2700),
+            template("threshold-intervals", "Threshold intervals", "3x (8m Z4 / 3m Z1)", "threshold",
+              locale === "ru" ? "Контроль порога" : "Threshold control", 3300),
+          ],
+        },
+      }));
+      await prepareGuest(page, locale);
+      await openDemo(page, locale);
+      const cards = page.locator(".today-session-item");
+      await expect(cards).toHaveCount(2);
+      await cards.nth(0).locator("summary").first().click();
+      await cards.nth(1).locator("summary").first().click();
+      await expect(cards.nth(0).getByText(locale === "ru" ? "Спокойный бег" : "Easy running")).toBeVisible();
+      await expect(cards.nth(1).getByText(locale === "ru" ? "Контроль порога" : "Threshold control")).toBeVisible();
+      const first = cards.nth(0).getByRole("button", { name: locale === "ru" ? "Исследования" : "Research" });
+      const secondButton = cards.nth(1).getByRole("button", { name: locale === "ru" ? "Исследования" : "Research" });
+      const firstId = await first.getAttribute("aria-controls");
+      const secondId = await secondButton.getAttribute("aria-controls");
+      expect(firstId).toBeTruthy();
+      expect(secondId).toBeTruthy();
+      expect(firstId).not.toBe(secondId);
+      const firstPanel = page.locator(`[id="${firstId}"]`);
+      const secondPanel = page.locator(`[id="${secondId}"]`);
+      await expect(firstPanel).toHaveCount(1);
+      await expect(secondPanel).toHaveCount(1);
+      await expect(first).toHaveAttribute("aria-expanded", "false");
+      await expect(secondButton).toHaveAttribute("aria-expanded", "false");
+      await expect(firstPanel).toBeHidden();
+      await expect(secondPanel).toBeHidden();
+      await first.focus();
+      await page.keyboard.press("Enter");
+      await expect(first).toHaveAttribute("aria-expanded", "true");
+      await expect(secondButton).toHaveAttribute("aria-expanded", "false");
+      await expect(firstPanel).toBeVisible();
+      await expect(firstPanel).toContainText(locale === "ru" ? "Работа у порога" : "Threshold work");
+      await expect(secondPanel).toBeHidden();
+      await page.keyboard.press("Space");
+      await expect(first).toHaveAttribute("aria-expanded", "false");
+      await expect(firstPanel).toBeHidden();
+      await secondButton.focus();
+      await page.keyboard.press("Space");
+      await expect(secondButton).toHaveAttribute("aria-expanded", "true");
+      await expect(secondPanel).toBeVisible();
       expect(errors).toEqual([]);
     });
   }
