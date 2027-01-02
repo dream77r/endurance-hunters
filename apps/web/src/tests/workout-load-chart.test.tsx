@@ -4,6 +4,7 @@ import { afterEach, expect, it } from "vitest";
 import { WorkoutLoadChart } from "../components/WorkoutLoadChart";
 import i18n from "../i18n";
 import { parseLoadTarget, parseWorkoutLoad, segmentsFromCompliance, thresholdsForDate } from "../workoutLoad";
+import { MIXED_CYCLING_DSL, MIXED_CYCLING_STEPS } from "./mixedCyclingFixture";
 
 afterEach(async () => {
   await i18n.changeLanguage("ru");
@@ -76,7 +77,7 @@ it("maps percentage targets with available zone bounds and leaves unknown or abs
   const segments = parseWorkoutLoad("150m LT2", "cycling");
   expect(segments).toEqual([{
     durationSec: 9000, distanceM: null, zone: null, recovery: false, targetRaw: "LT2",
-    repeatIndex: undefined, repeatCount: undefined,
+    targetKind: "unknown", repeatIndex: undefined, repeatCount: undefined,
   }]);
 });
 
@@ -103,7 +104,7 @@ it("keeps homogeneous distance charts and resolves mixed swim time only from exi
   expect(resolved?.[2]).toMatchObject({ durationSec: 20, recovery: true });
   expect(parseWorkoutLoad("5km Pace 4:30/km", "running")).toEqual([{
     durationSec: 1350, distanceM: 5000, zone: null, recovery: false, targetRaw: "Pace 4:30/km",
-    repeatIndex: undefined, repeatCount: undefined,
+    targetKind: "pace", repeatIndex: undefined, repeatCount: undefined,
   }]);
 });
 
@@ -142,7 +143,7 @@ it("draws distance by homogeneous distance units without inventing time", () => 
 
 it("shows unknown zones neutrally instead of assigning a made-up zone", async () => {
   render(<WorkoutLoadChart dsl={"150m LT2"} sport="cycling" />);
-  const chart = screen.getByRole("img", { name: /2 ч 30 мин Работа LT2 без зоны/ });
+  const chart = screen.getByRole("img", { name: /150 мин Работа LT2 без зоны/ });
   expect(chart).toBeVisible();
   const segment = chart.querySelector<HTMLElement>(".today-load-seg");
   expect(segment?.dataset.zone).toBe("");
@@ -179,4 +180,57 @@ it("uses compliance durations and status hooks when a completed workout is match
   expect(segments[1].dataset.stepStatus).toBe("partial");
   expect(segments[0].style.flexGrow).toBe("300");
   expect(segments[1].dataset.role).toBe("recovery");
+});
+
+it("keeps explicit Z2 aerobic work and readable watt targets in a completed mixed cycling workout", () => {
+  const { rerender } = render(<WorkoutLoadChart
+    dsl={MIXED_CYCLING_DSL}
+    sport="cycling"
+    complianceSteps={MIXED_CYCLING_STEPS}
+  />);
+  const chart = screen.getByRole("img", { name: /График нагрузки тренировки/ });
+  const segments = chart.querySelectorAll<HTMLElement>(".today-load-seg");
+  expect(segments).toHaveLength(14);
+  expect(chart.querySelectorAll(".today-load-seg[data-role='recovery']")).toHaveLength(5);
+  expect(chart.querySelectorAll(".today-load-seg[data-role='work']")).toHaveLength(9);
+  expect(chart.querySelectorAll(".today-load-seg[data-zone='2'][data-role='work']")).toHaveLength(2);
+  expect(chart.querySelectorAll(".today-load-seg[data-zone='1'][data-role='work']")).toHaveLength(2);
+  expect(chart.querySelectorAll(".today-load-seg[data-role='recovery'][data-zone='2']")).toHaveLength(0);
+
+  const powerSegments = Array.from(chart.querySelectorAll<HTMLElement>(".today-load-seg[data-power]"));
+  expect(powerSegments.every(segment => segment.dataset.zone === "")).toBe(true);
+  const workPower = chart.querySelector<HTMLElement>(".today-load-seg[data-role='work'][data-power='215']");
+  const recoveryPower = chart.querySelector<HTMLElement>(".today-load-seg[data-role='recovery'][data-power='130']");
+  const rangePower = chart.querySelector<HTMLElement>(".today-load-seg[data-role='work'][data-power='215']");
+  expect(workPower).not.toBeNull();
+  expect(recoveryPower).not.toBeNull();
+  expect(rangePower).not.toBeNull();
+  expect(workPower!.style.height).not.toBe(recoveryPower!.style.height);
+
+  const ariaLabel = chart.getAttribute("aria-label") ?? "";
+  expect(ariaLabel).toContain("91 мин Работа Z2");
+  expect(ariaLabel).toContain("10 мин Работа Z2");
+  expect(ariaLabel).toContain("30 с Работа 215 Вт");
+  expect(ariaLabel).toContain("10 мин Работа 210–220 Вт");
+  expect(ariaLabel).not.toContain("91 мин Восстановление");
+  expect(chart).toHaveTextContent("3× 30 с · 215 Вт");
+  expect(chart).toHaveTextContent("3× 1 мин · 130 Вт");
+  expect(chart).toHaveTextContent("2× 10 мин · 210–220 Вт");
+  expect(chart).toHaveTextContent("2× 7 мин · 140–145 Вт");
+  expect(chart).toHaveTextContent("91 мин · Z2");
+  expect(chart).not.toHaveTextContent("215 Вт · Z");
+  expect(chart.querySelectorAll(".today-load-seg[data-role='recovery'][data-zone='2']")).toHaveLength(0);
+
+  rerender(<WorkoutLoadChart
+    dsl={MIXED_CYCLING_DSL}
+    sport="cycling"
+    complianceSteps={MIXED_CYCLING_STEPS}
+    thresholds={{ cycling_cp_watts: 240 }}
+  />);
+  const withThreshold = screen.getByRole("img", { name: /График нагрузки тренировки/ });
+  expect(withThreshold.querySelectorAll(".today-load-seg[data-zone='3']")).toHaveLength(5);
+  expect(withThreshold.querySelector(".today-load-seg[data-power='215']")?.getAttribute("data-zone")).toBe("3");
+  expect(withThreshold.querySelector(".today-load-seg[data-power='142.5']")?.getAttribute("data-zone")).toBe("2");
+  expect(withThreshold).toHaveTextContent("30 с · 215 Вт · Z3");
+  expect(withThreshold).toHaveTextContent("10 мин · 210–220 Вт · Z3");
 });

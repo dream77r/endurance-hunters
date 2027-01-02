@@ -21,8 +21,13 @@ export type LoadTarget = {
   raw: string;
   kind: "rest" | "open" | "zone" | "percent" | "power" | "pace" | "hr" | "css" | "unknown";
   zone: LoadZone | null;
+  zoneExplicit?: boolean;
   paceSecKm?: number | null;
   paceSec100m?: number | null;
+  powerWatts?: number | null;
+  powerRangeWatts?: [number, number] | null;
+  hrBpm?: number | null;
+  hrRangeBpm?: [number, number] | null;
 };
 
 export type LoadSegment = {
@@ -31,9 +36,24 @@ export type LoadSegment = {
   zone: LoadZone | null;
   recovery: boolean;
   targetRaw: string;
+  targetKind?: LoadTarget["kind"];
+  zoneExplicit?: boolean;
+  powerWatts?: number | null;
+  powerRangeWatts?: [number, number] | null;
+  hrBpm?: number | null;
+  hrRangeBpm?: [number, number] | null;
   repeatIndex?: number;
   repeatCount?: number;
   status?: string;
+};
+
+export type LoadFormatUnits = {
+  hour: string;
+  minute: string;
+  sec: string;
+  km: string;
+  m: string;
+  watt: string;
 };
 
 type LoadStage = {
@@ -141,6 +161,7 @@ export function parseLoadTarget(
   let powerFraction: number | null = null;
   let lthrFraction: number | null = null;
   let powerWatts: number | null = null;
+  let powerRangeWatts: [number, number] | null = null;
   let hrBpm: number | null = null;
   let hrRange: [number, number] | null = null;
   let paceSecKm: number | null = null;
@@ -186,12 +207,14 @@ export function parseLoadTarget(
       const high = Number(match[2]);
       if (!(low > 0) || high < low) return { raw: trimmed, kind: "unknown", zone: null };
       powerWatts = (low + high) / 2;
+      powerRangeWatts = [low, high];
       hasPower = true;
       continue;
     }
     if ((match = POWER_TOKEN_RE.exec(token))) {
       powerWatts = Number(match[1]);
       if (!(powerWatts > 0)) return { raw: trimmed, kind: "unknown", zone: null };
+      powerRangeWatts = null;
       hasPower = true;
       continue;
     }
@@ -244,9 +267,8 @@ export function parseLoadTarget(
     }
     return { raw: trimmed, kind: "unknown", zone: null };
   }
-  void hrRange;
-
   const explicitZone = zoneToken ?? hrZone ?? paceZone;
+  const zoneExplicit = explicitZone != null;
   let zone: LoadZone | null = explicitZone;
   if (zone == null && powerFraction != null) zone = zoneFromRatio(powerFraction, POWER_BOUNDS);
   if (zone == null && lthrFraction != null) zone = zoneFromRatio(lthrFraction, HR_LTHR_BOUNDS);
@@ -296,7 +318,18 @@ export function parseLoadTarget(
           : hasPower
             ? "power"
             : hasHr ? "hr" : "unknown";
-  return { raw: trimmed, kind, zone, paceSecKm, paceSec100m };
+  return {
+    raw: trimmed,
+    kind,
+    zone,
+    zoneExplicit,
+    paceSecKm,
+    paceSec100m,
+    powerWatts,
+    powerRangeWatts,
+    hrBpm,
+    hrRangeBpm: hrRange,
+  };
 }
 
 function parseStep(text: string, sport: string, thresholds: LoadThresholds): LoadStage | null {
@@ -358,8 +391,12 @@ function parseSequence(text: string, sport: string, thresholds: LoadThresholds):
 
 function targetRank(target: LoadTarget | null): number | null {
   if (!target || target.kind === "rest" || target.kind === "open" || target.kind === "unknown") return null;
-  if (target.zone != null) return target.zone;
-  return 2;
+  if (target.zone != null) return target.zone * 1_000_000;
+  if (target.powerWatts != null) return target.powerWatts;
+  if (target.hrBpm != null) return target.hrBpm;
+  if (target.paceSecKm != null) return -target.paceSecKm;
+  if (target.paceSec100m != null) return -target.paceSec100m;
+  return 1;
 }
 
 function assignRoles(stage: LoadStage): void {
@@ -398,6 +435,12 @@ function flattenStage(stage: LoadStage, segments: LoadSegment[], repeatIndex?: n
     zone: stage.target?.zone ?? null,
     recovery: stage.recovery,
     targetRaw: stage.target?.raw ?? "",
+    targetKind: stage.target?.kind ?? "unknown",
+    ...(stage.target?.zoneExplicit ? { zoneExplicit: true } : {}),
+    ...(stage.target?.powerWatts != null ? { powerWatts: stage.target.powerWatts } : {}),
+    ...(stage.target?.powerRangeWatts ? { powerRangeWatts: stage.target.powerRangeWatts } : {}),
+    ...(stage.target?.hrBpm != null ? { hrBpm: stage.target.hrBpm } : {}),
+    ...(stage.target?.hrRangeBpm ? { hrRangeBpm: stage.target.hrRangeBpm } : {}),
     repeatIndex, repeatCount,
   });
   return true;
@@ -429,42 +472,169 @@ export function parseWorkoutLoad(
   return segments;
 }
 
-export function thresholdsForDate(
-  rows: Array<{ metric: string; value: number; effective_from: string }>,
-  day: string,
-): LoadThresholds {
-  const latest: Record<string, { date: string; value: number }> = {};
-  for (const row of rows) {
-    const effective = row.effective_from.slice(0, 10);
-    if (effective > day) continue;
-    const current = latest[row.metric];
-    if (!current || effective >= current.date) {
-      latest[row.metric] = { date: effective, value: row.value };
+const ISO_DATE_TIME_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(?:(Z)|([+-])(\d{2}):?(\d{2}))?)?$/i;
+
+function parseIsoDatePart(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = ISO_DATE_TIME_RE.exec(value.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return null;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (day > days[month - 1]) return null;
+  if (match[4] !== undefined) {
+    const hours = Number(match[4]);
+    const minutes = Number(match[5]);
+    const seconds = match[6] !== undefined ? Number(match[6]) : 0;
+    if (hours > 23 || minutes > 59 || seconds > 59) return null;
+    if (match[9] !== undefined) {
+      const offsetHours = Number(match[10]);
+      const offsetMinutes = Number(match[11]);
+      if (offsetHours > 23 || offsetMinutes > 59) return null;
     }
+  }
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+/**
+ * Resolve the latest valid threshold version effective on `day`.
+ *
+ * `/thresholds` normally sends `effective_from` as an ISO date, and ISO
+ * date-time strings with time/offset are accepted too. Unknown or malformed
+ * rows are ignored so a bad optional payload never rejects the Today load
+ * after the state window has already rendered.
+ */
+export function thresholdsForDate(rows: unknown, day: string): LoadThresholds {
+  if (!Array.isArray(rows)) return {};
+  const normalizedDay = parseIsoDatePart(day);
+  if (!normalizedDay) return {};
+  const latest: Record<string, { date: string; value: number }> = {};
+  try {
+    for (const candidate of rows) {
+      try {
+        if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) continue;
+        const row = candidate as Record<string, unknown>;
+        const metric = typeof row.metric === "string" ? row.metric.trim() : "";
+        if (!/^[a-z0-9_]+$/i.test(metric)) continue;
+        if (metric === "__proto__" || metric === "constructor" || metric === "prototype") continue;
+        const value = row.value;
+        if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
+        const effective = parseIsoDatePart(row.effective_from);
+        if (!effective || effective > normalizedDay) continue;
+        const current = latest[metric];
+        if (!current || effective >= current.date) {
+          latest[metric] = { date: effective, value };
+        }
+      } catch {
+        continue;
+      }
+    }
+  } catch {
+    // Keep whatever valid rows were already read from an unreadable array-like.
   }
   const result: LoadThresholds = {};
   for (const [metric, item] of Object.entries(latest)) {
+    if (metric === "__proto__" || metric === "constructor" || metric === "prototype") continue;
     (result as Record<string, number>)[metric] = item.value;
   }
   return result;
 }
 
-export function segmentsFromCompliance(steps: Array<{
-  duration_sec: number;
-  zone: number | null;
-  is_work: boolean;
-  status?: string;
-}>): LoadSegment[] | null {
-  const usable = steps.filter(step => step.duration_sec > 0);
+export function formatLoadDuration(
+  seconds: number,
+  units: Pick<LoadFormatUnits, "hour" | "minute" | "sec">,
+): string {
+  const total = Math.max(0, Math.round(seconds));
+  if (total < 60) return `${total} ${units.sec}`;
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return rest ? `${minutes} ${units.minute} ${rest} ${units.sec}` : `${minutes} ${units.minute}`;
+}
+
+export function formatLoadDistance(
+  meters: number,
+  units: Pick<LoadFormatUnits, "km" | "m">,
+): string {
+  if (meters >= 1000) {
+    const km = meters / 1000;
+    return `${Number.isInteger(km) ? km : km.toFixed(1)} ${units.km}`;
+  }
+  return `${Math.round(meters)} ${units.m}`;
+}
+
+export function formatWattsValue(watts: number): string {
+  const rounded = Math.round(watts * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+export function segmentPowerLabel(segment: LoadSegment, wattUnit: string): string | null {
+  if (segment.powerRangeWatts) {
+    const [low, high] = segment.powerRangeWatts;
+    return `${formatWattsValue(low)}–${formatWattsValue(high)} ${wattUnit}`;
+  }
+  if (segment.powerWatts != null) return `${formatWattsValue(segment.powerWatts)} ${wattUnit}`;
+  return null;
+}
+
+export function segmentTargetLabel(segment: LoadSegment, wattUnit: string): string {
+  if (segment.targetKind === "rest") return "";
+  const power = segmentPowerLabel(segment, wattUnit);
+  if (power && segment.zone != null) return `${power} · Z${segment.zone}`;
+  if (power) return power;
+  if (segment.zone != null) return `Z${segment.zone}`;
+  return segment.targetRaw;
+}
+
+export function segmentShortLabel(
+  segment: LoadSegment,
+  restShort: string,
+  wattUnit: string,
+): string {
+  if (segment.targetKind === "rest") return restShort;
+  if (segment.zone != null) return `Z${segment.zone}`;
+  return segmentPowerLabel(segment, wattUnit) ?? segment.targetRaw;
+}
+
+export function segmentsFromCompliance(
+  steps: Array<{
+    duration_sec: number;
+    zone: number | null;
+    is_work: boolean;
+    status?: string;
+  }>,
+  planned?: LoadSegment[] | null,
+): LoadSegment[] | null {
+  const usable = steps
+    .map((step, index) => ({ step, index }))
+    .filter(({ step }) => step.duration_sec > 0);
   if (!usable.length) return null;
-  return usable.map(step => {
-    const zone = step.zone != null && step.zone >= 1 && step.zone <= 5 ? step.zone as LoadZone : null;
+  const canMerge = planned != null && planned.length === steps.length;
+  return usable.map(({ step, index }) => {
+    const planSegment = canMerge ? planned[index] : undefined;
+    const backendZone = step.zone != null && step.zone >= 1 && step.zone <= 5
+      ? step.zone as LoadZone
+      : null;
+    const zone = planSegment?.zone ?? backendZone;
+    if (!planSegment) {
+      return {
+        durationSec: step.duration_sec,
+        distanceM: null,
+        zone,
+        recovery: !step.is_work,
+        targetRaw: zone ? `Z${zone}` : "",
+        targetKind: zone ? "zone" : "unknown",
+        status: step.status,
+      };
+    }
     return {
+      ...planSegment,
       durationSec: step.duration_sec,
-      distanceM: null,
+      distanceM: planSegment.distanceM,
       zone,
-      recovery: !step.is_work,
-      targetRaw: zone ? `Z${zone}` : "",
+      targetRaw: planSegment.targetRaw,
       status: step.status,
     };
   });

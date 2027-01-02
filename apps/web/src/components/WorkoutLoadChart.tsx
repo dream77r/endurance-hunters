@@ -2,7 +2,11 @@ import { useTranslation } from "react-i18next";
 
 import type { StepCompliance } from "./TrainingWeek";
 import {
+  formatLoadDistance,
+  formatLoadDuration,
   parseWorkoutLoad,
+  segmentShortLabel,
+  segmentTargetLabel,
   segmentsFromCompliance,
   type LoadSegment,
   type LoadThresholds,
@@ -21,25 +25,29 @@ const ZONE_COLOR: Record<LoadZone, string> = {
   5: "var(--eh-zone-5)",
 };
 
-function segmentHeight(segment: LoadSegment): number {
-  if (segment.recovery) return segment.zone ? ZONE_HEIGHT[segment.zone] : 10;
+const RECOVERY_BACKGROUND =
+  "repeating-linear-gradient(135deg, var(--eh-ok-muted) 0 2px, var(--eh-ok-soft) 2px 4px)";
+const UNKNOWN_BACKGROUND =
+  "repeating-linear-gradient(135deg, transparent 0 3px, var(--eh-border-strong) 3px 4px)";
+
+function segmentHeight(segment: LoadSegment, maxPower: number): number {
+  if (segment.targetKind === "rest") return 10;
   if (segment.zone) return ZONE_HEIGHT[segment.zone];
+  if (segment.powerWatts != null && maxPower > 0) {
+    return Math.min(92, Math.max(20, 20 + 68 * (segment.powerWatts / maxPower)));
+  }
+  if (segment.recovery) return 10;
   return 46;
 }
 
 function segmentBackground(segment: LoadSegment): string {
-  if (segment.recovery) {
-    return "repeating-linear-gradient(135deg, var(--eh-ok-muted) 0 2px, var(--eh-ok-soft) 2px 4px)";
-  }
+  if (segment.recovery) return RECOVERY_BACKGROUND;
   if (segment.zone) return ZONE_COLOR[segment.zone];
-  return "repeating-linear-gradient(135deg, transparent 0 3px, var(--eh-border-strong) 3px 4px)";
+  if (segment.powerWatts != null) return "var(--eh-ink-3)";
+  return UNKNOWN_BACKGROUND;
 }
 
-function segmentLabel(segment: LoadSegment, restShort: string): string {
-  if (segment.recovery) return restShort;
-  if (segment.zone) return `Z${segment.zone}`;
-  return segment.targetRaw;
-}
+type LegendEntry = { key: string; count: number; text: string; background: string };
 
 export function WorkoutLoadChart({
   dsl,
@@ -53,11 +61,12 @@ export function WorkoutLoadChart({
   thresholds?: LoadThresholds;
 }) {
   const { t } = useTranslation();
+  const planned = parseWorkoutLoad(dsl, sport, thresholds);
   const hasCompliance = complianceSteps && complianceSteps.length > 0
     && complianceSteps.some(step => step.status !== "no_data");
   const segments = hasCompliance
-    ? segmentsFromCompliance(complianceSteps)
-    : parseWorkoutLoad(dsl, sport, thresholds);
+    ? segmentsFromCompliance(complianceSteps, planned)
+    : planned;
   if (!segments || segments.length === 0) return null;
   const allTimed = segments.every(segment => segment.durationSec != null && segment.durationSec > 0);
   const allMeasured = segments.every(segment => segment.distanceM != null && segment.distanceM > 0);
@@ -70,40 +79,47 @@ export function WorkoutLoadChart({
 
   const units = {
     hour: t("unit.hour"), minute: t("unit.minute"), sec: t("unit.sec"),
-    km: t("unit.km"), m: t("unit.m"),
-  };
-  const formatSec = (seconds: number) => {
-    const total = Math.max(0, Math.round(seconds));
-    if (total < 60) return `${total} ${units.sec}`;
-    const hours = Math.floor(total / 3600);
-    const minutes = Math.floor((total % 3600) / 60);
-    const rest = total % 60;
-    return [
-      hours ? `${hours} ${units.hour}` : "",
-      minutes ? `${minutes} ${units.minute}` : "",
-      rest ? `${rest} ${units.sec}` : "",
-    ].filter(Boolean).join(" ");
-  };
-  const formatDistance = (meters: number) => {
-    if (meters >= 1000) {
-      const km = meters / 1000;
-      return `${Number.isInteger(km) ? km : km.toFixed(1)} ${units.km}`;
-    }
-    return `${Math.round(meters)} ${units.m}`;
+    km: t("unit.km"), m: t("unit.m"), watt: t("today.loadWattUnit"),
   };
   const formatMeasure = (segment: LoadSegment) =>
-    measure === "time" ? formatSec(segment.durationSec!) : formatDistance(segment.distanceM!);
-  const zoneName = (segment: LoadSegment) => segment.zone != null
-    ? `Z${segment.zone}`
-    : segment.targetRaw ? `${segment.targetRaw} ${t("today.loadNoZone")}` : t("today.loadNoZone");
-  const description = segments.map(segment => {
+    measure === "time"
+      ? formatLoadDuration(segment.durationSec!, units)
+      : formatLoadDistance(segment.distanceM!, units);
+  const targetText = (segment: LoadSegment) =>
+    segmentTargetLabel(segment, units.watt) || t("today.loadNoZone");
+  const segmentLabel = (segment: LoadSegment) =>
+    segmentShortLabel(segment, t("today.loadRestShort"), units.watt);
+  const zoneName = (segment: LoadSegment) => {
+    const amount = formatMeasure(segment);
+    if (segment.targetKind === "rest") return `${amount} ${t("today.loadRestShort")}`;
     const role = segment.recovery ? t("today.loadRecovery") : t("today.loadWork");
-    return `${formatMeasure(segment)} ${role} ${zoneName(segment)}`;
-  }).join(", ");
+    const target = targetText(segment);
+    const needsNoZone = segment.zone == null && segment.powerWatts == null
+      && segment.powerRangeWatts == null;
+    return `${amount} ${role} ${target}${needsNoZone && segment.targetRaw ? ` ${t("today.loadNoZone")}` : ""}`;
+  };
+  const description = segments.map(zoneName).join(", ");
   const hasZone = segments.some(segment => segment.zone != null);
   const hasRecovery = segments.some(segment => segment.recovery);
   const hasWork = segments.some(segment => !segment.recovery);
   const gap = segments.length > 72 ? 0 : segments.length > 36 ? 0.75 : 1.5;
+  const maxPower = segments.reduce(
+    (max, segment) => Math.max(max, segment.powerWatts ?? 0),
+    0,
+  );
+  const legend: LegendEntry[] = [];
+  const legendIndex = new Map<string, number>();
+  for (const segment of segments) {
+    const text = `${formatMeasure(segment)} · ${targetText(segment)}`;
+    const key = `${text}|${segment.recovery ? "recovery" : "work"}`;
+    const existing = legendIndex.get(key);
+    if (existing != null) {
+      legend[existing].count += 1;
+    } else {
+      legendIndex.set(key, legend.length);
+      legend.push({ key, count: 1, text, background: segmentBackground(segment) });
+    }
+  }
 
   return (
     <span
@@ -137,16 +153,18 @@ export function WorkoutLoadChart({
           >
             {segments.map((segment, index) => {
               const share = valueOf(segment) / totalMeasure;
-              const label = segmentLabel(segment, t("today.loadRestShort"));
-              const showLabel = share >= 0.045 && label.length > 0;
+              const label = segmentLabel(segment);
+              const showLabel = label.length > 0
+                && share >= Math.max(0.06, label.length * 0.018);
               return (
                 <span
                   key={index}
                   className="lib-profile-seg today-load-seg relative block overflow-hidden rounded-t-[3px]"
                   aria-hidden="true"
-                  title={`${formatMeasure(segment)} · ${label || zoneName(segment)}`}
+                  title={`${formatMeasure(segment)} · ${targetText(segment)}`}
                   data-role={segment.recovery ? "recovery" : "work"}
                   data-zone={segment.zone ?? ""}
+                  data-power={segment.powerWatts != null ? segment.powerWatts : undefined}
                   data-step-status={segment.status}
                   style={{
                     flexGrow: Math.max(1, valueOf(segment)),
@@ -154,9 +172,9 @@ export function WorkoutLoadChart({
                     flexShrink: 1,
                     minWidth: 0,
                     boxSizing: "border-box",
-                    height: `${segmentHeight(segment)}%`,
+                    height: `${segmentHeight(segment, maxPower)}%`,
                     background: segmentBackground(segment),
-                    outline: segment.zone == null && !segment.recovery
+                    outline: segment.zone == null && !segment.recovery && segment.targetKind !== "power"
                       ? "1px dashed var(--eh-ink-3)" : "0",
                     outlineOffset: -1,
                     opacity: 1,
@@ -193,12 +211,20 @@ export function WorkoutLoadChart({
           {hasRecovery && <span className="inline-flex items-center gap-1">
             <span
               className="inline-block h-2 w-2 rounded-sm"
-              style={{ background: "repeating-linear-gradient(135deg, var(--eh-ok-muted) 0 2px, var(--eh-ok-soft) 2px 4px)" }}
+              style={{ background: RECOVERY_BACKGROUND }}
             />
             {t("today.loadRecovery")}
           </span>}
         </span>
       )}
+      <span className="today-load-legend" aria-hidden="true">
+        {legend.map(entry => (
+          <span key={entry.key} className="today-load-legend-item">
+            <span className="today-load-legend-swatch" style={{ background: entry.background }} />
+            <span>{entry.count > 1 ? `${entry.count}× ` : ""}{entry.text}</span>
+          </span>
+        ))}
+      </span>
     </span>
   );
 }

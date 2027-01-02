@@ -20,7 +20,6 @@
     "onlyHard": "This is the only session planned this week. It sets the main intense load of the week.",
     "easyWeek": "Today is easy work. It builds weekly volume and saves energy for your other sessions.",
     "hardWeek": "Today is intense work. It sets the main load of the week; watch your recovery between sessions.",
-    "partWeek": "This session is part of the weekly plan and counts towards the week's total load.",
     "week": "Week {{number}}",
     "volume": "{{minutes}} of {{total}} planned minutes this week",
     "goalLink": "Link to your goal",
@@ -34,7 +33,19 @@
     "science": "Research",
     "limit": "These studies cover training principles. Your plan sets the exact duration and number of repetitions.",
     "source": "Source {{number}}",
-    "goalFallback": "This session is part of the plan that works towards this goal.",
+    "qualityTerms": {
+      "aerobic": "aerobic endurance",
+      "aerobicBase": "aerobic base",
+      "powerBike": "interval power",
+      "speed": "interval speed",
+      "tempo": "steady tempo",
+      "threshold": "threshold endurance",
+      "fast": "speed work",
+      "recovery": "light recovery",
+      "work": "interval work",
+      "power": "sustained power",
+      "pace": "sustained pace"
+    },
     "goal": {
       "endurance": {
         "easy": "Easy and longer work is the base of endurance: it builds the ability to hold a steady pace for a long time.",
@@ -42,7 +53,7 @@
         "strength": "Strength helps you hold form and stability under load over a long distance.",
         "brick": "Switching disciplines prepares you for longer work without a sharp drop in pace.",
         "test": "The test shows your current level, which sets the load in your endurance plan.",
-        "custom": "This session is part of your endurance plan and complements its main work."
+        "mixed": "The long aerobic block builds the base, while intervals add fatigue resistance."
       },
       "speed": {
         "easy": "Easy work builds the volume that speed is built on.",
@@ -50,7 +61,7 @@
         "strength": "Strength work helps you apply force more precisely and keep your form at speed.",
         "brick": "Switching disciplines checks how speed holds up after a transition.",
         "test": "The test helps track how your speed changes through the plan.",
-        "custom": "This session is part of your speed plan and complements its main work."
+        "mixed": "The long aerobic block supports volume, while intervals teach you to hold speed."
       },
       "strength_power": {
         "easy": "Easy work supports recovery and general volume alongside strength sessions.",
@@ -58,7 +69,7 @@
         "strength": "Strength work is the main contribution to your strength and power goal.",
         "brick": "Switching disciplines shows how strength and power work together.",
         "test": "The test helps track progress in strength and power.",
-        "custom": "This session is part of your strength and power plan and complements its main work."
+        "mixed": "The long aerobic block supports endurance, while intervals train force application."
       }
     },
     "recovery": {
@@ -141,14 +152,65 @@
       "why": "Get a benchmark for future training.",
       "focus": "Record the conditions so you can repeat the test in a similar setting."
     },
-    "custom": {
-      "qualities": "Described in the session instructions",
-      "before": "Check the session instructions and how ready you feel for the load.",
-      "during": "Check how you feel against the instructions; ease off if effort rises faster than expected.",
-      "after": "Note how the session matched the instructions and what to adjust next time.",
-      "why": "There is no intensity zone we can identify with confidence. Check the session description for its purpose.",
-      "focus": "Compare the recording with the plan and note any adjustments."
-    }
+    "zone": {
+      "1": "light recovery",
+      "2": "aerobic base",
+      "3": "steady tempo",
+      "4": "threshold endurance",
+      "5": "high-intensity work"
+    },
+    "mixed": "Combines an aerobic {{zone}} block with intervals: adds both volume and intensity to the week.",
+    "plan": "Plan",
+    "result": "Result",
+    "stepSum": "Step total — {{steps}}.",
+    "whyIntervals": "Intervals with recoveries train you to hold the target effort under control and keep your form through the last repeats.",
+    "whyAerobicContinuous": "Continuous work in {{zone}} for {{duration}} builds the aerobic base and the ability to hold a steady effort.",
+    "whyZoneContinuous": "Work in {{zone}} for {{duration}} targets {{quality}}.",
+    "whyTargetContinuous": "Continuous work for {{duration}} with target {{target}} builds durability at a steady effort.",
+    "whyUnknownTarget": "The target is {{target}} for {{duration}}; no threshold is set for it, so no zone is calculated.",
+    "whyUnknownTargetShort": "The target is {{target}}; no threshold is set, so no zone is calculated.",
+    "beforeNoWarmup": "There is no separate warm-up: start the first minutes easier and ease into the working rhythm.",
+    "duringIntervals": "Hold the target on each effort, recover your breathing in the breaks, and start each effort with a reserve so you can keep the pace to the end.",
+    "duringContinuous": "Keep the effort steady throughout the block.",
+    "focusContinuous": "Main goal — hold a steady effort to the end of the block.",
+    "resultTarget": "Target match: {{pct}}% ({{channel}}).",
+    "resultNoSteps": "Recorded: {{actual}}; no step data.",
+    "focusDoneMissed": "Check the steps that missed the target in the recording: {{targets}}.",
+    "beforeContinuous": "There is no separate warm-up: start easier and ease into the working effort.",
+    "resultDurationOnly": "Recorded: {{actual}}.",
+    "targetPower": "at {{target}}",
+    "targetZone": "in {{target}}",
+    "targetOther": "with target {{target}}",
+    "motion": {
+      "cycling": "riding",
+      "running": "running",
+      "swimming": "swimming",
+      "default": "working"
+    },
+    "context": {
+      "cycling": "long ride",
+      "running": "long run",
+      "swimming": "long swim",
+      "default": "long session"
+    },
+    "whyAfterEfforts": "After {{efforts}} of {{duration}} {{target}}, you still need another {{aerobicDuration}} {{verb}} steadily in {{zone}}. This trains pacing so you can hold a steady effort in the second half of a {{context}}.",
+    "whyAerobicAfterIntervals": "The interval set trains the target rhythm, while the long aerobic {{zone}} block after it teaches you to hold a steady effort once fatigue has built up.",
+    "whyAerobicBeforeIntervals": "The aerobic {{zone}} block at the start helps you settle into a rhythm, while the interval set trains the target pace with controlled recoveries.",
+    "beforeIntervalsPlain": "Before the intervals, ease in: warm up and settle your breathing.",
+    "focusIntervalsAerobic": "Main goal — finish the long aerobic block at the same effort you started with.",
+    "focusIntervals": "Leave a reserve for the last repeats: do not start the set faster than the target.",
+    "compareAerobicPower": "Compare the start and end of the longest aerobic block by power; if heart rate is available at comparable power, use it too, otherwise go by feel.",
+    "compareAerobicPace": "Compare the start and end of the longest aerobic block by pace; if heart rate is available at comparable pace, use it too, otherwise go by feel.",
+    "compareAerobicGeneric": "Compare the start and end of the longest aerobic block by effort; if heart rate is available at comparable effort, use it too, otherwise go by feel.",
+    "compareIntervals": "Compare the first and last repeats by the target metric and form.",
+    "compareContinuousPower": "Compare the start and end of the main work by power; if heart rate is available at comparable power, use it too, otherwise go by feel.",
+    "compareContinuousPace": "Compare the start and end of the main work by pace; if heart rate is available at comparable pace, use it too, otherwise go by feel.",
+    "compareContinuousGeneric": "Compare the start and end of the main work by effort; if heart rate is available at comparable effort, use it too, otherwise go by feel.",
+    "planStepsOnly": "Step total — {{steps}}.",
+    "planStepsEqual": "Step total — {{steps}}; it matches the planned duration.",
+    "planStepsLess": "Step total — {{steps}} — {{delta}} less than the planned duration.",
+    "planStepsMore": "Step total — {{steps}} — {{delta}} more than the planned duration.",
+    "whyZoneContinuousTarget": "Work in {{zone}} for {{duration}} {{target}} targets {{quality}}."
   },
   "medal": {
     "less": "under a metre",
@@ -1112,6 +1174,8 @@
     "loadWork": "Work",
     "loadRecovery": "Recovery",
     "loadRestShort": "rest",
+    "loadRestWord": "rest",
+    "loadWattUnit": "W",
     "loadNoZone": "no zone",
     "dayTotalSummary": "Day total: {{actual}} vs {{planned}} planned"
   },

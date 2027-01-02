@@ -838,7 +838,17 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                     </summary>
                     <div className="today-session-body">
                       <p className="whitespace-pre-line text-sm text-[var(--eh-ink-2)] [overflow-wrap:anywhere]">{session.dsl}</p>
-                      <WorkoutPurpose item={session} day={day} week={session.week} templates={curated} science={science} embedded />
+                      <WorkoutPurpose
+                        item={session}
+                        day={day}
+                        week={session.week}
+                        templates={curated}
+                        science={science}
+                        embedded
+                        thresholds={thresholds}
+                        done={view.isDone}
+                        compliance={view.comp}
+                      />
                       <SessionFeedback
                         path={`/calendar/${session.owner}/plans/${session.plan_id}/workouts/${session.id}/feedback`}
                         athlete

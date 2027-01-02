@@ -1,8 +1,10 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScienceCard } from "../api";
-import type { Week } from "./TrainingWeek";
+import type { Week, WorkoutCompliance } from "./TrainingWeek";
 import { applyTemplateChannel, targetChannelsForSport } from "../workoutTemplates";
+import { analyzeWorkout, buildGuideFields, type GuideField } from "../workoutGuide";
+import { formatLoadDuration, parseWorkoutLoad, type LoadThresholds } from "../workoutLoad";
 
 type Item = {
   sport: string;
@@ -60,15 +62,46 @@ function templateFor(item: Item, templates: Item[]) {
       applyTemplateChannel(template.dsl, item.sport, channel) === item.dsl));
 }
 
-export function WorkoutPurpose({ item, week, day, templates = [], science = [], embedded = false }: {
-  item: Item; week?: Week; day?: string; templates?: Item[]; science?: ScienceCard[]; embedded?: boolean;
+type Role = { key: string; options?: Record<string, string> };
+
+export function WorkoutPurpose({
+  item,
+  week,
+  day,
+  templates = [],
+  science = [],
+  embedded = false,
+  thresholds,
+  done = false,
+  compliance = null,
+}: {
+  item: Item;
+  week?: Week;
+  day?: string;
+  templates?: Item[];
+  science?: ScienceCard[];
+  embedded?: boolean;
+  thresholds?: LoadThresholds;
+  done?: boolean;
+  compliance?: WorkoutCompliance | null;
 }) {
   const { t, i18n } = useTranslation();
   const [scienceOpen, setScienceOpen] = useState(false);
   const scienceId = "workout-science-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const template = templateFor(item, templates);
   const kind = categoryFor(template ?? item);
-  const key = "purpose." + kind;
+  const parsed = parseWorkoutLoad(item.dsl, item.sport, thresholds);
+  const shape = parsed ? analyzeWorkout(parsed) : null;
+  const guide = buildGuideFields({
+    segments: parsed,
+    sport: item.sport,
+    language: i18n.language,
+    done,
+    compliance,
+    durationSec: item.duration_sec,
+    templateSummary: template?.summary,
+    t,
+  });
   const plan = week?.plan;
   const inPlan = day && plan && (!plan.start || plan.start <= day) && (!plan.end || day <= plan.end);
   const block = inPlan && week?.blocks?.find(b => b.start <= day && day <= b.end);
@@ -84,28 +117,41 @@ export function WorkoutPurpose({ item, week, day, templates = [], science = [], 
   const hard = ["tempo", "threshold", "sprint", "fast", "vo2"];
   const others = sessions.filter(s => s.id !== item.id);
   const peerKinds = others.map(s => categoryFor(templateFor(s, templates) ?? s));
-  function weeklyRole() {
+  const mixedStructure = Boolean(
+    shape
+    && shape.repeats.length > 0
+    && shape.aerobic?.zone != null
+    && !["strength", "brick", "test"].includes(kind),
+  );
+  function weeklyRole(): Role | null {
     if (!scheduled) return null;
     const duration = item.duration_sec;
-    if (kind === "endurance" && timed && others.length && duration != null &&
-        others.every(s => s.duration_sec != null && s.duration_sec < duration)) return "long";
-    if (easy.includes(kind) && peerKinds.some(k => hard.includes(k))) return "support";
-    if (hard.includes(kind) && peerKinds.some(k => easy.includes(k))) return "quality";
-    if (easy.includes(kind) && plan?.goal === "speed") return "baseSpeed";
-    if (hard.includes(kind) && plan?.goal === "endurance") return "speedEndurance";
-    if (kind === "endurance" && plan?.goal === "endurance") return "baseEndurance";
-    if (kind === "strength" && plan?.goal === "strength_power") return "strengthFocus";
-    if (kind === "test") return "testRole";
-    if (kind === "brick") return "brickRole";
-    if (kind === "strength") {
-      if (peerKinds.length) return "strengthRole";
-      return complete ? "onlyStrength" : "strengthBase";
+    if (mixedStructure && shape?.aerobic?.zone != null) {
+      return { key: "purpose.mixed", options: { zone: `Z${shape.aerobic.zone}` } };
     }
-    if (!peerKinds.length) return complete && (hard.includes(kind) || easy.includes(kind))
-      ? (hard.includes(kind) ? "onlyHard" : "onlyEasy") : "partWeek";
-    if (easy.includes(kind)) return peerKinds.some(k => hard.includes(k)) ? "support" : "easyWeek";
-    if (hard.includes(kind)) return peerKinds.some(k => easy.includes(k)) ? "quality" : "hardWeek";
-    return "partWeek";
+    if (kind === "endurance" && timed && others.length && duration != null &&
+        others.every(s => s.duration_sec != null && s.duration_sec < duration)) {
+      return { key: "purpose.long" };
+    }
+    if (easy.includes(kind) && peerKinds.some(k => hard.includes(k))) return { key: "purpose.support" };
+    if (hard.includes(kind) && peerKinds.some(k => easy.includes(k))) return { key: "purpose.quality" };
+    if (easy.includes(kind) && plan?.goal === "speed") return { key: "purpose.baseSpeed" };
+    if (hard.includes(kind) && plan?.goal === "endurance") return { key: "purpose.speedEndurance" };
+    if (kind === "endurance" && plan?.goal === "endurance") return { key: "purpose.baseEndurance" };
+    if (kind === "strength" && plan?.goal === "strength_power") return { key: "purpose.strengthFocus" };
+    if (kind === "test") return { key: "purpose.testRole" };
+    if (kind === "brick") return { key: "purpose.brickRole" };
+    if (kind === "strength") {
+      if (peerKinds.length) return { key: "purpose.strengthRole" };
+      return { key: complete ? "purpose.onlyStrength" : "purpose.strengthBase" };
+    }
+    if (!peerKinds.length) {
+      if (!complete || !(hard.includes(kind) || easy.includes(kind))) return null;
+      return { key: hard.includes(kind) ? "purpose.onlyHard" : "purpose.onlyEasy" };
+    }
+    if (easy.includes(kind)) return { key: peerKinds.some(k => hard.includes(k)) ? "purpose.support" : "purpose.easyWeek" };
+    if (hard.includes(kind)) return { key: peerKinds.some(k => easy.includes(k)) ? "purpose.quality" : "purpose.hardWeek" };
+    return null;
   }
   const role = weeklyRole();
   const related: Record<string, string[]> = {
@@ -116,20 +162,43 @@ export function WorkoutPurpose({ item, week, day, templates = [], science = [], 
   const cards = science.filter(card => ids.includes(card.id) &&
     (card.id !== "norwegian_threshold" || item.sport === "running"));
   const cyclingIntervals = item.sport === "cycling" && (kind === "threshold" || kind === "vo2");
-  const why = kind === "threshold" && item.sport === "cycling"
-    ? t("purpose.bikeThreshold") : template?.summary || t(key + ".why");
   const goal = plan?.goal && i18n.exists("goal." + plan.goal) ? plan.goal : null;
-  const goalGroup = GOAL_GROUPS[kind] ?? "custom";
-  const goalKey = goal ? `purpose.goal.${goal}.${goalGroup}` : null;
-  const goalReason = goalKey && i18n.exists(goalKey) ? t(goalKey) : t("purpose.goalFallback");
-  const fields = [
-    ["why", why],
-    ["qualities", t(key + ".qualities")],
-    ["before", t(key + ".before")],
-    ["during", t(key + ".during")],
-    ["after", t(key + ".after")],
-    ["focus", t(key + ".focus")],
-  ] as const;
+  let goalGroup: string | null = GOAL_GROUPS[kind] ?? null;
+  if (kind === "custom" && shape) {
+    if (mixedStructure) goalGroup = "mixed";
+    else if (shape.repeats.length || shape.zones.some(zone => zone >= 3)) goalGroup = "hard";
+    else if (shape.zones.length && shape.zones.every(zone => zone <= 2)) goalGroup = "easy";
+    else goalGroup = null;
+  }
+  const goalKey = goal && goalGroup ? `purpose.goal.${goal}.${goalGroup}` : null;
+  const goalReason = goalKey && i18n.exists(goalKey) ? t(goalKey) : null;
+
+  const units = {
+    hour: t("unit.hour"), minute: t("unit.minute"), sec: t("unit.sec"),
+    km: t("unit.km"), m: t("unit.m"),
+  };
+  const fallbackFields: GuideField[] = [];
+  if (guide == null && kind !== "custom") {
+    const why = template?.summary || t(`purpose.${kind}.why`);
+    fallbackFields.push({ field: "why", text: why });
+    fallbackFields.push({ field: "qualities", text: t(`purpose.${kind}.qualities`) });
+    if (!done) {
+      fallbackFields.push({ field: "before", text: t(`purpose.${kind}.before`) });
+      fallbackFields.push({ field: "during", text: t(`purpose.${kind}.during`) });
+      fallbackFields.push({ field: "after", text: t(`purpose.${kind}.after`) });
+      fallbackFields.push({ field: "focus", text: t(`purpose.${kind}.focus`) });
+    }
+  }
+  if (guide == null && done && compliance?.actual_duration_sec != null) {
+    fallbackFields.push({
+      field: "result",
+      text: t("purpose.resultDurationOnly", {
+        actual: formatLoadDuration(compliance.actual_duration_sec, units),
+      }),
+    });
+  }
+  const fields = guide ?? fallbackFields;
+  const stepDurationSec = shape?.totalDurationSec ?? null;
 
   const scienceBody = <>
     <p className="wk-hint">{t("purpose.limit")}</p>
@@ -153,15 +222,19 @@ export function WorkoutPurpose({ item, week, day, templates = [], science = [], 
       {timed && item.duration_sec != null && total > 0 && <p>{t("purpose.volume", {
         minutes: Math.round(item.duration_sec / 60), total: Math.round(total / 60)
       })}</p>}
-      {role && <p className="mt-2"><span className="font-semibold">{t("purpose.role")}:</span> {t("purpose." + role)}</p>}
-      {goal && <p><span className="font-semibold">{t("purpose.goalLink")}:</span> {t("goal." + goal)}. {goalReason}</p>}
+      {!done && timed && item.duration_sec != null && stepDurationSec != null
+        && Math.abs(item.duration_sec - stepDurationSec) >= 1 && (
+        <p>{t("purpose.stepSum", { steps: formatLoadDuration(stepDurationSec, units) })}</p>
+      )}
+      {role && <p className="mt-2"><span className="font-semibold">{t("purpose.role")}:</span> {t(role.key, role.options)}</p>}
+      {goal && <p><span className="font-semibold">{t("purpose.goalLink")}:</span> {t("goal." + goal)}{goalReason ? `. ${goalReason}` : ""}</p>}
     </header>}
-    <dl className="space-y-2">
-      {fields.map(([field, value]) => <div key={field}>
-        <dt className="font-semibold">{t("purpose." + field)}</dt>
-        <dd>{value}</dd>
+    {fields.length > 0 && <dl className="space-y-2">
+      {fields.map(({ field, text }) => <div key={field}>
+        <dt className="font-semibold">{t(`purpose.${field}`)}</dt>
+        <dd>{text}</dd>
       </div>)}
-    </dl>
+    </dl>}
     {cards.length > 0 || cyclingIntervals ? (embedded ? <div className="border-t border-[var(--eh-border)] pt-2">
       <button type="button" className="cursor-pointer font-semibold" aria-expanded={scienceOpen}
         aria-controls={scienceId} onClick={() => setScienceOpen(open => !open)}>{t("purpose.science")}</button>
