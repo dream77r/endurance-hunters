@@ -472,21 +472,72 @@ export function parseWorkoutLoad(
   return segments;
 }
 
-export function thresholdsForDate(
-  rows: Array<{ metric: string; value: number; effective_from: string }>,
-  day: string,
-): LoadThresholds {
-  const latest: Record<string, { date: string; value: number }> = {};
-  for (const row of rows) {
-    const effective = row.effective_from.slice(0, 10);
-    if (effective > day) continue;
-    const current = latest[row.metric];
-    if (!current || effective >= current.date) {
-      latest[row.metric] = { date: effective, value: row.value };
+const ISO_DATE_TIME_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(?:(Z)|([+-])(\d{2}):?(\d{2}))?)?$/i;
+
+function parseIsoDatePart(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = ISO_DATE_TIME_RE.exec(value.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return null;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (day > days[month - 1]) return null;
+  if (match[4] !== undefined) {
+    const hours = Number(match[4]);
+    const minutes = Number(match[5]);
+    const seconds = match[6] !== undefined ? Number(match[6]) : 0;
+    if (hours > 23 || minutes > 59 || seconds > 59) return null;
+    if (match[9] !== undefined) {
+      const offsetHours = Number(match[10]);
+      const offsetMinutes = Number(match[11]);
+      if (offsetHours > 23 || offsetMinutes > 59) return null;
     }
+  }
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+/**
+ * Resolve the latest valid threshold version effective on `day`.
+ *
+ * `/thresholds` normally sends `effective_from` as an ISO date, and ISO
+ * date-time strings with time/offset are accepted too. Unknown or malformed
+ * rows are ignored so a bad optional payload never rejects the Today load
+ * after the state window has already rendered.
+ */
+export function thresholdsForDate(rows: unknown, day: string): LoadThresholds {
+  if (!Array.isArray(rows)) return {};
+  const normalizedDay = parseIsoDatePart(day);
+  if (!normalizedDay) return {};
+  const latest: Record<string, { date: string; value: number }> = {};
+  try {
+    for (const candidate of rows) {
+      try {
+        if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) continue;
+        const row = candidate as Record<string, unknown>;
+        const metric = typeof row.metric === "string" ? row.metric.trim() : "";
+        if (!/^[a-z0-9_]+$/i.test(metric)) continue;
+        if (metric === "__proto__" || metric === "constructor" || metric === "prototype") continue;
+        const value = row.value;
+        if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
+        const effective = parseIsoDatePart(row.effective_from);
+        if (!effective || effective > normalizedDay) continue;
+        const current = latest[metric];
+        if (!current || effective >= current.date) {
+          latest[metric] = { date: effective, value };
+        }
+      } catch {
+        continue;
+      }
+    }
+  } catch {
+    // Keep whatever valid rows were already read from an unreadable array-like.
   }
   const result: LoadThresholds = {};
   for (const [metric, item] of Object.entries(latest)) {
+    if (metric === "__proto__" || metric === "constructor" || metric === "prototype") continue;
     (result as Record<string, number>)[metric] = item.value;
   }
   return result;
