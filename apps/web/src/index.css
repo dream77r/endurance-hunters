@@ -935,6 +935,9 @@ button.wk-card:hover {background:var(--eh-subtle-hover)}
 }
 .today-session-fact strong {color:var(--eh-ink);font-weight:600}
 .today-session-summary .lib-profile-bars {height:1.75rem;padding:.2rem .35rem;border-radius:7px}
+.today-load-legend {display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:4px;font-size:9px;line-height:1.25;color:var(--eh-ink-2)}
+.today-load-legend-item {display:inline-flex;align-items:center;gap:3px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.today-load-legend-swatch {flex:none;width:8px;height:8px;border-radius:2px}
 .today-session-body {padding:.6rem 0 .8rem;border-top:1px solid var(--eh-border)}
 .today-empty-plan {padding:.2rem 0}
 .today-empty-plan-title {font-size:.94rem;font-weight:500;color:var(--eh-ink);margin-bottom:.25rem}

@@ -1112,6 +1112,7 @@
     "loadWork": "Работа",
     "loadRecovery": "Восстановление",
     "loadRestShort": "отд",
+    "loadWattUnit": "Вт",
     "loadNoZone": "без зоны",
     "dayTotalSummary": "Всего за день: {{actual}} при плане {{planned}}"
   },
