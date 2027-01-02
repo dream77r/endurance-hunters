@@ -5,7 +5,7 @@ import { AchievementSummaryCard } from "../components/AchievementSummaryCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ApiError, apiRequest, type Activity, type Checkin, type StateWindow } from "../api";
+import { ApiError, apiRequest, type Activity, type Checkin, type StateWindow, type ThresholdVersion } from "../api";
 import { isDemoSession, readSessionUserId } from "../authSession";
 import { AvailabilityChange } from "../components/AvailabilityChange";
 import { WeightJournal } from "../components/WeightJournal";
@@ -21,7 +21,8 @@ import { SessionFeedback } from "../components/SessionFeedback";
 import { ShareCardModal } from "../components/LazyShareCardModal";
 import { TagPicker } from "../components/TagPicker";
 import { SessionChange } from "../components/SessionChange";
-import { WorkoutProfileBar } from "../components/WorkoutProfileBar";
+import { WorkoutLoadChart } from "../components/WorkoutLoadChart";
+import { thresholdsForDate, type LoadThresholds } from "../workoutLoad";
 import { Link } from "../router";
 import {
   BODY,
@@ -61,6 +62,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
   const { curated, science } = useWorkoutLibrary(showPurpose);
   const yesterday = isoDayOffset(day, -1);
   const [windowData, setWindowData] = useState<StateWindow | null>(null);
+  const [thresholds, setThresholds] = useState<LoadThresholds>({});
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const [previousDay, setPreviousDay] = useState<Week["days"][number]>();
   const [owner, setOwner] = useState(readSessionUserId);
@@ -134,7 +136,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
     const windowPath = (date: string) =>
       `/state-window?date=${date}&morning=true&zone_offset=${encodeURIComponent(zoneOffset())}`;
     try {
-      const [current, previous, schedule, plansResponse, activitiesResponse, integrationStatus] = await Promise.all([
+      const [current, previous, schedule, plansResponse, activitiesResponse, integrationStatus, thresholdRows] = await Promise.all([
         apiRequest<StateWindow>(windowPath(day)),
         calendarWeek(yesterday, timezone),
         morningSessions(day, timezone),
@@ -152,6 +154,9 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
               connected?: boolean;
               cloud_connected?: boolean;
             }>("/integrations/garmin/status").catch(() => null),
+        demo
+          ? Promise.resolve(null)
+          : apiRequest<{ thresholds?: ThresholdVersion[] }>("/thresholds").catch(() => null),
       ]);
       if (request !== generation.current) return false;
       if (!current?.load || !current.metrics) {
@@ -161,6 +166,7 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
       const athlete = previous?.owner ?? schedule?.[0]?.owner ?? readSessionUserId();
       setOwner(athlete);
       setWindowData(current);
+      setThresholds(thresholdRows?.thresholds ? thresholdsForDate(thresholdRows.thresholds, day) : {});
       setPreviousDay(previous?.days?.find(d => d.date === yesterday));
       setCheckinState(current.checkin);
       const plans = plansResponse?.plans;
@@ -743,10 +749,11 @@ export function TodayWindowPage({ hasSession, onSessionChange }: {
                       </span>
 
                       {session.dsl && (
-                        <WorkoutProfileBar
+                        <WorkoutLoadChart
                           dsl={session.dsl}
+                          sport={session.sport}
                           complianceSteps={view.isDone ? view.comp?.steps : null}
-                          as="span"
+                          thresholds={thresholds}
                         />
                       )}
 

@@ -1108,6 +1108,11 @@
     "complianceLonger": "{{delta}} longer than planned",
     "recordedSession": "Recording",
     "plannedLabel": "plan {{duration}}",
+    "loadChartAria": "Workout load chart: {{summary}}",
+    "loadWork": "Work",
+    "loadRecovery": "Recovery",
+    "loadRestShort": "rest",
+    "loadNoZone": "no zone",
     "dayTotalSummary": "Day total: {{actual}} vs {{planned}} planned"
   },
   "checkin": {

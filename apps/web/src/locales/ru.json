@@ -1108,6 +1108,11 @@
     "complianceLonger": "Длиннее плана на {{delta}}",
     "recordedSession": "Запись",
     "plannedLabel": "план {{duration}}",
+    "loadChartAria": "График нагрузки тренировки: {{summary}}",
+    "loadWork": "Работа",
+    "loadRecovery": "Восстановление",
+    "loadRestShort": "отд",
+    "loadNoZone": "без зоны",
     "dayTotalSummary": "Всего за день: {{actual}} при плане {{planned}}"
   },
   "checkin": {
